@@ -2537,6 +2537,9 @@ const delegations = createDelegations({
   teammateOf: (chat) => teammateOfChat(chat, sessions.get(chat)?.sessionId || null),
   projectsOf: (mate) => projectsOf(mate),
   modeOf: (chat) => modeOfChat(chat),
+  // What a bot may name for its work is held to these, as create_teammate is.
+  models: () => allModels(),
+  labelOf: (id) => registry?.get(id)?.label || id,
   sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
   originOf: (chat) => teamMessages.originOf(chat),
   relay: workRelay,
