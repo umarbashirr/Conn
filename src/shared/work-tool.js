@@ -34,9 +34,16 @@ const LIMITS = Object.freeze({
 });
 const ID = /^dlg_[0-9a-f]{8}$/;
 
+// The modes a teammate may ask its project work to run in, from the one that
+// lets the session do least on its own to the one that lets it do most.
+// Bypass is the person's to give, never a bot's, as in hire-tool.js.
+const WORK_MODES = ['plan', 'ask', 'auto'];
+const MODE_RANK = { plan: 0, ask: 1, auto: 2, bypass: 3 };
+
 const DESCRIPTIONS = {
   [START]: 'Start engineering work in one of your projects: a separate session works in that project\'s folder with the task you give it. '
     + 'It returns at once; the session\'s result comes back to you as a new message. Give the whole task, with everything the session needs. '
+    + 'Leave model and mode out to run it as the person set the project up; set them when the task calls for it, such as plan to investigate without changing anything. '
     + 'Pass work (a dlg_ id) to send a follow-up to the same session instead.',
   [STATUS]: 'How your project work stands: one piece by its dlg_ id, or all your open and recent work.',
   [STOP]: 'Stop a piece of project work by its dlg_ id: its running turn stops, or it leaves the queue.',
@@ -49,6 +56,10 @@ function schema(name, z) {
     project: z.string().describe('One of your projects, by name.'),
     task: z.string().describe('Everything the session needs to do the work.'),
     title: z.string().optional().describe('A few words for the line the person sees, such as "Rename the heading".'),
+    model: z.string().optional().describe('The model the session runs on, by id or name as its agent lists it, such as "sonnet" or "claude-opus-5-5". '
+      + 'Default: the one set for this project, else yours. New work only.'),
+    mode: z.enum(WORK_MODES).optional().describe('The session\'s permission mode: plan (reads and plans, changes nothing), ask (asks the person before changes) or auto. '
+      + 'Default: the one set for this project, else yours. You can lower it, never raise it. New work only.'),
     work: z.string().optional().describe('A dlg_ id to continue that work in the same session.'),
   };
 }
@@ -98,10 +109,16 @@ const REFUSE = {
   unknownWork: (id) => `${NOT_SENT}there is no work ${id} of yours. project_work_status lists it.`,
   chatGone: () => `${NOT_SENT}that work's chat is gone; start new work.`,
   undelivered: (p, why) => notStarted(`Conn could not open ${p} (${why}).`),
+  model: (want, agent, models) => notStarted(`${agent} has no model "${want}". Its models: ${models.join(', ')}. Leave model out for the project's own.`),
+  mode: (want) => notStarted(`mode is one of ${WORK_MODES.join(', ')}, not "${want}".`),
+  modeAbove: (want, most, project) => notStarted(`work in ${project} runs in ${most} mode at most, so it cannot start in ${want}. Leave mode out, or ask the person to change the project's mode.`),
+  setAtStart: () => `${NOT_SENT}model and mode are set when work starts. Leave them out to continue this work, or start new work.`,
 };
 
-const startedText = ({ id, project, title }) => `Started in ${project}: "${title}" [${id}]. A separate session is doing it; its result comes back to you as a new message. Tell the person briefly, then end your turn.`;
-const queuedText = ({ id, project, title, running }) => `Queued in ${project}: "${title}" [${id}]. You have ${running} ${running === 1 ? 'piece' : 'pieces'} of work running; it starts when one finishes.`;
+// "Started in shop on Sonnet 5.5, plan mode:" when the bot chose either.
+const runsOn = (runs) => (runs ? ` on ${runs}` : '');
+const startedText = ({ id, project, title, runs }) => `Started in ${project}${runsOn(runs)}: "${title}" [${id}]. A separate session is doing it; its result comes back to you as a new message. Tell the person briefly, then end your turn.`;
+const queuedText = ({ id, project, title, running, runs }) => `Queued in ${project}${runsOn(runs)}: "${title}" [${id}]. You have ${running} ${running === 1 ? 'piece' : 'pieces'} of work running; it starts when one finishes.`;
 const continuedText = ({ id, project, title, busy }) => `Sent to the session working on "${title}" in ${project} [${id}].${busy ? ' It is busy, so this waits in its queue.' : ''}`;
 
 const idOf = (text) => {
@@ -201,7 +218,7 @@ function workNote({ projects = [], prefix = '' } = {}) {
 }
 
 module.exports = {
-  START, STATUS, STOP, NAMES, ROUTES, WORK_ROUTE, LIMITS, ID, DESCRIPTIONS, schema, workTool, matchProject, baseName,
+  START, STATUS, STOP, NAMES, ROUTES, WORK_ROUTE, LIMITS, ID, WORK_MODES, MODE_RANK, DESCRIPTIONS, schema, workTool, matchProject, baseName,
   NOT_STARTED, notStarted, isRefusal, REFUSE, startedText, queuedText, continuedText, idOf, STATE_WORDS, statusText,
   wrapTask, splitTask, reportBody, wrapReport, splitReport, workNote,
   TASK_TAG: TASK, REPORT_TAG: REPORT,

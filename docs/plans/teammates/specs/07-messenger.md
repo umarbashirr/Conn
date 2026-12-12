@@ -522,6 +522,12 @@ editor set one, else the teammate's provider, model, mode and effort. A bot in F
 bypass to its project session only when that is what it runs on. The project entry can lower it.
 The person sees the mode in the project chat's composer as for any chat.
 
+The bot can choose for one piece of new work with `start_project_work`'s `model` and `mode`. The
+model must be one the project's agent lists (matched as `create_teammate` matches it, "default"
+for the agent's own). The mode is plan, ask or auto and no freer than the one above, so a bot can
+keep a session to planning but never give it more room than the person did. A follow-up keeps
+what its work started with.
+
 ### 6.5 The report back
 
 When a turn the work started ends, main delivers into the bot's chat, through the same relay

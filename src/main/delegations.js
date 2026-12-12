@@ -20,6 +20,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const W = require('../shared/work-tool');
+const { matchModel } = require('./hire');
 
 const KEEP = 500;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
@@ -67,6 +68,41 @@ function titleOf(args) {
   return out || 'Project work';
 }
 
+/* The model and mode a piece of work runs on. `set` is what the person set
+   up: the project's own choice, else the teammate's. The bot may name a model
+   the project's agent lists, and a mode no freer than `set.mode`, so it can
+   keep a session to planning but never give one more room than the person
+   did. `runs` names the choice back to the bot when it made one. */
+function runOf({ args, set, provider, project, models, labelOf }) {
+  const run = { model: set.model, mode: set.mode, runs: [] };
+  const wantModel = typeof args.model === 'string' ? args.model.trim() : '';
+  if (wantModel) {
+    const own = models().filter((m) => (m.provider || 'claude') === provider && m.value !== 'default');
+    if (wantModel.toLowerCase() === 'default') {
+      run.model = '';
+      run.runs.push('its default model');
+    } else {
+      const hit = matchModel(own, wantModel);
+      // An agent that lists nothing yet cannot be checked; its own CLI says
+      // when the session starts whether it knows the name, as in hire.js.
+      if (!hit && own.length) {
+        return { error: W.REFUSE.model(wantModel, labelOf(provider), own.map((m) => (m.displayName && m.displayName !== m.value ? `${m.value} (${m.displayName})` : m.value))) };
+      }
+      run.model = hit ? hit.value : wantModel;
+      run.runs.push(hit?.displayName || run.model);
+    }
+  }
+  const wantMode = typeof args.mode === 'string' ? args.mode.trim().toLowerCase() : '';
+  if (wantMode) {
+    if (!W.WORK_MODES.includes(wantMode)) return { error: W.REFUSE.mode(args.mode) };
+    const most = Object.hasOwn(W.MODE_RANK, set.mode) ? set.mode : 'ask';
+    if (W.MODE_RANK[wantMode] > W.MODE_RANK[most]) return { error: W.REFUSE.modeAbove(wantMode, most, project.name) };
+    run.mode = wantMode;
+    run.runs.push(`${wantMode} mode`);
+  }
+  return { ...run, runs: run.runs.join(', ') };
+}
+
 /* A file path a write tool named, relative to the project when inside it. */
 function fileOf(dir, input) {
   const p = input?.file_path || input?.path || input?.notebook_path || '';
@@ -82,6 +118,8 @@ function createDelegations({
   }, emit = () => {}, now = Date.now, isAlive = alive, tag = () => {},
   // A teammate's projects, its own folder included when that is a repo.
   projectsOf = (mate) => mate?.projects || [],
+  // Every agent's models, each with its `provider`, and an agent's name.
+  models = () => [], labelOf = (id) => id,
 } = {}) {
   let ledger = readLedger(file, now());
   const touched = new Set();
@@ -267,6 +305,8 @@ function createDelegations({
         const e = byId(workId);
         if (!e || e.teammate !== mate.id) return refuse(W.REFUSE.unknownWork(workId));
         if (e.state === 'removed' || e.chatGone || !e.chat) return refuse(W.REFUSE.chatGone());
+        // The session is already running on its model and in its mode.
+        if (args.model || args.mode) return refuse(W.REFUSE.setAtStart());
         const mine = projectsOf(mate);
         const project = W.matchProject(mine, e.project.name) || mine.find((p) => p.dir === e.project.dir);
         if (!project) return refuse(W.REFUSE.unknown(e.project.name, mine));
@@ -284,6 +324,20 @@ function createDelegations({
       const project = W.matchProject(list, name);
       if (!project) return refuse(W.REFUSE.unknown(name || '(none)', list));
       if (!isDir(project.dir)) return refuse(W.REFUSE.gone(project));
+
+      const provider = project.provider || mate.provider || 'claude';
+      const run = runOf({
+        args,
+        provider,
+        project,
+        models,
+        labelOf,
+        set: {
+          model: project.model || (project.provider && project.provider !== mate.provider ? '' : mate.model || ''),
+          mode: project.mode || modeOf(chat) || mate.mode || 'ask',
+        },
+      });
+      if (run.error) return refuse(run.error);
 
       const t = now();
       const hour = ledger.filter((e) => e.teammate === mate.id && e.at > t - HOUR && e.state !== 'removed').sort((a, b) => a.at - b.at);
@@ -307,9 +361,9 @@ function createDelegations({
         project: { dir: project.dir, name: project.name },
         title: titleOf(args),
         task: task.slice(0, 200),
-        provider: project.provider || mate.provider || 'claude',
-        model: project.model || (project.provider && project.provider !== mate.provider ? '' : mate.model || ''),
-        mode: project.mode || modeOf(chat) || mate.mode || 'ask',
+        provider,
+        model: run.model,
+        mode: run.mode,
         effort: project.effort || mate.effort || '',
         chat: null,
         session: null,
@@ -325,12 +379,12 @@ function createDelegations({
       if (runningOf(mate.id) >= lim.perBot || runningAll() >= W.LIMITS.across) {
         e.fullTask = task;
         changed(e);
-        return { text: W.queuedText({ id: e.id, project: project.name, title: e.title, running: runningOf(mate.id) }) };
+        return { text: W.queuedText({ id: e.id, project: project.name, title: e.title, running: runningOf(mate.id), runs: run.runs }) };
       }
       changed(e);
       const res = await deliver(e, taskText(e, task));
       if (res?.error) return refuse(W.REFUSE.undelivered(project.name, res.error));
-      return { text: W.startedText({ id: e.id, project: project.name, title: e.title }) };
+      return { text: W.startedText({ id: e.id, project: project.name, title: e.title, runs: run.runs }) };
     },
 
     status({ chat = null, args = {} } = {}) {
