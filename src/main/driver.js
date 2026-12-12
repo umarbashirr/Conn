@@ -100,10 +100,14 @@ function claudeBinary() {
 // Sonnet leads because the order here decides what forgetModel() falls back to,
 // and every paid plan can run Sonnet. Fable and Opus are gated on the account,
 // not on the CLI, and nothing on this machine can see which plan someone is on.
+// Each `since` is the release whose changelog entry added the model.
 const CATALOG = [
+  { value: 'claude-sonnet-5-5', displayName: 'Sonnet 5.5', since: '2.1.284' },
   { value: 'claude-sonnet-5', displayName: 'Sonnet 5' },
+  { value: 'claude-opus-5-5', displayName: 'Opus 5.5', since: '2.1.280' },
   { value: 'claude-opus-5', displayName: 'Opus 5', since: '2.1.219' },
   { value: 'claude-fable-5', displayName: 'Fable 5', since: '2.1.169', legacy: true },
+  { value: 'claude-haiku-5-5', displayName: 'Haiku 5.5', since: '2.1.293' },
   { value: 'claude-haiku-4-5-20251001', displayName: 'Haiku 4.5' },
   { value: 'claude-opus-4-8', displayName: 'Opus 4.8', legacy: true },
   { value: 'claude-opus-4-7', displayName: 'Opus 4.7', legacy: true },
@@ -335,14 +339,50 @@ function insertAfterFamily(list, model) {
   list.splice(at < 0 ? list.length : at + 1, 0, model);
 }
 
+// "Opus 4.8" and "Opus 4.8 (1M context)" name one model.
+const nameKey = (name) => String(name || '').replace(SUFFIX, '').trim().toLowerCase();
+
 function withCatalog(listed, version) {
   const covered = new Set(listed.flatMap((m) => [withoutLong(m.value), m.resolved].filter(Boolean)));
+  // A CLI that gives no resolved id still names the model ("Opus 4.8" for
+  // opus[1m]), and adding the catalogue's row for it would list it twice.
+  const named = new Set(listed.filter((m) => m.value !== ALIAS).map((m) => nameKey(m.displayName)));
   const out = [...listed];
-  for (const m of modelsFor(version).filter((c) => !covered.has(c.value))) {
+  for (const m of modelsFor(version).filter((c) => !covered.has(c.value) && !named.has(nameKey(c.displayName)))) {
     if (m.legacy) out.push(m);
     else insertAfterFamily(out, m);
   }
   return out;
+}
+
+// [4, 8] for "Opus 4.8 (1M context)".
+const generation = (name) => {
+  const m = /(\d+)(?:\.(\d+))?/.exec(String(name || ''));
+  return m ? [Number(m[1]), Number(m[2] || 0)] : null;
+};
+const newerThan = (a, b) => a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
+
+/* The newest model of the default's family that this CLI is too old to run:
+   Opus 5.5 for a 2.1.175 whose default is Opus 4.8. Null when the default is
+   the newest Conn knows of, or when nothing says what the default is. */
+function updateFor(name, version) {
+  const have = generation(name);
+  const line = family({ value: name || '' });
+  if (!version || !have || !line) return null;
+  return CATALOG
+    .filter((c) => c.since && family(c) === line && compareVersions(version, c.since) < 0 && newerThan(generation(c.displayName), have))
+    .sort((a, b) => (newerThan(generation(a.displayName), generation(b.displayName)) ? -1 : 1))[0] || null;
+}
+
+/* Default is whatever the installed CLI defaults to, which on an old CLI is an
+   old model. Its label stays what runs; its line under the label says which
+   update brings the newer one, since nothing else in the picker would. */
+function withUpdate(rows, version) {
+  return rows.map((m) => {
+    if (m.value !== ALIAS) return m;
+    const newer = updateFor(m.defaultName, version);
+    return newer ? { ...m, blurb: `Update Claude Code (${version}) for ${newer.displayName}` } : m;
+  });
 }
 
 // The list the picker shows: what the endpoint or the CLI reported, plus any
@@ -414,8 +454,10 @@ class Driver {
           : `Checking which models ${ep} serves…`,
       };
     }
-    const rows = pickable(this.snapshot.models);
+    let rows = pickable(this.snapshot.models);
     if (ep === 'anthropic' && !rows.some((m) => m.value === ALIAS)) rows.unshift({ value: ALIAS, displayName: 'Default' });
+    // The version floors are about Anthropic's own API; a proxy serves its own.
+    if (ep === 'anthropic') rows = withUpdate(rows, this.snapshot.version);
     return { ...this.snapshot, models: withCustom(withVariants(rows), this.#custom(ep)) };
   }
 
@@ -527,7 +569,7 @@ class Driver {
 
 module.exports = {
   Driver, claudeBinary, systemBinary, preferBinary,
-  modelsFor, compareVersions, parseVersion, probeVersion, probeModels, takesThinkingDisplay,
+  modelsFor, withCatalog, compareVersions, parseVersion, probeVersion, probeModels, takesThinkingDisplay,
   isLong, withLong, withoutLong, hasLong, withVariants,
   endpoint, CATALOG,
 };
