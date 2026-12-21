@@ -320,6 +320,40 @@
 /* Outside the layer and over styles.css's floating shadow, which it repeats. */
 [data-slot].conn-glass { box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow); }
 
+/* The conversation list fades its rows out over 16px at an edge with more
+   list past it (useEdgeFade in Rail.jsx sets the attributes). Registered,
+   so the fade comes in rather than snapping on. */
+@property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
+[data-edge-fade] {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  transition: --fade-top var(--dur-snap) var(--ease-out), --fade-bottom var(--dur-snap) var(--ease-out);
+}
+[data-edge-fade][data-fade-top] { --fade-top: 16px; }
+[data-edge-fade][data-fade-bottom] { --fade-bottom: 16px; }
+
+/* The spaces rail marks where you are with a bar at its left edge, 8px from
+   the button, the way a hovered space gets a short one. Foreground, not the
+   brand: the rail is navigation, and the brand is for what you act on. */
+[data-space]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -8px;
+  width: 3px;
+  height: 0;
+  border-radius: 0 3px 3px 0;
+  background: hsl(var(--foreground));
+  translate: 0 -50%;
+  transition: height var(--dur-base) var(--ease-snap);
+}
+[data-space]:hover::before { height: 8px; }
+[data-space][data-active]::before { height: 20px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-space]::before,
+  [data-edge-fade] { transition: none; }
+}
+
 /* A finished turn's "done in 1.2s · Trace" is detail: it fades in while the
    reply above it or the line itself is hovered or holds focus, and the
    latest turn's always shows. The child fades, not the row, since the row's

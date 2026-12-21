@@ -8,7 +8,7 @@
    it owns the width and the collapsing, so all this needs from the component is
    its structure and its palette. The folders fold on their own, which is a
    different thing and belongs to the Collapsible inside each group. */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { RENAME_MAX } from '../../../shared/chat-title';
 import { useCommandState } from 'cmdk';
 import {
@@ -1127,6 +1127,30 @@ function RenameDialog({ chat, onCancel, onConfirm }) {
 }
 
 
+/* The list fades out at an edge only while there is more of it past that
+   edge (index.css, [data-edge-fade]). The rows inside grow and fold without
+   the list itself changing size, so each section is watched too. */
+function useEdgeFade(sections) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const mark = () => {
+      el.toggleAttribute('data-fade-top', el.scrollTop > 0);
+      el.toggleAttribute('data-fade-bottom', el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    };
+    const watch = new ResizeObserver(mark);
+    watch.observe(el);
+    for (const child of el.children) watch.observe(child);
+    el.addEventListener('scroll', mark, { passive: true });
+    return () => {
+      watch.disconnect();
+      el.removeEventListener('scroll', mark);
+    };
+  }, [sections]);
+  return ref;
+}
+
 export default function Rail() {
   useRail();
   useSyncExternalStore(subscribeTeammates, getTeammatesVersion, getTeammatesVersion);
@@ -1206,6 +1230,7 @@ export default function Rail() {
   // Teammates and projects are two lists, one at a time.
   const showTeam = filter === 'teammates';
   const showProjects = filter === 'projects';
+  const list = useEdgeFade(`${filter}:${!!chats}:${folders.length}`);
 
   const chord = (id) => formatChord(keyOf(settings?.keybindings, id));
   const searchChord = chord('palette');
@@ -1267,7 +1292,7 @@ export default function Rail() {
 
       </SidebarHeader>
 
-      <SidebarContent className="gap-0 pt-0.5 pb-16">
+      <SidebarContent ref={list} data-edge-fade className="gap-0 pt-0.5 pb-16">
         {showTeam && <Teammates list={team} onDelete={askRemoveTeammate} />}
         {showProjects && chats && <Chats folder={chats} active={active} onDelete={setDoomed} onRename={setNaming} />}
         {showProjects && (

@@ -339,6 +339,7 @@ function Space({ label, title, active, onClick, children, className, ...rest }) 
       title={title || label}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
+      data-space
       data-active={active || undefined}
       onClick={onClick}
       className={cn(
