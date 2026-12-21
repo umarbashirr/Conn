@@ -151,7 +151,7 @@ function merge(a = [], b = [], now = Date.now()) {
 function normalizeState(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const wake = s.wake && typeof s.wake === 'object' && Number.isFinite(s.wake.at)
-    ? { at: s.wake.at, ...(typeof s.wake.chat === 'string' && { chat: s.wake.chat }), ...(typeof s.wake.error === 'string' && s.wake.error && { error: s.wake.error }) }
+    ? { at: s.wake.at, ...(typeof s.wake.id === 'string' && { id: s.wake.id }), ...(typeof s.wake.chat === 'string' && { chat: s.wake.chat }), ...(typeof s.wake.error === 'string' && s.wake.error && { error: s.wake.error }) }
     : null;
   return {
     id: typeof s.id === 'string' ? s.id : '',
@@ -217,18 +217,16 @@ function sourceWords(source, home = '') {
 }
 
 /* The message the teammate gets: the routine block with `watch` set, so the
-   chat draws it as a routine's line, the change noted above the prompt. A
-   line of only --- would end the block's preamble early, so it is spaced. */
+   chat draws it as a watcher's line. What changed goes under the prompt,
+   in the part the line unfolds, so the person sees it too. */
 function wakeText({ id, watcher, at, summary }) {
-  const what = String(summary || 'It changed.').split('\n').map((l) => (l.trim() === '---' ? '- - -' : l)).join('\n');
   return R.wrapRoutine({
     id,
     name: watcher.name,
     at,
     watch: true,
     lead: `Your watcher "${watcher.name}" saw a change in ${sourceWords(watcher.source)}. The person set it up and is probably not watching.`,
-    extra: `What changed:\n${what}`,
-    text: watcher.prompt,
+    text: `${watcher.prompt.trim()}\n\nWhat changed:\n${summary || 'It changed.'}`,
   });
 }
 

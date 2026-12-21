@@ -19,6 +19,7 @@ Watcher = {
   prompt: string,             // what the teammate is asked to do on a change
   paused: boolean,
   created: ms, updated: ms,
+  since: ms,                  // states checked before this are ignored: a new baseline
 }
 Source =
   | { kind: 'folder', path }
@@ -42,7 +43,7 @@ State = {
   error: string,          // the last check's error, '' when it went through
   fails: number,          // failed checks in a row
   detail: object | null,  // what the kind needs to say what changed next time
-  wake: { at, chat?, error? } | null,  // the last wake handed to the window
+  wake: { at, id, chat?, error? } | null,  // the last wake handed to the window
 }
 ```
 
@@ -80,15 +81,17 @@ source backs off to sixteen times its interval and comes back to its interval af
 | `print` set | ok, new print | `print`, `changed`, `detail` move | Yes |
 | any | failed | `error` set, `fails` + 1, `print` kept | No |
 
-Changing a watcher's source, and turning a paused watcher back on, drops its state: the next check
-is a new baseline. A change made while a watcher was paused is never reported.
+Changing a watcher's source, and turning a paused watcher back on, moves its `since` to now. Every
+window ignores a state checked before `since`, so the next check is a new baseline wherever it
+runs. A change made while a watcher was paused is never reported.
 
 ## 4. One process checks
 
 Only the process that holds `routines.lock` checks on the timer, so two windows never wake a
 teammate twice. The watcher module asks the routines module whether it holds the lock and never
-takes the lock itself. The timer looks every 30 seconds, like the scheduler. A watcher still being
-checked is not checked again until that check ends.
+takes the lock itself. The timer looks every 30 seconds, like the scheduler. A pass reads every due
+source at the same time, then saves all their states in one write. A watcher still being checked is
+not checked again until that check ends.
 
 Check now runs one watcher in whichever window it was pressed. It reads the state file first, so a
 change the scheduler already woke the teammate for is not woken again.
@@ -97,16 +100,18 @@ change the scheduler already woke the teammate for is not woken again.
 
 A change hands the window a run through the same `start(run)` relay routines use, with a new chat
 each time. The message is a `<conn-routine>` block with `watch="1"`, so the chat draws it as a
-routine's line rather than as something the person typed:
+"Watcher · <name>" line rather than as something the person typed. What changed goes under the
+prompt, in the part the line unfolds, so the person can read it too:
 
 ```
 <conn-routine id="wr_…" name="<watcher name>" due="" at="<now>" schedule="" watch="1">
 Your watcher "<name>" saw a change in <source in words>. The person set it up and is probably not
 watching. Do the work, then end with a short summary of what you did and found…
-What changed:
-<summary>
 ---
 <prompt>
+
+What changed:
+<summary>
 </conn-routine>
 ```
 

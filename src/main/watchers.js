@@ -462,8 +462,8 @@ function createWatchers({
       }
     }
     const wake = res?.error
-      ? { at, error: String(res.error).slice(0, 300) }
-      : { at, ...(typeof res?.chat === 'string' && { chat: res.chat }) };
+      ? { at, id, error: String(res.error).slice(0, 300) }
+      : { at, id, ...(typeof res?.chat === 'string' && { chat: res.chat }) };
     return { id, w, wake };
   }
 
@@ -503,7 +503,7 @@ function createWatchers({
     const [res] = await pass([w]);
     if (!res) return { error: 'The watcher changed while it was checked. Try again.' };
     const s = stateOf(id);
-    return { ok: !res.error, ...(res.error && { error: res.error }), woke: res.woke ? { id: res.woke.id, ...res.woke.wake } : null, baseline: !res.woke && !res.error && s?.changed === null };
+    return { ok: !res.error, ...(res.error && { error: res.error }), woke: res.woke ? res.woke.wake : null, baseline: !res.woke && !res.error && s?.changed === null };
   }
 
   // ------------------------------------------------------------ views

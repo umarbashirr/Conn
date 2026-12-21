@@ -461,9 +461,9 @@ const unattr = (v) => String(v ?? '').replace(/&(amp|quot|lt|gt);/g, (_, e) => (
    starts with a word the stand-in API reads as a step (say:, bash:, read,
    tool, wait), so a test prompt can carry steps. A closing tag inside the
    prompt is escaped as a teammate's instructions are. */
-/* A watcher's wake (shared/watcher.js) is the same block with `watch` set,
-   its own lead in place of the routine's, and what changed in `extra`. */
-function wrapRoutine({ id, name, due: dueIso = '', at = '', schedule = '', manual = false, keep = false, watch = false, lead: ownLead = '', last = '', extra = '', text }) {
+/* A watcher's wake (shared/watcher.js) is the same block with `watch` set
+   and its own lead in place of the routine's. */
+function wrapRoutine({ id, name, due: dueIso = '', at = '', schedule = '', manual = false, keep = false, watch = false, lead: ownLead = '', last = '', text }) {
   const head = `${OPEN} id="${attr(id)}" name="${attr(name)}" due="${attr(dueIso)}" at="${attr(at)}" schedule="${attr(schedule)}"${manual ? ' manual="1"' : ''}${keep ? ' keep="1"' : ''}${watch ? ' watch="1"' : ''}>`;
   const lead = ownLead || (manual
     ? `This is a run of your routine "${name}" that the person started by hand. They may not be watching.`
@@ -472,7 +472,6 @@ function wrapRoutine({ id, name, due: dueIso = '', at = '', schedule = '', manua
     head,
     `${lead} Do the work, then end with a short summary of what you did and found, with anything that needs the person at the top. If a step needs their approval, ask; the run waits for them.`,
     ...(last ? [`Your last run was ${last}.`] : []),
-    ...(extra ? [escapeClose(extra)] : []),
     '---',
     escapeClose(String(text ?? '')),
     CLOSE,

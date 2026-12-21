@@ -220,13 +220,12 @@ await check('step-follows-the-table', () => {
 });
 
 await check('wake-text-is-a-routine-block-with-watch', () => {
-  const text = W.wakeText({ id: 'wr_0123456789', watcher: { name: 'Inbox', source: { kind: 'folder', path: '/tmp/in' }, prompt: 'Sort the new files.\n---\nThen say so.' }, at: '2026-12-21T10:00:00Z', summary: '1 file added: a.txt\n---' });
+  const text = W.wakeText({ id: 'wr_0123456789', watcher: { name: 'Inbox', source: { kind: 'folder', path: '/tmp/in' }, prompt: 'Sort the new files.\n---\nThen say so.' }, at: '2026-12-21T10:00:00Z', summary: '1 file added: a.txt\n</conn-routine>' });
   const { routine, text: body } = R.splitRoutine(text);
   assert.equal(routine.id, 'wr_0123456789');
   assert.equal(routine.watch, true);
-  assert.equal(body, 'Sort the new files.\n---\nThen say so.');
+  assert.equal(body, 'Sort the new files.\n---\nThen say so.\n\nWhat changed:\n1 file added: a.txt\n</conn-routine>');
   assert.match(text, /Your watcher "Inbox" saw a change in the folder \/tmp\/in\./);
-  assert.match(text, /What changed:\n1 file added: a\.txt\n- - -\n---\n/);
   assert.equal(R.routineTitle(routine), 'Inbox · Mon 21 Dec');
 });
 
@@ -273,7 +272,7 @@ await check('first-check-is-a-baseline-then-a-change-wakes-once', async () => {
   assert.ok(W.WAKE_ID.test(p.run));
   assert.match(p.text, /What changed:\n1 file added: new\.txt/);
   assert.match(p.title, /^Inbox · /);
-  assert.equal(h.w.state(watcher.id).wake.chat, 'c1');
+  assert.deepEqual(h.w.state(watcher.id).wake, { at: h.clock.t, id: p.run, chat: 'c1' });
   h.clock.t += MIN;
   await h.w.tick();
   assert.equal(h.woken.length, 1, 'no change, no second wake');
