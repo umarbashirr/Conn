@@ -67,7 +67,7 @@ export function MessagedLine({ name, avatar = null, quote = '', kind = 'sent', s
 /* A routine run's message, said as a line rather than a bubble: the person
    did not type it. "Routine · Morning report · Mon 9:00", with the prompt
    folded under it; a click reads it all. */
-export function RoutineLine({ name, when = '', prompt = '', className, ...props }) {
+export function RoutineLine({ name, label = 'Routine', when = '', prompt = '', className, ...props }) {
   const [open, setOpen] = useState(false);
   const flat = String(prompt || '').replace(/\s+/g, ' ').trim();
   return (
@@ -75,7 +75,7 @@ export function RoutineLine({ name, when = '', prompt = '', className, ...props 
       <MetaLine data-routine-line={name}>
         <RepeatIcon className="size-3.5 shrink-0" />
         <span className="truncate">
-          Routine · <span className="font-medium text-fg-2">{name}</span>
+          {label} · <span className="font-medium text-fg-2">{name}</span>
           {when && <> · {when}</>}
         </span>
       </MetaLine>

@@ -461,11 +461,13 @@ const unattr = (v) => String(v ?? '').replace(/&(amp|quot|lt|gt);/g, (_, e) => (
    starts with a word the stand-in API reads as a step (say:, bash:, read,
    tool, wait), so a test prompt can carry steps. A closing tag inside the
    prompt is escaped as a teammate's instructions are. */
-function wrapRoutine({ id, name, due: dueIso = '', at = '', schedule = '', manual = false, keep = false, last = '', text }) {
-  const head = `${OPEN} id="${attr(id)}" name="${attr(name)}" due="${attr(dueIso)}" at="${attr(at)}" schedule="${attr(schedule)}"${manual ? ' manual="1"' : ''}${keep ? ' keep="1"' : ''}>`;
-  const lead = manual
+/* A watcher's wake (shared/watcher.js) is the same block with `watch` set
+   and its own lead in place of the routine's. */
+function wrapRoutine({ id, name, due: dueIso = '', at = '', schedule = '', manual = false, keep = false, watch = false, lead: ownLead = '', last = '', text }) {
+  const head = `${OPEN} id="${attr(id)}" name="${attr(name)}" due="${attr(dueIso)}" at="${attr(at)}" schedule="${attr(schedule)}"${manual ? ' manual="1"' : ''}${keep ? ' keep="1"' : ''}${watch ? ' watch="1"' : ''}>`;
+  const lead = ownLead || (manual
     ? `This is a run of your routine "${name}" that the person started by hand. They may not be watching.`
-    : `This is a scheduled run of your routine "${name}". The person set it up and is probably not watching.`;
+    : `This is a scheduled run of your routine "${name}". The person set it up and is probably not watching.`);
   const lines = [
     head,
     `${lead} Do the work, then end with a short summary of what you did and found, with anything that needs the person at the top. If a step needs their approval, ask; the run waits for them.`,
@@ -500,6 +502,7 @@ function splitRoutine(message) {
       schedule: attrs.schedule || '',
       ...(attrs.manual === '1' && { manual: true }),
       ...(attrs.keep === '1' && { keep: true }),
+      ...(attrs.watch === '1' && { watch: true }),
     },
     text: unescapeClose(body.replace(/\n$/, '')),
     rest: lead.slice(end + CLOSE.length).replace(/^\s+/, ''),

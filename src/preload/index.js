@@ -463,6 +463,17 @@ contextBridge.exposeInMainWorld('conn', {
     onOpen: on('routines:open'),
   },
 
+  // Watchers (main/watchers.js): a source checked on a timer that wakes a
+  // teammate when it changes. A wake arrives as a routine run, on onDeliver.
+  watchers: {
+    list: (q) => ipcRenderer.invoke('watchers:list', q || {}),
+    create: (input) => ipcRenderer.invoke('watchers:create', input),
+    update: (id, patch) => ipcRenderer.invoke('watchers:update', { id, patch }),
+    remove: (id) => ipcRenderer.invoke('watchers:remove', { id }),
+    checkNow: (id) => ipcRenderer.invoke('watchers:checkNow', { id }),
+    onChanged: on('watchers:changed'),
+  },
+
   // Each teammate's memory (main/memory.js). onChanged hears { teammate,
   // ids, chat?, review? } whenever notes change.
   memory: {

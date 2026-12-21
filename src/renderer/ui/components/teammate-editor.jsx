@@ -44,6 +44,7 @@ import { checkDocker, dockerAvailable, getComputersVersion, subscribeComputers }
 import { getMemoryVersion, loadCounts, memoryCount, startMemory, subscribeMemory } from '../shell/memory-store.js';
 import { countsOf, getSkillsVersion, startSkills, subscribeSkills } from '../shell/skills-store.js';
 import { SkillAssignDialog } from '@/components/skill-assign';
+import { WatcherSection } from '@/components/watcher-section';
 import { providerLabel } from '../shell/teammates-store.js';
 import { COMPUTER_NEEDS_DOCKER, FixText, getDocker } from '../shell/computer-screen.jsx';
 
@@ -469,6 +470,8 @@ function EditorDialog({ editing, template }) {
             <ProjectsField form={form} set={set} others={others} home={home} providers={catalog.providers} error={errors.projects} />
 
             {editing && <SkillsRow editing={editing} />}
+
+            {editing && <WatcherSection mate={editing} />}
 
             {/* The switches, one card of rows, each switch on the right as in
                 Settings and the Profile. A row says what it does in one line;
