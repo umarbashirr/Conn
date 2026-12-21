@@ -67,7 +67,7 @@ export function TemplateGallery({ picked = null, onPick, compact = false, classN
               on ? 'border-brand bg-brand/6 ring-2 ring-brand/25' : 'border-line bg-sheet',
             )}>
             {t.mark ? (
-              <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={56} lively={false} className="mb-0.5" />
+              <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={48} lively={false} className="mb-0.5" />
             ) : (
               <span className="mb-0.5 grid size-14 place-items-center rounded-[16px] border border-dashed border-line-strong text-fg-3">
                 <PlusIcon className="size-5" />
@@ -167,7 +167,7 @@ function Featured({ template: t, added, onOpen }) {
       data-featured=""
       onClick={onOpen}
       className="mb-4 flex w-full min-w-0 items-center gap-5 rounded-2xl border border-line bg-list p-5 text-left hover:border-line-strong hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring">
-      <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={88} />
+      <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={72} />
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="text-[11.5px] font-medium uppercase tracking-wide text-fg-3">Featured</span>
         <span className="text-lg font-semibold">{t.names[0]} <span className="font-normal text-fg-2">· {t.role}</span></span>
@@ -190,7 +190,7 @@ function TemplateCard({ template: t, added, onOpen }) {
       onClick={onOpen}
       className="group flex min-w-0 flex-col items-start gap-3 rounded-2xl border border-line bg-list p-4 text-left hover:border-line-strong hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring">
       <span className="flex w-full items-start justify-between gap-2">
-        <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={56} lively={false} />
+        <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={48} lively={false} />
         {added && <OnTeam />}
       </span>
       <span className="flex flex-1 flex-col gap-1">
@@ -236,7 +236,7 @@ function TemplateSheet({ template: t, team, onClose }) {
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent data-slot="template-sheet" data-template={t.id} className="flex max-h-[86vh] flex-col gap-0 p-0 sm:max-w-[560px]">
         <DialogHeader className="flex-none items-center gap-2 border-line border-b px-6 pt-6 pb-5 text-center">
-          <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={80} />
+          <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={72} />
           <DialogTitle className="text-lg">{t.role}</DialogTitle>
           <DialogDescription>{t.pitch}</DialogDescription>
           <Traits template={t} className="justify-center" />

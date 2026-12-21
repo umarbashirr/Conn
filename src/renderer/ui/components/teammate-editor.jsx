@@ -292,7 +292,7 @@ function EditorDialog({ editing, template }) {
               <div
                 data-slot="avatar-preview"
                 className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-list px-3 py-6 text-center">
-                <TeammateAvatar teammate={{ id: editing?.id, name: form.name || '?', color: form.color, mark: form.mark, props: form.props }} size={88} className="mb-2.5" />
+                <TeammateAvatar teammate={{ id: editing?.id, name: form.name || '?', color: form.color, mark: form.mark, props: form.props }} size={72} className="mb-2.5" />
                 <b className="max-w-full truncate text-[15px] font-semibold">{form.name.trim() || 'New teammate'}</b>
                 <span className="max-w-full truncate text-[12.5px] text-fg-3">{form.role.trim() || 'Role'}</span>
               </div>

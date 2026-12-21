@@ -252,9 +252,9 @@ export default function Onboarding() {
           <div className="mb-7 flex items-center justify-center gap-5">
             <div className="relative shrink-0">
               {face ? (
-                <TeammateAvatar teammate={face} size={120} state={guide.state} cue={guide.cue} lively />
+                <TeammateAvatar teammate={face} size={96} state={guide.state} cue={guide.cue} lively />
               ) : (
-                <TeammateBot mark="guide" hex="hsl(var(--brand))" size={120} state={guide.state} cue={guide.cue} lively />
+                <TeammateBot mark="guide" hex="hsl(var(--brand))" size={96} state={guide.state} cue={guide.cue} lively />
               )}
               {guide.party > 0 && <Confetti key={guide.party} />}
             </div>

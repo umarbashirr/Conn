@@ -140,7 +140,7 @@ const awake = () => document.visibilityState === 'visible' && document.hasFocus(
 
 /**
  * `mark` picks the body and `hex` fills it. `props` is what it wears. `size`
- * is the square it sits in, in px. `full` draws the antenna, props, mouth,
+ * is the square its body fills, in px. `full` draws the antenna, props, mouth,
  * cheeks and the marks round it (on by default; the editor's mark pickers
  * turn it off to show the body alone); `lively` lets it hop and drift (on by
  * default from 56px); `still` stops it moving at all (the editor's pickers).
@@ -202,7 +202,11 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
     };
   }, [state, isLively, still, play]);
 
-  const view = showFull ? '-14 -17 92 92' : '0 0 64 64';
+  // The body fills the tile, as a face does in a messenger list, so a 36px
+  // face reads as 36px. The antenna, hats, shadow and the marks round it draw
+  // past the box (the svg does not clip), which is why rows that hold a face
+  // leave it room above and beside.
+  const view = showFull ? '0 1 64 64' : '0 0 64 64';
   const eye = showFull ? { rx: 5.6, ry: 6.6, r: 3.3, y: 30 } : { rx: 6.6, ry: 7.8, r: 3.9, y: 30 };
   const lean = body.rot ? `rotate(${body.rot} 32 34)` : undefined;
 
@@ -225,7 +229,9 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
             <stop offset="1" style={{ stopColor: 'color-mix(in oklab, var(--c) 80%, black)' }} />
           </linearGradient>
         </defs>
-        {showFull && <ellipse className="tm-bot-shadow" cx="32" cy="66" rx="17" ry="2.4" />}
+        {/* Only a face that hops gets a shadow: under a still face in a list
+            it reads as a stray line below the tile. */}
+        {showFull && isLively && <ellipse className="tm-bot-shadow" cx="32" cy="66" rx="17" ry="2.4" />}
         {showFull && (
           <g className="tm-bot-confetti">
             {CONFETTI.map((c, i) => (
