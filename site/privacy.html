@@ -70,7 +70,7 @@
       <div class="wrap doc-wrap">
         <p class="eyebrow">Privacy</p>
         <h1>Privacy policy</h1>
-        <p class="doc-updated">Last updated 4 December 2026</p>
+        <p class="doc-updated">Last updated 21 December 2026</p>
         <p class="doc-lead">The Conn app collects nothing about you and has no accounts. This website sets no cookies and runs no analytics. The only personal data that reaches us is what you choose to send us.</p>
 
         <h2>Who we are</h2>
@@ -86,7 +86,8 @@
         </ul>
         <p>Each of these services sees your IP address, as with any web request. Pages that you or your agent open in the browser pane load from their own sites, as in any browser.</p>
         <p><strong>Your coding agent.</strong> Conn starts the agent CLI you already use, such as Claude Code, Codex, Cursor, Grok, OpenCode or Copilot. That CLI sends your prompts, code and files to its provider under the provider's own privacy policy. Conn does not copy that traffic to us.</p>
-        <p><strong>Phone companion.</strong> The Android app talks straight to Conn on your computer over your local network, using the token in the pairing code. Nothing passes through us. The link is not encrypted, so use it on a network you trust.</p>
+        <p><strong>Phone companion.</strong> The Android app talks straight to Conn on your computer over your local network. Nothing passes through us. Every message on the link is encrypted with a key made from the token in the pairing code, and the token itself is never sent. Others on the same network can see that a phone is talking to Conn, and when and how much, but not your chats, your team or the token.</p>
+        <p>The phone app 0.2.0 and older sends the token unencrypted. Conn on your computer refuses those connections. When it sees its current token sent that way, it replaces the token at once, so a copied token does not work. Update the phone app, then scan the new pairing code in Conn's Settings &gt; Phone to pair again.</p>
 
         <h2>This website</h2>
         <p>getconn.netlify.app is hosted by Netlify, which logs requests (IP address, browser, page and time) to run and secure the service. See <a href="https://www.netlify.com/privacy/">Netlify's privacy policy</a>.</p>
