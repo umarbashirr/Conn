@@ -2308,7 +2308,7 @@ export function useAgent() {
     const user = chat.items.findLast((it) => it.kind === 'user' && !it.parent);
     edit(key, (c) => ({
       ...c,
-      items: [...c.items, { id: uid('f'), kind: 'note', fallback: true, text: `${name(from)} was ${said || 'unavailable'}. ${name(to)} answers instead.` }],
+      items: [...c.items, { id: uid('f'), kind: 'note', fallback: true, text: `${name(from)} is unavailable${said ? ` (${said})` : ''}. ${name(to)} answers instead.` }],
     }));
     if (user) sendTo(key, user.text, user.images || [], { resent: 'retry' });
   };

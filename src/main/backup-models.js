@@ -19,10 +19,10 @@ const UNAVAILABLE = [
 ];
 
 const SAID = {
-  not_signed_in: 'not signed in',
+  not_signed_in: 'signed out',
   rate_limited: 'rate limited',
   overloaded: 'overloaded',
-  cli_missing: 'not installed',
+  cli_missing: 'CLI not installed',
 };
 
 /* Why this error means the model is out of reach, or null. */
