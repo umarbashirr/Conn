@@ -43,7 +43,7 @@ Noncommercial: read for ideas only, never copy code. Grok Bot is proprietary: id
 | 7 | Conn apps, vault and approval rules: GitHub and Gmail first, one app at a time | In progress: vault (PR #132), Marketplace UI (PR #133), GitHub read-only (PR #134), Gmail read-only (PR #189), browser sign-in code (PR #191); approval rules and shared connections open (#139, #140) | `specs/13-gmail.md` |
 | 8 | Bot mode: teammates use only Conn's tools, apps and skills, not the CLI's own | Not started | |
 | 9 | Marketplace: Conn apps, skills, plugins and bot templates | In progress: teammate marketplace with 19 templates by category, a bot designer that adds teammates, template routines (2026-12-07) | `src/shared/teammate-templates.js` |
-| 10 | Watchers: Conn checks sources itself at no usage cost and wakes a teammate on change | Later | |
+| 10 | Watchers: Conn checks sources itself at no usage cost and wakes a teammate on change | Built on `feat/watchers`, not merged: folder, file, git, page and feed watchers in the teammate editor | `specs/14-watchers.md` |
 | 11 | Reach me beyond the desktop: phone push, then other channels | Later, to discuss | |
 | 12 | API-key providers: OpenRouter and others | Later, plan only | |
 | 13 | Self-hosted on a VPS: computers, routines and teammates running 24/7 | Later | |
