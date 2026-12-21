@@ -95,7 +95,7 @@ try {
   assert.deepEqual(order, appOrder, 'the rail is in the app\'s order');
   const rb = await inMain(`(() => { const w = ${RAIL}; return { bounds: w.getBounds(), top: w.isAlwaysOnTop(), focused: w.isFocused() }; })()`);
   const work = await inMain('electron.screen.getPrimaryDisplay().workArea');
-  assert.equal(rb.bounds.x + rb.bounds.width, work.x + work.width - 12, 'on the right edge');
+  assert.equal(rb.bounds.x + rb.bounds.width, work.x + work.width, 'on the right edge');
   assert.equal(rb.top, true);
   assert.equal(rb.focused, false, 'opening takes no keyboard');
   const ids = { rail: await xid(RAIL), app: await xid(APP) };
@@ -207,7 +207,7 @@ try {
 
   // --- the left edge
   await inApp('window.conn.settings.set({ desktop: { edge: "left" } }).then(() => 1)');
-  await until('the rail on the left', async () => (await inMain(`${RAIL}.getBounds()`)).x === work.x + 12);
+  await until('the rail on the left', async () => (await inMain(`${RAIL}.getBounds()`)).x === work.x);
   await until('drawn on the left', async () => (await box('[data-slot=teammate-rail]'))?.x < work.x + 100);
   // Settings, clicked in Conn's window, raised it, and with no window manager
   // on this display nothing keeps the rail above it (one honours the

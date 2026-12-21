@@ -18,20 +18,35 @@ body { margin: 0; user-select: none; }
   mask-image: linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 20px), transparent);
 }
 
-/* A face on the strip grows a little under the pointer, more while its chat
-   is open, and gives on press. */
+/* The liquid layer: the strip, the neck and the card's background melt
+   into one piece under the goo filter (Goo in rail.jsx). */
+.dock-liquid { filter: url(#dock-goo); }
+
+/* A face on the strip rests dimmed, brightens and grows a little under the
+   pointer, more while its chat is open, and gives on press. */
 .dock-seat { transition: transform 160ms var(--ease-out), color 160ms var(--ease-out); }
+.dock-seat[data-rail-teammate] > :first-child {
+  opacity: .72;
+  filter: saturate(.8);
+  transition: opacity 160ms var(--ease-out), filter 160ms var(--ease-out);
+}
+.dock-seat:hover > :first-child,
+.dock-seat[aria-pressed="true"] > :first-child { opacity: 1; filter: none; }
 .dock-seat:hover { transform: scale(1.06); }
 .dock-seat[aria-pressed="true"] { transform: scale(1.12); }
 .dock-seat:active { transform: scale(.92); }
-@media (prefers-reduced-motion: reduce) { .dock-seat { transition: none; } }
 
-/* The chat card grows out of the face that opened it, a touch past its size
-   and back. */
-.dock-card { animation: dock-card-in 260ms cubic-bezier(.2, .9, .3, 1.15) both; }
-@keyframes dock-card-in {
-  from { opacity: 0; transform: scale(.92); filter: blur(4px); }
-  to { opacity: 1; transform: none; filter: none; }
+/* The chat's content comes in once its background has grown under it, and
+   goes first when it closes. */
+.dock-content { animation: dock-content-in 200ms var(--ease-out) 300ms both; }
+[data-closing] > .dock-content { animation: dock-content-out 90ms ease-in both; }
+@keyframes dock-content-in {
+  from { opacity: 0; filter: blur(4px); transform: translateY(8px) scale(.96); }
+  to { opacity: 1; filter: none; transform: none; }
+}
+@keyframes dock-content-out {
+  from { opacity: 1; }
+  to { opacity: 0; filter: blur(4px); transform: scale(.96); }
 }
 
 /* A teammate's bubble: dark, with its colour mixed in. */
@@ -65,5 +80,6 @@ body { margin: 0; user-select: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dock-card, .dock-typing > span { animation: none; }
+  .dock-seat, .dock-seat > :first-child { transition: none; }
+  .dock-content, [data-closing] > .dock-content, .dock-typing > span { animation: none; }
 }

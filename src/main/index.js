@@ -652,7 +652,30 @@ async function listProjectsForPhone() {
   };
 }
 
-async function transcriptForPhone(dir, id, provider) {
+/* A teammate's chat as Conn's own mirror holds it (recall/mirror.js), in the
+   shape a CLI transcript has, or null when the mirror has nothing for it. A
+   chat can be missing from the CLI's own store while the mirror has every
+   turn: one another teammate opened with a message, or one whose CLI keeps
+   no transcript. Reading only the CLI left the dock's chat on Loading. */
+function mirrorTranscript(teammate, head) {
+  let records = [];
+  try { records = teammate ? mirror.records(teammate, head) : []; } catch { return null; }
+  const said = records.filter((r) => r.text && (r.role === 'assistant' || r.role === 'person' || r.role === 'teammate' || r.role === 'routine'));
+  if (!said.length) return null;
+  return said.map((r) => {
+    const role = r.role === 'assistant' ? 'assistant' : 'user';
+    return { type: role, timestamp: new Date(r.at || 0).toISOString(), message: { role, content: [{ type: 'text', text: r.text }] } };
+  });
+}
+
+async function transcriptForPhone(dir, id, provider, teammate = null) {
+  const own = await transcriptFromCli(dir, id, provider).catch(() => null);
+  if (own?.messages?.length) return own;
+  const mirrored = mirrorTranscript(teammate, id);
+  return mirrored ? { id, messages: phoneMessages(mirrored, () => false) } : (own || { error: 'No transcript for that chat.' });
+}
+
+async function transcriptFromCli(dir, id, provider) {
   const segs = chatSegments.get(id);
   if (segs) {
     try {
@@ -2997,9 +3020,11 @@ const desktop = createOverlays({
       const list = await conversationsForPhone(teammate);
       if (list.error) return list;
       const c = (session && list.chats.find((x) => x.id === session)) || list.chats[0];
-      if (!c) return { chat: null, session: null, state: 'idle', messages: [] };
-      const read = c.id ? await transcriptForPhone(c.project, c.id, c.provider) : null;
-      return { chat: c.chat, session: c.id || null, state: c.state, messages: read?.messages || [] };
+      // The card's thread switcher lists every chat; those with no session yet cannot be read by id.
+      const chats = list.chats.filter((x) => x.id).map(({ id, title, at }) => ({ id, title, at }));
+      if (!c) return { chat: null, session: null, state: 'idle', messages: [], chats };
+      const read = c.id ? await transcriptForPhone(c.project, c.id, c.provider, teammate) : null;
+      return { chat: c.chat, session: c.id || null, state: c.state, messages: read?.messages || [], chats };
     },
     hideTeammate: ({ teammate }) => {
       const hidden = settings.get('desktop').railHidden || [];

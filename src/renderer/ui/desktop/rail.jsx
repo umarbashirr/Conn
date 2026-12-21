@@ -2,28 +2,30 @@
    faces on the screen's edge, in the desktop's order, each with a dot for
    working, needs you or failed. Hovering one says its name and line; its
    menu takes it off the rail. Clicking one opens a small floating chat with
-   it beside the rail: its latest conversation, drawn the way the app's
-   messenger draws it, and a composer that sends through the `send` action.
-   Esc, a click outside, or the face again closes it. `+` opens Conn on the
-   bot designer.
+   it beside the rail: one of its conversations (a switcher under its name
+   picks which), drawn the way the app's messenger draws it, and a composer
+   that sends through the `send` action. Esc, a click outside, or the face
+   again closes it. `+` opens Conn on the bot designer.
+
+   The strip, the card's background and a neck between them are one liquid
+   shape fused to the screen edge (Goo, Liquid, Blob); the faces and the
+   chat are drawn over it.
 
    What it draws is the team view main pushes (useDesktop); a conversation
    is read through the `history` action whenever its teammate's row changes. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpIcon, EyeOffIcon, MaximizeIcon, PlusIcon, XIcon } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, EyeOffIcon, MaximizeIcon, PlusIcon, XIcon } from 'lucide-react';
 import { replay } from '../../../shared/replay';
 import { COLORS, splitInstructions } from '../../../shared/teammate.js';
 import { messengerRows } from '@/lib/messenger';
 import { Streamdown } from 'streamdown';
 import { TeammateAvatar, tintStyle } from '@/components/teammate-avatar';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { act, focusOverlay, useDesktop } from './use-desktop.js';
 
 const FACE = 40;
-const CHAT_W = 360;
-const CHAT_H = 520;
-const GAP = 10;
 
 // The team view's word for a teammate's state, as the avatar's.
 const AVATAR_STATE = { working: 'working', needs: 'waiting', failed: 'failed' };
@@ -36,12 +38,16 @@ const asTeammate = (t) => ({ ...t, color: BY_HEX.get(String(t.color).toLowerCase
 
 export function TeammateRail() {
   const s = useDesktop();
-  const [open, setOpen] = useState(null); // { id, y }: whose chat, beside which face
+  const [open, setOpen] = useState(null); // { id, y, closing }: whose chat, beside which face
   const [hover, setHover] = useState(null); // { id, y }
+  const strip = useRef(null);
+  const span = useSpan(strip, !!s && !s.hidden);
   const hidden = useMemo(() => new Set(s?.prefs?.railHidden || []), [s?.prefs?.railHidden]);
   const mates = useMemo(() => (s?.team?.teammates || []).filter((t) => !hidden.has(t.id)).map(asTeammate), [s?.team?.teammates, hidden]);
   const shown = open && mates.find((t) => t.id === open.id);
-  const close = useCallback(() => setOpen(null), []);
+  // Closing plays the card back into its face first; `settle` drops it after.
+  const close = useCallback(() => setOpen((o) => o && { ...o, closing: true }), []);
+  const settle = useCallback(() => setOpen((o) => (o?.closing ? null : o)), []);
 
   // A teammate that left the team, or the rail, takes its chat with it.
   useEffect(() => { if (open && !shown) setOpen(null); }, [open, shown]);
@@ -49,8 +55,9 @@ export function TeammateRail() {
   if (!s || s.hidden) return null;
   const left = s.prefs?.edge === 'left';
   const faceY = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-  const toggle = (t, el) => setOpen((o) => (o?.id === t.id ? null : { id: t.id, y: faceY(el) }));
+  const toggle = (t, el) => setOpen((o) => (o?.id === t.id && !o.closing ? { ...o, closing: true } : { id: t.id, y: faceY(el) }));
   const tip = hover && !open && mates.find((t) => t.id === hover.id);
+  const card = shown && cardRect(open.y, left);
 
   return (
     <div
@@ -60,12 +67,18 @@ export function TeammateRail() {
       data-keep-focus
       tabIndex={-1}
       className={cn('relative flex h-screen w-screen items-center outline-none', left ? 'justify-start' : 'justify-end')}>
-      <Strip left={left}>
+      <Goo />
+      {span && (
+        <Liquid left={left} span={span}>
+          {card && <Blob key={shown.id} left={left} card={card} y={open.y} closing={!!open.closing} onClosed={settle} />}
+        </Liquid>
+      )}
+      <Strip left={left} boxRef={strip}>
         {mates.map((t) => (
           <Face
             key={t.id}
             teammate={t}
-            current={open?.id === t.id}
+            current={open?.id === t.id && !open.closing}
             onOpen={(el) => toggle(t, el)}
             onHover={(el) => setHover(el ? { id: t.id, y: faceY(el) } : null)} />
         ))}
@@ -80,59 +93,172 @@ export function TeammateRail() {
         </button>
       </Strip>
       {tip && <HoverCard teammate={tip} y={hover.y} left={left} />}
-      {shown && <FloatingChat key={shown.id} teammate={shown} y={open.y} left={left} onClose={close} />}
+      {card && <FloatingChat key={shown.id} teammate={shown} card={card} left={left} closing={!!open.closing} onClose={close} />}
     </div>
   );
 }
 
-/* The strip is fused to the screen edge: one path, rounded on the inner
-   side, with a concave ear at the top and bottom where it meets the edge.
-   It is drawn for the right edge and mirrored for the left. The ears hang
-   EAR px outside the seats, so the box main cuts the window to holds them. */
+/* The dock is one liquid piece: the strip, the card's background and a neck
+   between them are plain shapes in one layer under a goo filter. The blur
+   spreads each shape's alpha and the matrix cuts it back to a hard edge at
+   about half, so shapes that come within a blur's reach melt into each other
+   with smooth fillets, and ones further apart stay apart. One fill, so the
+   colours are untouched. What sits on top (faces, the chat) is drawn
+   outside the filter and stays sharp. */
+function Goo() {
+  return (
+    <svg aria-hidden width="0" height="0" className="absolute">
+      <filter id="dock-goo" x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="9" />
+        <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11" />
+      </filter>
+    </svg>
+  );
+}
+
+/* The strip's geometry. Seats are 44 with 40px faces, 54 apart, 10 in from
+   the strip's sides. Each end tapers into the screen edge along an S curve
+   about FLARE long, so the strip seems to pour out of the edge rather than
+   sit on it. The curve starts TIP in from the box main cuts the window to,
+   so the blur's spill at the very tip stays inside it. */
 const STRIP_W = 64;
-const EAR = 16;
+const FLARE = 40;
+const TIP = 8;
+const SEAT_R = 22;
+// The card, its gap to the strip, and the room around it for its overshoot.
+const CARD_W = 380;
+const CARD_H = 560;
+const CARD_R = 24;
+const GAP = 18;
+const PAD = 8;
+const NECK = 12;
+/* The liquid layer runs this far past the window on every side, so the blur
+   never meets a window edge: a shape that runs off the screen edge stays
+   full to it. */
+const BLEED = 40;
+
+// Where the card sits: beside the strip, level with the face, inside the window.
+function cardRect(y, left) {
+  const h = Math.min(CARD_H, window.innerHeight - 2 * PAD);
+  const top = Math.max(PAD, Math.min(y - h / 2, window.innerHeight - h - PAD));
+  const x = left ? STRIP_W + GAP : window.innerWidth - STRIP_W - GAP - CARD_W;
+  return { x, y: top, w: CARD_W, h, r: CARD_R };
+}
+
+// The strip for the right edge (the edge at x = STRIP_W), as one path.
 const stripPath = (h) => {
   const w = STRIP_W;
-  const r = w / 2;
-  const b = h + EAR; // where the body ends, below the top ear
+  const a = TIP;
+  const m = (TIP + FLARE) / 2;
   return [
-    `M ${w} 0`,
-    `A ${EAR} ${EAR} 0 0 1 ${w - EAR} ${EAR}`,
-    `L ${r} ${EAR}`,
-    `A ${r} ${r} 0 0 0 0 ${EAR + r}`,
-    `L 0 ${b - r}`,
-    `A ${r} ${r} 0 0 0 ${r} ${b}`,
-    `L ${w - EAR} ${b}`,
-    `A ${EAR} ${EAR} 0 0 1 ${w} ${b + EAR}`,
+    `M ${w} ${a}`,
+    `C ${w} ${m} 0 ${m} 0 ${FLARE}`,
+    `L 0 ${h - FLARE}`,
+    `C 0 ${h - m} ${w} ${h - m} ${w} ${h - a}`,
     'Z',
   ].join(' ');
 };
 
+// The strip box's top and height in the window, kept as it resizes or moves.
+function useSpan(ref, on) {
+  const [span, setSpan] = useState(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return undefined;
+    const fit = () => {
+      const r = el.getBoundingClientRect();
+      setSpan((s) => (s && s.top === r.top && s.height === r.height ? s : { top: r.top, height: r.height }));
+    };
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(el);
+    window.addEventListener('resize', fit);
+    fit();
+    return () => { sizes.disconnect(); window.removeEventListener('resize', fit); };
+  }, [ref, on]);
+  return span;
+}
+
+// Drawn for the right edge and mirrored for the left; a rect past the edge
+// keeps the blur from thinning the strip where it meets the screen, so each
+// flare runs into the edge to a point.
+function Liquid({ left, span, children }) {
+  const w = STRIP_W + BLEED;
+  return (
+    <div aria-hidden data-slot="rail-liquid" className="dock-liquid pointer-events-none absolute" style={{ inset: -BLEED }}>
+      <svg
+        width={w}
+        height={span.height}
+        className={cn('absolute', left && '-scale-x-100')}
+        style={{ top: span.top + BLEED, left: left ? 0 : window.innerWidth + BLEED - STRIP_W }}>
+        <path d={stripPath(span.height)} fill="var(--dock)" />
+        <rect x={STRIP_W} y={TIP} width={BLEED} height={span.height - 2 * TIP} fill="var(--dock)" />
+      </svg>
+      {children}
+    </div>
+  );
+}
+
+/* The card's background and the neck that ties it to the open face. Opening,
+   the face's circle stretches out across the gap to the card's width, then
+   grows to its height and settles past it and back; closing, it runs back
+   into the face. Positions are in the liquid layer, BLEED in from the window. */
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SPRING = 'cubic-bezier(.3, 1.15, .5, 1)';
+const place = (r) => ({ left: `${r.x + BLEED}px`, top: `${r.y + BLEED}px`, width: `${r.w}px`, height: `${r.h}px`, borderRadius: `${r.r}px` });
+
+function Blob({ left, card, y, closing, onClosed }) {
+  const bg = useRef(null);
+  const neck = useRef(null);
+  const cx = left ? STRIP_W / 2 : window.innerWidth - STRIP_W / 2;
+  const seat = { x: cx - SEAT_R, y: y - SEAT_R, w: 2 * SEAT_R, h: 2 * SEAT_R, r: SEAT_R };
+  // The neck runs from inside the strip to inside the card, at the face's height.
+  const ny = Math.max(card.y + CARD_R, Math.min(y, card.y + card.h - CARD_R)) - NECK / 2;
+  const bar = { x: left ? STRIP_W - 12 : card.x + card.w - 12, y: ny, w: GAP + 24, h: NECK, r: NECK / 2 };
+
+  useLayoutEffect(() => {
+    if (reduced()) { if (closing) onClosed(); return undefined; }
+    if (!closing) {
+      const pill = { ...seat, x: card.x, w: card.w };
+      const over = { x: card.x - 4, y: card.y - 6, w: card.w + 8, h: card.h + 12, r: CARD_R };
+      const grow = bg.current.animate([
+        { ...place(seat), easing: 'cubic-bezier(.2, .8, .3, 1)' },
+        { ...place(pill), offset: 0.4, easing: SPRING },
+        { ...place(over), offset: 0.82, easing: 'ease-in-out' },
+        place(card),
+      ], { duration: 460 });
+      const reach = neck.current.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 140, easing: 'ease-out' });
+      return () => { grow.cancel(); reach.cancel(); };
+    }
+    const back = bg.current.animate([place(card), place(seat)], { duration: 200, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' });
+    const pull = neck.current.animate([{ transform: 'none' }, { transform: 'scaleX(0)' }], { duration: 200, delay: 60, easing: 'ease-in', fill: 'forwards' });
+    back.finished.then(onClosed, () => {});
+    return () => { back.cancel(); pull.cancel(); };
+    // The card's rect is fixed while it is open; only closing replays it.
+  }, [closing]);
+
+  return (
+    <>
+      <div ref={neck} className="absolute bg-(--dock)" style={{ ...place(bar), transformOrigin: left ? 'left' : 'right' }} />
+      <div ref={bg} data-slot="rail-chat-bg" className="absolute bg-(--dock)" style={place(card)} />
+    </>
+  );
+}
+
 // A seat on the strip; how it grows and shrinks is .dock-seat in desktop.css.
 const SEAT = 'dock-seat relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full';
 
-function Strip({ left, children }) {
+function Strip({ boxRef, children }) {
   const seats = useRef(null);
-  const [h, setH] = useState(0);
   const [over, setOver] = useState(false);
   useEffect(() => {
     const el = seats.current;
-    const fit = () => { setH(el.offsetHeight); setOver(el.scrollHeight > el.clientHeight + 1); };
+    const fit = () => setOver(el.scrollHeight > el.clientHeight + 1);
     const sizes = new ResizeObserver(fit);
     sizes.observe(el);
     return () => sizes.disconnect();
   }, []);
   return (
-    <div data-shape className="relative flex max-h-full shrink-0 flex-col" style={{ width: STRIP_W, paddingBlock: EAR }}>
-      {h > 0 && (
-        <svg
-          aria-hidden
-          width={STRIP_W}
-          height={h + 2 * EAR}
-          className={cn('pointer-events-none absolute inset-0', left && '-scale-x-100')}>
-          <path d={stripPath(h)} fill="var(--dock)" />
-        </svg>
-      )}
+    <div ref={boxRef} data-shape className="relative flex max-h-full shrink-0 flex-col" style={{ width: STRIP_W, paddingBlock: FLARE }}>
       <nav
         ref={seats}
         data-slot="teammate-rail"
@@ -184,7 +310,7 @@ function Face({ teammate: t, current, onOpen, onHover }) {
 }
 
 // Beside the strip, on the screen side, level with the face.
-const besideRail = (left) => (left ? { left: STRIP_W + GAP } : { right: STRIP_W + GAP });
+const besideRail = (left) => (left ? { left: STRIP_W + 10 } : { right: STRIP_W + 10 });
 
 function HoverCard({ teammate: t, y, left }) {
   return (
@@ -216,17 +342,21 @@ function useConversation(t) {
   useEffect(() => {
     let live = true;
     act('history', { teammate: t.id, ...(session && { session }) }).then((r) => {
-      if (!live || !r || r.error) return;
+      if (!live) return;
+      // A read that fails says so, rather than leaving Loading up for good.
+      if (!r || r.error) { setConv((c) => c || { error: r?.error || 'Could not read this chat.', messages: [] }); return; }
       setConv(r);
       if (r.session) setSession(r.session);
-    });
+    }, () => { if (live) setConv((c) => c || { error: 'Could not read this chat.', messages: [] }); });
     return () => { live = false; };
   }, [t.id, session, beat]);
-  return [conv, setConv, setSession];
+  // Another of its chats: drop what the last one showed while it is read.
+  const pick = useCallback((id) => { setConv(null); setSession(id); }, []);
+  return [conv, setConv, setSession, pick];
 }
 
-function FloatingChat({ teammate: t, y, left, onClose }) {
-  const [conv, setConv, setSession] = useConversation(t);
+function FloatingChat({ teammate: t, card, left, closing, onClose }) {
+  const [conv, setConv, setSession, pick] = useConversation(t);
   const [draft, setDraft] = useState('');
   const [sent, setSent] = useState([]); // what was sent and is not in the transcript yet
   const [error, setError] = useState('');
@@ -251,8 +381,9 @@ function FloatingChat({ teammate: t, y, left, onClose }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [rows.length, waiting.length, busy]);
   // Esc, or the keyboard going to another app (a click outside), closes it.
+  // An Esc a menu already took (it marks the event handled) leaves it open.
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
     const onBlur = () => onClose();
     document.addEventListener('keydown', onKey);
     window.addEventListener('blur', onBlur);
@@ -279,41 +410,53 @@ function FloatingChat({ teammate: t, y, left, onClose }) {
       if (res.sessionId) setSession(res.sessionId);
     }
   };
+  const switchTo = (id) => {
+    if (id === conv?.session) return;
+    setSent([]);
+    setError('');
+    pick(id);
+  };
 
-  const height = Math.min(CHAT_H, window.innerHeight - 16);
-  const top = Math.max(8, Math.min(y - height / 2, window.innerHeight - height - 8));
-  // The card grows out of the face that opened it.
-  const origin = `${left ? 0 : '100%'} ${Math.round(y - top)}px`;
+  /* The box main cuts the window to is the card's final rect from the first
+     frame, with the gap to the strip (where the neck runs) and PAD around it
+     for the background's overshoot; the background itself is in the liquid
+     layer, and this draws only what sits on it. */
+  const box = left
+    ? { left: STRIP_W, width: GAP + card.w + PAD }
+    : { left: card.x - PAD, width: card.w + PAD + GAP };
   return (
     <section
       data-shape
       data-slot="rail-chat"
       data-teammate={t.id}
+      data-closing={closing || undefined}
       aria-label={`Chat with ${t.name}`}
       className="absolute"
-      style={{ width: CHAT_W, height, top, ...besideRail(left), ...tintStyle(t) }}>
-      {/* The motion is on an inner box: main cuts the window to the outer
-          one's box, which a scale would shrink while it is measured. */}
+      style={{ ...box, top: card.y - PAD, height: card.h + 2 * PAD, ...tintStyle(t) }}>
       <div
-        className="dock-card flex size-full flex-col overflow-hidden rounded-[24px] bg-(--dock) shadow-[0_16px_48px_rgb(0_0_0/.35)]"
-        style={{ transformOrigin: origin }}>
+        className="dock-content absolute flex flex-col overflow-hidden"
+        style={{ left: left ? GAP : PAD, top: PAD, width: card.w, height: card.h, borderRadius: CARD_R }}>
         <header className="flex items-center gap-2.5 pt-3 pr-3 pb-2 pl-4">
-          <TeammateAvatar teammate={t} size={32} state={AVATAR_STATE[t.state] || 'idle'} />
+          <TeammateAvatar teammate={t} size={34} state={AVATAR_STATE[t.state] || 'idle'} />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[14px] font-semibold text-fg">{t.name}</div>
-            <div className={cn('truncate text-[12px]', t.state === 'needs' ? 'text-needs' : t.state === 'failed' ? 'text-failed' : 'text-fg-3')}>
-              {busy ? `${t.line || 'Working'}…` : STATE_WORD[t.state] || t.role || 'Teammate'}
-            </div>
+            <div className="truncate text-[14px] leading-5 font-semibold text-fg">{t.name}</div>
+            <Threads chats={conv?.chats || []} current={conv?.session} onPick={switchTo} />
           </div>
-          <button
-            type="button"
-            title="Open in Conn"
-            aria-label="Open in Conn"
-            data-slot="rail-chat-open"
-            onClick={() => act('open', conv?.chat ? { chat: conv.chat } : {})}
-            className={ICON_BUTTON}>
-            <MaximizeIcon className="size-4" />
-          </button>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <button type="button" title="More" aria-label="More" data-slot="rail-chat-more" className={ICON_BUTTON}>
+                <EllipsisIcon className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent data-shape data-keep-focus align="end" className={MENU}>
+              <DropdownMenuItem data-slot="rail-chat-open" className={MENU_ITEM} onSelect={() => act('open', conv?.chat ? { chat: conv.chat } : {})}>
+                <MaximizeIcon />Open in Conn
+              </DropdownMenuItem>
+              <DropdownMenuItem data-slot="rail-chat-hide" className={MENU_ITEM} onSelect={() => act('hideTeammate', { teammate: t.id })}>
+                <EyeOffIcon />Hide from rail
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <button
             type="button"
             title="Close"
@@ -328,7 +471,7 @@ function FloatingChat({ teammate: t, y, left, onClose }) {
         <div ref={list} data-slot="rail-chat-messages" className="dock-messages flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto px-4 pt-2 pb-3 select-text">
           {!rows.length && !waiting.length && (
             <p className="m-auto max-w-[220px] text-center text-[13px] text-fg-3">
-              {conv ? `Say hello to ${t.name}.` : 'Loading…'}
+              {conv?.error || (conv ? `Say hello to ${t.name}.` : 'Loading…')}
             </p>
           )}
           {rows.map((r) => <ChatRow key={r.id} row={r} teammate={t} />)}
@@ -350,7 +493,7 @@ function FloatingChat({ teammate: t, y, left, onClose }) {
         </div>
 
         <form
-          className="mx-3 mt-2 mb-3 flex min-h-10 items-end gap-2 rounded-[22px] border border-white/5 bg-(--dock-field) transition-colors focus-within:border-white/25"
+          className="mx-3 mt-2 mb-3 flex min-h-10 items-end gap-2 rounded-[24px] border border-white/[.045] bg-(--dock-field) transition-colors focus-within:border-[#6a6a6a]"
           onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <textarea
             ref={field}
@@ -376,8 +519,41 @@ function FloatingChat({ teammate: t, y, left, onClose }) {
   );
 }
 
+/* Which of the teammate's chats the card shows, and a menu of the others.
+   The newest is its main chat; an older one goes by its title. */
+function Threads({ chats, current, onPick }) {
+  const name = (c, i) => (i === 0 ? 'Main chat' : c.title || 'Chat');
+  const at = chats.findIndex((c) => c.id === current);
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          data-slot="rail-chat-threads"
+          className="-ml-1.5 flex max-w-full cursor-pointer items-center gap-0.5 rounded-md px-1.5 text-[13px] leading-5 text-fg-3 transition-colors hover:bg-(--dock-hover) hover:text-fg data-[state=open]:bg-(--dock-hover) data-[state=open]:text-fg">
+          <span className="truncate">{at > 0 ? name(chats[at], at) : 'Main chat'}</span>
+          <ChevronDownIcon className="size-3.5 shrink-0" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent data-shape data-keep-focus align="start" className={cn(MENU, 'max-h-64 w-60')}>
+        {!chats.length && <DropdownMenuItem disabled className={MENU_ITEM}>No chats yet</DropdownMenuItem>}
+        {chats.map((c, i) => (
+          <DropdownMenuItem key={c.id} data-slot="rail-chat-thread" className={MENU_ITEM} onSelect={() => onPick(c.id)}>
+            <span className="min-w-0 flex-1 truncate">{name(c, i)}</span>
+            {c.id === current && <CheckIcon className="text-fg-2" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// The dock's menus: dark like the card, no glass.
+const MENU = 'min-w-44 rounded-[14px] border-white/[.06] bg-(--dock-raised) p-1 text-fg shadow-[0_8px_24px_rgb(0_0_0/.4)] [backdrop-filter:none]';
+const MENU_ITEM = 'gap-2 rounded-[10px] px-2.5 py-1.5 text-[13px] focus:bg-(--dock-hover) [&_svg]:size-4';
+
 // Both sides of the chat are bubbles; the person's in the teammate's colour.
-const BUBBLE = 'max-w-[85%] rounded-[20px] px-3 py-2 text-[14px] leading-[1.55] [overflow-wrap:anywhere]';
+const BUBBLE = 'max-w-[85%] rounded-[22px] px-3 py-2 text-[14px] leading-[1.55] [overflow-wrap:anywhere]';
 const ICON_BUTTON = 'grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-full text-fg-3 transition-colors hover:bg-(--dock-hover) hover:text-white';
 
 function PersonBubble({ text, pending = false }) {

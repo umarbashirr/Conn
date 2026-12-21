@@ -42,7 +42,7 @@ const KINDS = {
      fused to the screen edge and a gap would leave it floating. */
   rail: {
     on: (prefs) => prefs.rail === true,
-    size: { width: 448, height: 720 },
+    size: { width: 472, height: 720 },
     focusable: true,
     place: (area, size, prefs) => ({
       x: prefs?.edge === 'left' ? area.x : area.x + area.width - size.width,
@@ -131,7 +131,8 @@ const ACTIONS = {
     },
   },
   // A teammate's latest conversation as the phone reads it (transcript), or
-  // the one `session` names: { chat, session, state, messages }.
+  // the one `session` names: { chat, session, state, messages, chats }, with
+  // chats its conversations newest first as { id, title, at }.
   history: {
     keys: ['teammate', 'session'],
     parse: (a) => {
