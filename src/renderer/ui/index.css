@@ -296,6 +296,18 @@
   .conn-fold { transition: none; }
 }
 
+/* A finished turn's "done in 1.2s · Trace" is detail: it fades in while the
+   reply above it or the line itself is hovered or holds focus, and the
+   latest turn's always shows. The child fades, not the row, since the row's
+   arrival animation holds the row's own opacity. Where nothing hovers, all
+   of them show. */
+[data-turn-foot] > * { transition: opacity var(--dur-snap) var(--ease-out); }
+@media (hover: hover) {
+  :where([data-turn-foot]:not(:nth-last-child(1 of [data-turn-foot]))) > * { opacity: 0; }
+  :hover + [data-turn-foot] > *,
+  [data-turn-foot]:is(:hover, :focus-within) > * { opacity: 1; }
+}
+
 /* A run of the person's messages reads as one block: the corners where two
    bubbles meet close up, the outer ones keep the bubble's round. Outside any
    layer, so it wins over the bubble's rounded-* utility. */

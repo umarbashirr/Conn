@@ -1294,8 +1294,13 @@ function DeveloperItems({ items, agent, from = 0, fold = false, who = null }) {
     }
     return out;
   }, [groups, from, plan, opened]);
+  // A turn that ended well says how long it took under it. That is detail,
+  // so it shows on hover (index.css); a failed turn's line always shows.
+  const quietFoot = (it) => it.kind === 'note' && it.ended && !it.error && !it.turnError;
   const row = (it) => (
-    <Row data-turn={it.kind === 'user' ? it.id : undefined}><Item item={it} agent={agent} mark={marks.get(it.id)} calls={calls} who={who} /></Row>
+    <Row data-turn={it.kind === 'user' ? it.id : undefined} data-turn-foot={quietFoot(it) || undefined}>
+      <Item item={it} agent={agent} mark={marks.get(it.id)} calls={calls} who={who} />
+    </Row>
   );
 
   // The Memory lines after the turn whose last row is in this group.
