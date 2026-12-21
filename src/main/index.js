@@ -114,6 +114,7 @@ const { accentHex } = require('../shared/accents');
 const { ensurePrivateDir } = require('./private-dir');
 const { createUsageLedger } = require('./usage-ledger');
 const { createTracer, createTraceStore } = require('./run-trace');
+const { nextModel } = require('./backup-models');
 const { createUsageHistory } = require('./usage-history');
 const { accountFor } = require('./provider-accounts');
 const { recentRepos, ownFolder, ownRoot } = require('./onboarding');
@@ -1907,6 +1908,9 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   agent.on('message', (m) => {
     // The run trace (spec 16): a result carries its record's id to the window.
     const trace = tracer.feed(m);
+    // Backup models (spec 16): an unreachable model hands the turn on.
+    const fallback = trace && !trace.ok ? fallbackFor(chat, runs, mate, trace.error) : null;
+    if (fallback) trace.fallback = fallback;
     if (trace && traceStore().append(trace)) m = { ...m, traceId: trace.turn };
     if (m?.type === 'result' || m?.type === 'rate_limit_event') soonPlans();
     wrote(agent.sessionId);
@@ -1946,6 +1950,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // Project work (phase 6c): main keeps a delegated turn's text and files.
     delegations.message(chat, m);
     send('agent:message', { chat, msg: lighten(m) });
+    if (fallback) send('agent:fallback', { chat, ...fallback });
     // A routine run ends with its turn, decided here rather than in the
     // window, so a hidden window that paints slowly cannot hold a run open.
     if (m?.type === 'result') {
@@ -2009,6 +2014,14 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     throw e;
   }
   return agent;
+}
+
+/* The teammate's next model after its chat's current one, or null (spec 16).
+   The list is read now, so an edit made since the session started counts. */
+function fallbackFor(chat, runs, mate, error) {
+  const models = mate && teammates.get(mate.id)?.models;
+  const model = chatPrefs.modelOf(chat, modelFor(runs));
+  return nextModel(models, { provider: runs, model: model === 'default' ? '' : model || '' }, error);
 }
 
 const BRIDGE_ACTOR = Object.freeze({ id: 'bridge', label: 'a terminal agent' });
@@ -3742,6 +3755,10 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
       ...(how?.delivery && { delivery: how.delivery, ...(how.whole && { whole: true }) }),
     };
   } catch (err) {
+    // A session that could not start (its CLI missing) falls back too (spec 16).
+    const runs = isProviderId(provider) ? provider : chatPrefs.providerOf(chat, provider);
+    const fallback = from === 'phone' ? null : fallbackFor(chat, runs, teammateOfChat(chat, session), { kind: 'unknown', message: err.message });
+    if (fallback) send('agent:fallback', { chat, ...fallback });
     return { error: err.message };
   }
 }

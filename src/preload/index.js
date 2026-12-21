@@ -292,6 +292,8 @@ contextBridge.exposeInMainWorld('conn', {
     usage: (chat) => ipcRenderer.invoke('agent:usage', { chat }),
     // One turn's run trace, by the id its result carried (spec 16).
     trace: (id) => ipcRenderer.invoke('trace:get', { id }),
+    // A teammate's model was out of reach and main named its backup (spec 16).
+    onFallback: on('agent:fallback'),
     // One chat's per-model totals, replaced whole, and every chat's summed.
     recordUsage: (chat, provider, models) => ipcRenderer.invoke('usage:record', { chat, provider, models }),
     allUsage: () => ipcRenderer.invoke('usage:all'),
