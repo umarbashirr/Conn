@@ -186,10 +186,13 @@ const DEFAULTS = {
   // nothing is happening; `display` is where they go; `hideShortcut` is an
   // Electron accelerator that hides and shows both, empty for none.
   // `railHidden` is the teammates the person took off the rail, by id.
+  // `x11` runs Conn through XWayland on a Wayland login, read once at start
+  // (index.js), since native Wayland cannot place or raise these windows.
   desktop: {
     bar: true,
     rail: true,
-    idleVisible: false,
+    idleVisible: true,
+    x11: false,
     edge: 'right',
     display: 'primary',
     hideShortcut: 'CommandOrControl+Alt+O',

@@ -114,6 +114,7 @@ contextBridge.exposeInMainWorld('conn', {
   // The Conn bar and the teammate rail: whether they can open here, and why not.
   desktop: {
     status: () => ipcRenderer.invoke('desktop:status'),
+    restart: () => ipcRenderer.invoke('desktop:restart'),
   },
   phone: {
     card: () => ipcRenderer.invoke('phone:card'),

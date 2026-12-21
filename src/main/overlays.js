@@ -52,12 +52,16 @@ const KINDS = {
 };
 
 /* Why the overlays cannot open here, or null. Native Wayland gives a client
-   no way to place a window or keep it above others, so they stay closed and
-   Settings says why. XWayland (CONN_X11=1) is X11 to Conn. */
+   no way to place a window or keep it above others (only a compositor's own
+   protocols, which Electron does not speak, can), so they stay closed and
+   Settings says why. XWayland (Settings > Desktop, or CONN_X11=1) is X11 to
+   Conn, and the compositor honours placement and keep-on-top there. */
+const waylandLogin = (env, platform = process.platform) => platform === 'linux' && (!!env.WAYLAND_DISPLAY || env.XDG_SESSION_TYPE === 'wayland');
+
 function blockedWhy({ platform = process.platform, env = process.env, ozone = '' } = {}) {
   if (platform !== 'linux' || ozone === 'x11') return null;
-  if (ozone === 'wayland' || env.WAYLAND_DISPLAY || env.XDG_SESSION_TYPE === 'wayland') {
-    return 'Your desktop runs Wayland, which does not let an app place a small window or keep it on top. Notifications and the tray work as before. To use these, sign in to an X11 session or start Conn with CONN_X11=1.';
+  if (ozone === 'wayland' || waylandLogin(env, platform)) {
+    return 'Your desktop runs Wayland, which does not let an app place a small window or keep it on top. Notifications and the tray work as before. To use these, turn on Run through XWayland below and restart Conn.';
   }
   return null;
 }
@@ -273,8 +277,10 @@ function createOverlays({ team, prefs, look, handlers, env = process.env, ozone 
     sync,
     push,
     toggle,
-    // What Settings shows.
-    status: () => ({ supported: !blocked, why: blocked, hidden, shortcut, open: [...open.values()].map((o) => ({ kind: o.kind, display: o.displayId })) }),
+    // What Settings shows. `wayland` is the login, whatever Conn runs on.
+    status: () => ({ supported: !blocked, why: blocked, wayland: waylandLogin(env), hidden, shortcut, open: [...open.values()].map((o) => ({ kind: o.kind, display: o.displayId })) }),
+    // The Conn bar is on screen, so a notification would only cover it.
+    barUp: () => !hidden && [...open.values()].some((o) => o.kind === 'bar'),
     // For drive.mjs and the check script: the open overlays' windows.
     windows: () => [...open.values()].map((o) => ({ kind: o.kind, id: o.win.id, bounds: o.bounds, shapes: o.shapes })),
     stop() {

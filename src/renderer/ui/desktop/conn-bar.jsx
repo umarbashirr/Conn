@@ -1,6 +1,6 @@
 /* The Conn bar (docs/plans/desktop/plan.md D2): a tab hanging from the top
    centre of the screen that shows what the team is doing without Conn's
-   window. A teammate's step peeks with Stop; a reply peeks with Reply and
+   window. A working chat's step stays up with Stop while its turn runs; a reply peeks with Reply and
    Open; a need peeks until it is answered and opens into the same amber
    card the chat draws, answered in place. What it shows and when is
    bar-state.js; what it does goes through main's action table. */
@@ -282,7 +282,7 @@ export function ConnBar() {
     );
   }
 
-  const { kind, row, more } = view;
+  const { kind, row, more, others } = view;
   const mate = mateOf(row.teammate);
   // A chat with no teammate goes by its title, else its folder.
   const name = mate?.name || (kind !== 'need' && row.title) || base(row.project) || 'Conn';
@@ -338,6 +338,7 @@ export function ConnBar() {
       <span className="min-w-0 flex-1 truncate text-[13px]">
         <span className="font-medium">{name}</span> <span className="text-fg-3">·</span> <span className="text-fg-2">{row.step}</span>
       </span>
+      {others > 0 && <span data-bar-others className="h-[18px] shrink-0 rounded-full bg-hover px-2 text-[11px] leading-[18px] text-fg-2">+{others} working</span>}
       <span className="shrink-0 text-[12px] text-fg-3 tabular-nums">{clock(row.at, now)}</span>
       <Button size="sm" variant="outline" className={chipClass(false)} data-bar-action="stop" onClick={() => act('stop', { chat: row.chat })}>Stop</Button>
     </div>,

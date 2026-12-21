@@ -1754,6 +1754,16 @@ function DesktopPrefs({ settings, set }) {
           <AlertDescription>{status.why}</AlertDescription>
         </Alert>
       )}
+      {status?.wayland && (
+        <Section title="Wayland">
+          <Row label="Run through XWayland" hint="Wayland does not let an app place a window or keep it on top, so Conn runs as an X11 app to show the bar and the rail. Text can look softer at fractional scaling. Takes a restart.">
+            <span className="flex items-center gap-2">
+              {!status.x11ByEnv && !!d.x11 !== !!status.x11 && <Button size="sm" data-slot="desktop-restart" onClick={() => window.conn?.desktop?.restart()}>Restart now</Button>}
+              <Switch data-slot="desktop-x11" checked={!!d.x11} onCheckedChange={(x11) => put({ x11 })} />
+            </span>
+          </Row>
+        </Section>
+      )}
       <Section title="On your desktop" note="Small windows that stay on top of your other apps, so you can see and answer teammates with Conn minimised.">
         <Row label="Conn bar" hint="At the top of the screen: who is working, what needs you, and replies.">
           <Switch data-slot="desktop-bar" disabled={off} checked={!!d.bar} onCheckedChange={(bar) => put({ bar })} />

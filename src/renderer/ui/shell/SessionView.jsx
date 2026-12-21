@@ -32,7 +32,7 @@ import { useProject, shortPath } from '../useProject';
 import { runCommand } from '../../app.js';
 import { project as focus } from '../../project.js';
 import { agentsState, getAgentsVersion, subscribeAgents } from './agents-store';
-import { isSession, metersOf, usePlans, used } from './plan-meters';
+import { metersOf, resetWhen, usePlans, used, windowName } from './plan-meters';
 import { usePaneCover } from './Shell';
 import { dismissSessionFloat, sessionFits, sessionFloatOpen, setSessionFits, setSessionFloat, subscribeSessionFloat } from './session-float';
 import { getTeammatesVersion, subscribeTeammates, teammateById } from './teammates-store';
@@ -207,14 +207,7 @@ function Environment({ agent, info, mine }) {
 
 // ------------------------------------------------------------------- usage
 
-const resetLine = (iso) => {
-  if (!iso) return '';
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime()) || at <= Date.now()) return '';
-  const today = at.toDateString() === new Date().toDateString();
-  const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return `Resets ${today ? time : `${at.toLocaleDateString([], { weekday: 'short' })} ${time}`}`;
-};
+const resetLine = (iso) => { const when = resetWhen(iso); return when ? `Resets ${when}` : ''; };
 
 const tone = (pct) => (pct >= 90 ? 'bg-destructive' : pct >= 70 ? 'bg-needs' : 'bg-primary');
 
@@ -223,7 +216,7 @@ function Meter({ w }) {
   return (
     <div className="flex flex-col gap-1 px-2 py-1.5" data-slot="session-meter" data-window={w.id} data-used={pct}>
       <div className="flex items-baseline gap-2 text-[14px]">
-        <span className="flex-1">{isSession(w) ? '5-hour limit' : 'Weekly limit'}</span>
+        <span className="flex-1">{windowName(w)} limit</span>
         <span className="text-[13px] tabular-nums text-fg-2">{pct}%</span>
       </div>
       <div className="h-1 overflow-hidden rounded-full bg-hover">

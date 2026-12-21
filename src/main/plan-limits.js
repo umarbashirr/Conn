@@ -1,6 +1,8 @@
 'use strict';
 // Each CLI's subscription windows, in one shape the Usage page can draw:
-// { name, windows: [{ id, label, usedPercent, resetsAt, asOf }], extra }.
+// { name, windows: [{ id, label, minutes, usedPercent, resetsAt, asOf }], extra },
+// `minutes` the window's length, so a meter can tell a session window from a
+// long one whatever the plan calls them (ChatGPT Go has one 30-day window).
 //
 // Claude answers through the SDK's usage call, which needs a session but not a
 // turn: an idle query that is never sent a message asks the account for its
@@ -15,12 +17,12 @@ const PROBE_TTL_MS = 60000;
 // The windows Claude names in a way a person would recognise. Anything else in
 // rate_limits is an internal name with no label to give it, so it is left out.
 const CLAUDE_WINDOWS = [
-  ['five_hour', '5-hour session'],
-  ['seven_day', 'Weekly, all models'],
-  ['seven_day_opus', 'Weekly, Opus'],
-  ['seven_day_sonnet', 'Weekly, Sonnet'],
-  ['seven_day_oauth_apps', 'Weekly, other apps'],
-  ['seven_day_cowork', 'Weekly, Cowork'],
+  ['five_hour', '5-hour session', 300],
+  ['seven_day', 'Weekly, all models', 10080],
+  ['seven_day_opus', 'Weekly, Opus', 10080],
+  ['seven_day_sonnet', 'Weekly, Sonnet', 10080],
+  ['seven_day_oauth_apps', 'Weekly, other apps', 10080],
+  ['seven_day_cowork', 'Weekly, Cowork', 10080],
 ];
 
 function fromClaude(plan, asOf = Date.now()) {
@@ -28,7 +30,7 @@ function fromClaude(plan, asOf = Date.now()) {
   const r = plan.rate_limits;
   const windows = CLAUDE_WINDOWS
     .filter(([id]) => r[id] && r[id].utilization != null)
-    .map(([id, label]) => ({ id, label, usedPercent: r[id].utilization, resetsAt: r[id].resets_at || null, asOf }));
+    .map(([id, label, minutes]) => ({ id, label, minutes, usedPercent: r[id].utilization, resetsAt: r[id].resets_at || null, asOf }));
   const x = r.extra_usage;
   const extra = x?.is_enabled
     ? { used: x.used_credits / 10 ** (x.decimal_places || 0), limit: x.monthly_limit / 10 ** (x.decimal_places || 0), currency: x.currency }
@@ -45,20 +47,10 @@ function windowLabel(minutes) {
   return minutes ? `${minutes}-minute` : 'Window';
 }
 
-// Takes either the rate_limits a transcript wrote or what a live codex session
-// reports through planUsage(), which is already Claude-shaped.
+// Takes the rate_limits a transcript wrote, or what a live codex session
+// reports through planUsage() (codex.js), which keeps the same shape.
 function fromCodex(limits) {
   if (!limits) return null;
-  if (limits.rate_limits) {
-    const r = limits.rate_limits;
-    return {
-      name: limits.subscription_type || null,
-      windows: [['five_hour', '5-hour session'], ['seven_day', 'Weekly']]
-        .filter(([id]) => r[id])
-        .map(([id, label]) => ({ id, label, usedPercent: r[id].utilization ?? 0, resetsAt: r[id].resets_at || null, asOf: Date.now() })),
-      extra: null,
-    };
-  }
   const windows = ['primary', 'secondary']
     .filter((k) => limits[k])
     .map((k) => {
@@ -66,9 +58,35 @@ function fromCodex(limits) {
       const resetsAt = w.resets_at ? new Date(w.resets_at * 1000).toISOString() : null;
       // A window that reset after this was written has nothing spent in it now.
       const stale = resetsAt && Date.parse(resetsAt) < Date.now();
-      return { id: k, label: windowLabel(w.window_minutes), usedPercent: stale ? 0 : (w.used_percent ?? 0), resetsAt: stale ? null : resetsAt, asOf: limits.asOf || null };
+      return { id: k, label: windowLabel(w.window_minutes), minutes: w.window_minutes || null, usedPercent: stale ? 0 : (w.used_percent ?? 0), resetsAt: stale ? null : resetsAt, asOf: limits.asOf || Date.now() };
     });
   return { name: limits.plan_type || null, windows, extra: null };
+}
+
+/* Two readings of one plan made one. Within a window (the same reset) use
+   only grows, so the higher reading wins: a stale or failed read (a long
+   chat's CLI, a probe that came back empty) can no longer show 0% while the
+   account says otherwise. A newer reset is a new window and replaces the
+   old; a window one reading lacks is kept until it resets. */
+const resetMinute = (w) => (w.resetsAt ? Math.round(Date.parse(w.resetsAt) / 60000) : null);
+function mergePlan(a, b, now = Date.now()) {
+  const open = (w) => !w.resetsAt || Date.parse(w.resetsAt) > now;
+  const aw = (a?.windows || []).filter(open);
+  const bw = (b?.windows || []).filter(open);
+  if (!aw.length && !bw.length) return b?.windows?.length ? b : a?.windows?.length ? a : (b || a || null);
+  const byId = new Map(aw.map((w) => [w.id, w]));
+  for (const w of bw) {
+    const had = byId.get(w.id);
+    if (!had) { byId.set(w.id, w); continue; }
+    const ra = resetMinute(had);
+    const rb = resetMinute(w);
+    if (ra != null && rb != null && ra !== rb) { byId.set(w.id, rb > ra ? w : had); continue; }
+    const top = Number(w.usedPercent) >= Number(had.usedPercent) ? w : had;
+    byId.set(w.id, { ...top, resetsAt: top.resetsAt || had.resetsAt || w.resetsAt, asOf: Math.max(had.asOf || 0, w.asOf || 0) || null });
+  }
+  const order = [...bw.map((w) => w.id), ...aw.map((w) => w.id)];
+  const windows = [...new Set(order)].map((id) => byId.get(id));
+  return { name: b?.name || a?.name || null, windows, extra: b?.extra ?? a?.extra ?? null };
 }
 
 let probed = null;
@@ -107,4 +125,4 @@ async function claudeIdleProbe() {
   return probing;
 }
 
-module.exports = { fromClaude, fromCodex, windowLabel, claudeIdleProbe };
+module.exports = { fromClaude, fromCodex, mergePlan, windowLabel, claudeIdleProbe };

@@ -20,7 +20,8 @@ const ROWS = [
   ['nothing going on stays hidden', [T(team())], 'hidden'],
   ['nothing going on, show when idle: the mark', [T(team())], 'idle', { idle: true }],
   ['a need on the first view peeks', [T(team({ needs: [need('p1')] }))], 'peek need:p1'],
-  ['replies and steps already there on the first view do not peek', [T(team({ replies: [done('c1', 5)], working: [work('c2', 'Thinking')] }))], 'hidden'],
+  ['a reply already there on the first view does not peek', [T(team({ replies: [done('c1', 5)] }))], 'hidden'],
+  ['a chat already working on the first view shows', [T(team({ replies: [done('c1', 5)], working: [work('c2', 'Thinking')] }))], 'peek step:c2'],
   ['a new need peeks', [T(team()), T(team({ needs: [need('p1')] }))], 'peek need:p1'],
   ['a need stays: time does not hide it', [T(team()), T(team({ needs: [need('p1')] })), { type: 'tick', now: 10 ** 9 }], 'peek need:p1'],
   ['clicking a need opens its card', [T(team()), T(team({ needs: [need('p1')] })), { type: 'expand' }], 'open need:p1'],
@@ -52,10 +53,16 @@ const ROWS = [
   ['a reply put away rests the bar', [T(team()), T(team({ replies: [done('c1', 5)] })), { type: 'dismiss' }], 'hidden'],
   ['a need cannot be put away from the peek', [T(team()), T(team({ needs: [need('p1')] })), { type: 'dismiss' }], 'peek need:p1'],
   ['a newer reply replaces a peeking one', [T(team()), T(team({ replies: [done('c1', 5)] })), T(team({ replies: [done('c2', 9), done('c1', 5)] }))], 'peek reply:c2@9'],
-  ['a turn starting peeks its step', [T(team()), T(team({ working: [work('c1', 'Thinking')] }), 100)], 'peek step:c1'],
-  ['a new step peeks again', [T(team()), T(team({ working: [work('c1', 'Thinking')] }), 100), { type: 'tick', now: 100 + PEEK_MS.step }, T(team({ working: [work('c1', 'Running npm test')] }), 200000)], 'peek step:c1'],
-  ['the same step does not peek again', [T(team()), T(team({ working: [work('c1', 'Thinking')] }), 100), { type: 'tick', now: 100 + PEEK_MS.step }, T(team({ working: [work('c1', 'Thinking')] }), 200000)], 'hidden'],
-  ['a step hides after its peek', [T(team()), T(team({ working: [work('c1', 'Thinking')] }), 100), { type: 'tick', now: 100 + PEEK_MS.step }], 'hidden'],
+  ['a turn starting shows its step', [T(team()), T(team({ working: [work('c1', 'Thinking')] }), 100)], 'peek step:c1'],
+  ['a step stays while its turn runs', [T(team()), T(team({ working: [work('c1', 'Thinking')] }), 100), { type: 'tick', now: 10 ** 9 }], 'peek step:c1'],
+  ['a new step keeps the chat on the bar', [T(team()), T(team({ working: [work('c1', 'Thinking')] }), 100), { type: 'tick', now: 10 ** 9 }, T(team({ working: [work('c1', 'Running npm test')] }), 200000)], 'peek step:c1'],
+  ['another chat working does not take the bar', [T(team()), T(team({ working: [work('c1', 'Thinking')] })), T(team({ working: [work('c1', 'Thinking'), work('c2', 'Reading a.js')] }))], 'peek step:c1'],
+  ['when its turn ends the bar moves to a chat still working',
+    [T(team()), T(team({ working: [work('c1', 'Thinking'), work('c2', 'Thinking')] })), T(team({ working: [work('c2', 'Thinking')] }))], 'peek step:c2'],
+  ['a reply over a working chat rests back on it',
+    [T(team()), T(team({ working: [work('c1', 'Thinking')] })), T(team({ working: [work('c1', 'Thinking')], replies: [done('c2', 5)] }), 100), { type: 'tick', now: 100 + PEEK_MS.reply }], 'peek step:c1'],
+  ['a need takes the bar from a step, which comes back once it is answered',
+    [T(team()), T(team({ working: [work('c1', 'Thinking')] })), T(team({ working: [work('c1', 'Thinking')], needs: [need('p1')] })), T(team({ working: [work('c1', 'Thinking')] }))], 'peek step:c1'],
   ['a step does not cut a reply short', [T(team()), T(team({ replies: [done('c1', 5)] })), T(team({ replies: [done('c1', 5)], working: [work('c2', 'Thinking')] }))], 'peek reply:c1@5'],
   ['a reply takes the bar from a step', [T(team()), T(team({ working: [work('c1', 'Thinking')] })), T(team({ replies: [done('c1', 5)] }))], 'peek reply:c1@5'],
   ['a step whose turn ended rests the bar', [T(team()), T(team({ working: [work('c1', 'Thinking')] })), T(team())], 'hidden'],
@@ -83,10 +90,12 @@ console.log(`PASS the state machine: ${passed} rows`);
   const r = team({ needs: [need('p1')], replies: [done('c1', 5)] });
   assert.equal(shown(step(step(initial, T(team())), T(r)), r).more, 0);
   // The view moved on before the state did: nothing half-drawn.
-  assert.deepEqual(shown({ ...s, focus: { kind: 'need', id: 'gone' } }, t), { mode: 'hidden', kind: null, row: null, more: 0 });
+  assert.deepEqual(shown({ ...s, focus: { kind: 'need', id: 'gone' } }, t), { mode: 'hidden', kind: null, row: null, more: 0, others: 0 });
   const w = team({ needs: [need('p1')], working: [work('c1', 'Thinking')] });
   const sw = { ...initial, mode: 'peek', focus: { kind: 'step', id: 'c1' }, needs: ['p1'] };
   assert.equal(shown(sw, w).more, 1, 'a step peek still says a need waits');
+  const two = team({ working: [work('c1', 'Thinking'), work('c2', 'Thinking')] });
+  assert.equal(shown(step(initial, T(two)), two).others, 1, 'a step counts the other chats working');
   console.log('PASS shown(): the row, needs first then a count');
 }
 

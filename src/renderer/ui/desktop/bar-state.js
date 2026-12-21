@@ -7,10 +7,11 @@
 
    What the bar is about is `focus`: a need, a reply or a working step.
    Needs come first: one peeks until it is answered or gone, and a reply or a
-   step never takes the bar from it. A reply or a step peeks for a few
-   seconds and then the bar rests, unless the pointer is on it. An open card
-   is never swapped out from under the person: what arrives meanwhile is only
-   remembered, and shows when the card closes.
+   step never takes the bar from it. A working chat holds the bar for as long
+   as its turn runs, its step kept current; a reply peeks for a few seconds
+   over it, unless the pointer is on it, and the bar rests back on what is
+   still working. An open card is never swapped out from under the person:
+   what arrives meanwhile is only remembered, and shows when the card closes.
 
    step(state, event, { idle }) → state. Events:
      { type: 'team', team, now }   a new team view
@@ -21,7 +22,7 @@
      { type: 'hold' } / { type: 'release', now }   the pointer is on the bar / left it
      { type: 'dismiss' }           a reply or a step put away */
 
-export const PEEK_MS = { reply: 6000, step: 4000 };
+export const PEEK_MS = { reply: 6000 };
 // After the pointer leaves, a peek stays this long before it hides.
 export const LINGER_MS = 1500;
 
@@ -29,9 +30,16 @@ export const initial = { mode: 'hidden', focus: null, until: 0, held: false, nee
 
 export const replyKey = (d) => `${d.chat}@${d.at}`;
 
-// What the bar shows when nothing timed is up: the oldest need, else nothing.
+// What the bar shows when nothing timed is up: the oldest need, else the
+// chat it was last on if that one still works, else any working chat, else
+// nothing.
 function rest(s, idle) {
   if (s.needs.length) return { ...s, mode: 'peek', focus: { kind: 'need', id: s.needs[0] }, until: 0 };
+  const working = Object.keys(s.steps);
+  if (working.length) {
+    const id = s.focus?.kind === 'step' && working.includes(s.focus.id) ? s.focus.id : working[0];
+    return { ...s, mode: 'peek', focus: { kind: 'step', id }, until: 0 };
+  }
   return { ...s, mode: idle ? 'idle' : 'hidden', focus: null, until: 0 };
 }
 
@@ -44,7 +52,6 @@ function onTeam(s, team, now, idle) {
   const fresh = {
     needs: needs.filter((id) => !s.needs.includes(id)),
     replies: s.primed ? replies.filter((k) => !s.replies.includes(k)) : [],
-    steps: s.primed ? Object.keys(steps).filter((c) => s.steps[c] !== steps[c]) : [],
   };
   let next = { ...s, needs, replies, steps, primed: true };
 
@@ -59,10 +66,9 @@ function onTeam(s, team, now, idle) {
   }
   if (showsNeed(next)) return next;
   if (fresh.replies.length) return { ...next, mode: 'peek', focus: { kind: 'reply', id: fresh.replies[0] }, until: now + PEEK_MS.reply };
-  // A step does not cut a reply short.
-  if (fresh.steps.length && next.focus?.kind !== 'reply') {
-    return { ...next, mode: 'peek', focus: { kind: 'step', id: fresh.steps[0] }, until: now + PEEK_MS.step };
-  }
+  // A step on the bar stays while its turn runs, its row read live, so
+  // another chat's step does not take the bar from it (the row counts the
+  // others), and a step does not cut a reply short.
   return next.focus ? next : rest(next, idle);
 }
 
@@ -103,11 +109,13 @@ export function step(s, e, { idle = false } = {}) {
    wait. Null rows (a need answered a moment ago, before the next view) draw
    as the rest state. */
 export function shown(s, team) {
-  if (!s.focus) return { mode: s.mode, kind: null, row: null, more: 0 };
+  if (!s.focus) return { mode: s.mode, kind: null, row: null, more: 0, others: 0 };
   const { kind, id } = s.focus;
   const row = kind === 'need' ? team?.needs?.find((n) => n.id === id)
     : kind === 'reply' ? team?.done?.find((d) => replyKey(d) === id)
       : team?.working?.find((w) => w.chat === id);
   const more = kind === 'need' ? Math.max(0, s.needs.length - 1) : s.needs.length;
-  return row ? { mode: s.mode, kind, row, more } : { mode: s.mode === 'open' || s.mode === 'peek' ? 'hidden' : s.mode, kind: null, row: null, more: 0 };
+  // How many other chats are working, for a step's row.
+  const others = kind === 'step' ? Math.max(0, Object.keys(s.steps).length - 1) : 0;
+  return row ? { mode: s.mode, kind, row, more, others } : { mode: s.mode === 'open' || s.mode === 'peek' ? 'hidden' : s.mode, kind: null, row: null, more: 0, others: 0 };
 }

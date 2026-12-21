@@ -644,18 +644,15 @@ class CodexSession extends EventEmitter {
   async planUsage() {
     const r = this.limits;
     if (!r) return null;
-    // The meter draws claude's five-hour and weekly windows, and codex names
-    // the same two primary and secondary, so they line up without inventing a
-    // third. resets_at is read with new Date(), and codex counts in seconds, so
-    // a raw number here would land the reset in 1970 and show nothing.
+    // The shape a transcript writes (plan-limits.js fromCodex), window length
+    // kept: which of primary and secondary is the five-hour, weekly or 30-day
+    // window depends on the plan. resets_at stays in seconds, as there.
     const win = (w) => (w ? {
-      utilization: w.usedPercent ?? 0,
-      resets_at: w.resetsAt ? new Date(w.resetsAt * 1000).toISOString() : null,
+      used_percent: w.usedPercent ?? 0,
+      window_minutes: w.windowDurationMins ?? null,
+      resets_at: w.resetsAt ?? null,
     } : null);
-    return {
-      subscription_type: r.planType || null,
-      rate_limits: { five_hour: win(r.primary), seven_day: win(r.secondary) },
-    };
+    return { plan_type: r.planType || null, primary: win(r.primary), secondary: win(r.secondary), asOf: Date.now() };
   }
 
   stop() {

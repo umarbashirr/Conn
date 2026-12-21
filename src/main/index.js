@@ -2,9 +2,6 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, webContents, Tray, nativeImage, Menu, Notification, nativeTheme, powerMonitor, safeStorage } = require('electron');
 const path = require('path');
 
-// Electron 38+ picks native Wayland on a Wayland session. CONN_X11=1 keeps
-// the old XWayland path for a compositor where native misbehaves.
-if (process.platform === 'linux' && process.env.CONN_X11 === '1') app.commandLine.appendSwitch('ozone-platform', 'x11');
 const { pathToFileURL } = require('url');
 const { randomBytes } = require('crypto');
 const { spawn } = require('child_process');
@@ -183,6 +180,11 @@ const rowOf = (p) => registry?.get(p) || registry?.get('claude');
 const cat = () => rowOf(provider)?.catalog;
 const claudeCatalog = () => rowOf(provider)?.catalogKind === 'claude';
 const settings = new Settings();
+// Electron 38+ picks native Wayland on a Wayland session. CONN_X11=1, or
+// Settings > Desktop's XWayland switch (for the Conn bar and the rail, which
+// native Wayland cannot place or keep on top), keeps the XWayland path. Read
+// here, before the app is ready, so a change takes a restart.
+if (process.platform === 'linux' && (process.env.CONN_X11 === '1' || settings.get('desktop').x11)) app.commandLine.appendSwitch('ozone-platform', 'x11');
 let updates = null;
 const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 let provider = isProviderId(settings.get('agent').provider) ? settings.get('agent').provider : 'claude';
@@ -2816,14 +2818,18 @@ const teamMessages = createTeamMessages({
    scheduler. Shown, as before, only while the window is not focused (a
    hidden window never is), and always written to the log as
    `[conn] notify: <title>`, so a run under Xvfb can see what was said. A
-   click shows the window and goes to the chat, or to the Schedule page. */
+   click shows the window and goes to the chat, or to the Schedule page.
+   While the Conn bar is up it says the same thing (needs, replies) where it
+   can be answered, and a desktop's notification banner drops over the very
+   spot it sits in, so only the taskbar flashes then. */
 const heldNotes = new Set();
 function notifyMain(title, body, { chat = null, page = null, filter = null } = {}) {
   const shown = settings.get('notifications').enabled && !!win && !win.isDestroyed() && !win.isFocused();
-  console.log(`[conn] notify: ${String(title)}${shown ? '' : ' (not shown: the window is focused or notifications are off)'}`);
+  const onBar = shown && desktop.barUp();
+  console.log(`[conn] notify: ${String(title)}${!shown ? ' (not shown: the window is focused or notifications are off)' : onBar ? ' (not shown: the Conn bar shows it)' : ''}`);
   if (!shown) return;
   if (win.isVisible()) win.flashFrame(true);
-  if (!Notification.isSupported()) return;
+  if (onBar || !Notification.isSupported()) return;
   const note = new Notification({ title: String(title), body: String(body || ''), icon: iconPath(), silent: settings.get('notifications').sound === false });
   heldNotes.add(note);
   note.on('close', () => heldNotes.delete(note));
@@ -3371,11 +3377,14 @@ settings.on('changed', () => {
 });
 
 /* Each signed-in plan's windows, for the meters in the left rail: Claude's
-   and Codex's five-hour and weekly use. A live chat of that CLI answers
-   first; else Claude's idle probe (no tokens) and Codex's last transcript.
-   Read again when a turn ends or an account says its limits moved, and every
-   two minutes for use made outside Conn, then pushed to the window. The
-   other CLIs report no limits. */
+   and Codex's windows (five-hour, weekly, or ChatGPT Go's 30-day). Every
+   source is read and merged with the last reading (planLimits.mergePlan): a
+   live chat of that CLI, Claude's idle probe (no tokens, the account's own
+   numbers, where a long chat's CLI can be behind) and Codex's last
+   transcript. So one stale or failed read neither shows 0% nor drops a
+   meter. Read again when a turn ends or an account says its limits moved,
+   and every two minutes for use made outside Conn, then pushed to the
+   window. The other CLIs report no limits. */
 const PLANS_EVERY_MS = 2 * 60 * 1000;
 let plansNow = null;
 let plansAt = 0;
@@ -3388,9 +3397,13 @@ async function readPlans() {
     return a ? Promise.race([Promise.resolve(a.planUsage()).catch(() => null), new Promise((r) => { setTimeout(() => r(null), 5000); })]) : null;
   };
   const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => { setTimeout(() => r(null), ms); })]);
-  const [claudeLive, codexLive] = await Promise.all([live('claude'), live('codex')]);
-  const claude = planLimits.fromClaude(claudeLive && !claudeLive.error ? claudeLive : await within(planLimits.claudeIdleProbe(), 16000));
-  const codex = planLimits.fromCodex(codexLive && !codexLive.error ? codexLive : (await within(usageHistory().summary(), 20000))?.codex?.limits);
+  const ok = (r) => (r && !r.error ? r : null);
+  const [claudeLive, codexLive, probe, history] = await Promise.all([
+    live('claude'), live('codex'), within(planLimits.claudeIdleProbe(), 16000), within(usageHistory().summary(), 20000),
+  ]);
+  const { mergePlan, fromClaude, fromCodex } = planLimits;
+  const claude = mergePlan(plansNow?.claude, mergePlan(fromClaude(ok(probe)), fromClaude(ok(claudeLive))));
+  const codex = mergePlan(plansNow?.codex, mergePlan(fromCodex(history?.codex?.limits), fromCodex(ok(codexLive))));
   const out = {};
   if (claude?.windows?.length) out.claude = claude;
   if (codex?.windows?.length) out.codex = codex;
@@ -3924,7 +3937,9 @@ function registerIpc() {
     root: ROOT,
   }));
   ipcMain.handle('phone:card', () => mobileGate.card());
-  ipcMain.handle('desktop:status', () => desktop.status());
+  ipcMain.handle('desktop:status', () => ({ ...desktop.status(), x11: app.commandLine.getSwitchValue('ozone-platform') === 'x11', x11ByEnv: process.env.CONN_X11 === '1' }));
+  // Settings > Desktop's XWayland switch takes effect on the next start.
+  ipcMain.handle('desktop:restart', () => restartApp());
   ipcMain.handle('phone:renew', () => { const card = mobileGate.renew(); send('phone:card', card); return card; });
 
   // --- window frame ---
@@ -4414,9 +4429,8 @@ function registerIpc() {
   });
   // The Usage page. Claude and Codex spend comes from their own transcripts, so
   // it goes back further than Conn does; the other CLIs keep none Conn can
-  // read, so theirs is what Conn's chats recorded. Plan limits come from a
-  // running chat when there is one, and otherwise from an idle Claude session
-  // (no turn, no tokens) or the limits Codex last wrote to disk.
+  // read, so theirs is what Conn's chats recorded. Plan limits are the rail's
+  // (refreshPlans), so the page and the meters never disagree.
   ipcMain.handle('usage:record', (_e, { chat, provider: on, models } = {}) => {
     // Filed under the chat's teammate too, for the per-teammate cost (phase 5b).
     const mate = typeof chat === 'string' ? teammateOfChat(chat, sessions.get(chat)?.sessionId || null) : null;
@@ -4424,15 +4438,8 @@ function registerIpc() {
   });
   ipcMain.handle('usage:plans', () => (plansNow && Date.now() - plansAt < PLANS_EVERY_MS ? plansNow : refreshPlans()));
   ipcMain.handle('usage:all', async () => {
-    const one = new Map();
-    for (const [chat, a] of sessions) {
-      const on = chatPrefs.providerOf(chat, provider);
-      if (!a.closed && !one.has(on)) one.set(on, a);
-    }
-    const within = (p, ms) => Promise.race([p.catch(() => null), new Promise((r) => { setTimeout(() => r(null), ms); })]);
-    const live = (on) => (one.has(on) ? within(one.get(on).planUsage(), 5000) : Promise.resolve(null));
-    const [history, claudeLive, codexLive] = await Promise.all([usageHistory().summary(), live('claude'), live('codex')]);
-    const claudePlan = claudeLive && !claudeLive.error ? claudeLive : await within(planLimits.claudeIdleProbe(), 16000);
+    // The plans the rail's meters show (refreshPlans: every source, merged).
+    const [history, plans] = await Promise.all([usageHistory().summary(), plansNow && Date.now() - plansAt < 30000 ? plansNow : refreshPlans()]);
     const recorded = usageLedger().summary();
     const out = {};
     for (const row of registry?.all() || []) {
@@ -4441,9 +4448,7 @@ function registerIpc() {
         source: read ? 'transcripts' : 'conn',
         byDay: (read || recorded[row.id])?.byDay || {},
         byProject: (read || recorded[row.id])?.byProject || {},
-        plan: row.id === 'claude' ? planLimits.fromClaude(claudePlan)
-          : row.id === 'codex' ? planLimits.fromCodex(codexLive && !codexLive.error ? codexLive : read?.limits)
-          : null,
+        plan: plans?.[row.id] || null,
       };
     }
     return { providers: out };

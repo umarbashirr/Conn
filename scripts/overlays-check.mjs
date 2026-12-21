@@ -86,13 +86,13 @@ const handlers = Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, as
 }
 
 {
-  assert.deepEqual(DEFAULTS.desktop, { bar: true, rail: true, idleVisible: false, edge: 'right', display: 'primary', hideShortcut: 'CommandOrControl+Alt+O', railHidden: [] });
+  assert.deepEqual(DEFAULTS.desktop, { bar: true, rail: true, idleVisible: true, x11: false, edge: 'right', display: 'primary', hideShortcut: 'CommandOrControl+Alt+O', railHidden: [] });
   assert.deepEqual(normalize({}).desktop, DEFAULTS.desktop);
   assert.deepEqual(normalize(null).desktop, DEFAULTS.desktop);
-  const kept = { bar: false, rail: false, idleVisible: true, edge: 'left', display: 'all', hideShortcut: 'Ctrl+Shift+F12', railHidden: ['tm_a'] };
+  const kept = { bar: false, rail: false, idleVisible: false, x11: true, edge: 'left', display: 'all', hideShortcut: 'Ctrl+Shift+F12', railHidden: ['tm_a'] };
   assert.deepEqual(normalize({ desktop: kept }).desktop, kept);
   assert.equal(normalize({ desktop: { display: 'cursor' } }).desktop.display, 'cursor');
-  const junk = normalize({ desktop: { bar: 'yes', rail: 1, idleVisible: null, edge: 'top', display: 'second', hideShortcut: 'O', railHidden: 'tm_a', extra: 1 } }).desktop;
+  const junk = normalize({ desktop: { bar: 'yes', rail: 1, idleVisible: null, x11: 'on', edge: 'top', display: 'second', hideShortcut: 'O', railHidden: 'tm_a', extra: 1 } }).desktop;
   assert.deepEqual(junk, DEFAULTS.desktop);
   assert.equal(normalize({ desktop: { hideShortcut: '' } }).desktop.hideShortcut, '', 'empty is no shortcut');
   assert.deepEqual(normalize({ desktop: { railHidden: ['tm_a', 7, '', '../x', 'tm_a', 'tm_b'] } }).desktop.railHidden, ['tm_a', 'tm_b'], 'only teammate ids, once each');
