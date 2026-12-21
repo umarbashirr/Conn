@@ -200,6 +200,21 @@
   .conn-composer [data-slot="input-group"] { transition: border-color var(--dur-fast) var(--ease-out); }
 }
 
+/* The composer's round slot (send, Stop or the mic): the foreground colour
+   with the sheet's colour drawn on it, so white with a dark arrow in dark and
+   the other way round in light. Hover moves the fill a little toward the
+   arrow's colour; a press sinks it. Unlayered, so it wins over the button's
+   own variant colours. */
+.conn-send {
+  background: hsl(var(--fg));
+  color: hsl(var(--sheet));
+  box-shadow: none;
+  transition: background-color var(--dur-snap) var(--ease-out), transform var(--dur-snap) var(--ease-out);
+}
+.conn-send:hover:not(:disabled) { background: color-mix(in oklab, hsl(var(--fg)) 84%, hsl(var(--sheet))); }
+.conn-send:active:not(:disabled) { transform: scale(.97); }
+.conn-send[data-failed] { color: hsl(var(--destructive)); }
+
 /* Motion in the transcript is not decoration. A turn is minutes of waiting
    broken up by rows landing, and every one of these exists to answer the same
    question the person is asking the whole time: is it still going. Transform

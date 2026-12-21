@@ -562,6 +562,9 @@ function useFold(ref, iconsOnly) {
 }
 
 const MIC_BUTTON = 'shrink-0 rounded-full text-muted-foreground';
+// In the send slot the mic wears the send button's circle, so the slot keeps
+// one shape whether it is waiting for words or holding some.
+const MIC_CIRCLE = 'conn-send size-[32px] shrink-0 rounded-full';
 
 // A click would move focus out of the chat box, and the words would then land
 // at the end instead of at the caret. Keeping the mouse-down from focusing
@@ -570,8 +573,11 @@ const MIC_BUTTON = 'shrink-0 rounded-full text-muted-foreground';
 // Dictation into this box. type="button" throughout, because it sits inside
 // the form and must never send it. The level ring is written straight to the
 // DOM on each frame so the meter never re-renders React.
-function MicButton({ dictation }) {
+function MicButton({ dictation, circle = false }) {
   const { view, toggle, level } = dictation;
+  const shape = circle ? MIC_CIRCLE : MIC_BUTTON;
+  const variant = circle ? 'default' : 'ghost';
+  const glyph = circle ? 'size-[16px]' : 'size-4';
   const listening = view.kind === 'listening';
   const ring = useRef(null);
   useTick(listening);
@@ -591,22 +597,22 @@ function MicButton({ dictation }) {
   switch (view.kind) {
     case 'unavailable':
       return (
-        <Button type="button" variant="ghost" size="icon" disabled className={MIC_BUTTON}
+        <Button type="button" variant={variant} size="icon" disabled className={shape}
           onMouseDown={(e) => e.preventDefault()}
           title={`${view.reason} Set it up in Settings › Chat.`}>
-          <MicOffIcon className="size-4" />
+          <MicOffIcon className={glyph} />
         </Button>
       );
     case 'idle':
       return (
-        <Button type="button" variant="ghost" size="icon" onClick={toggle} onMouseDown={(e) => e.preventDefault()} className={MIC_BUTTON} title={`Dictate${hint}`}>
-          <MicIcon className="size-4" />
+        <Button type="button" variant={variant} size="icon" onClick={toggle} onMouseDown={(e) => e.preventDefault()} className={shape} title={`Dictate${hint}`}>
+          <MicIcon className={glyph} />
         </Button>
       );
     case 'requesting':
       return (
-        <Button type="button" variant="ghost" size="icon" onClick={toggle} onMouseDown={(e) => e.preventDefault()} className={MIC_BUTTON} title="Opening the microphone…">
-          <MicIcon className="size-4 animate-pulse" />
+        <Button type="button" variant={variant} size="icon" onClick={toggle} onMouseDown={(e) => e.preventDefault()} className={shape} title="Opening the microphone…">
+          <MicIcon className={cn(glyph, 'animate-pulse')} />
         </Button>
       );
     case 'listening':
@@ -617,22 +623,22 @@ function MicButton({ dictation }) {
           onClick={toggle}
           onMouseDown={(e) => e.preventDefault()}
           title={`Stop and write it into the box${hint}. Escape throws it away.`}
-          className="h-9 shrink-0 gap-1.5 rounded-full bg-failed px-3 font-mono text-white text-xs tabular-nums hover:bg-failed/90">
+          className="h-[32px] shrink-0 gap-1.5 rounded-full bg-failed px-3 font-mono text-white text-xs tabular-nums hover:bg-failed/90">
           <span ref={ring} className="size-2 rounded-full bg-white" />
           {clock(Date.now() - view.startedAt)}
         </Button>
       );
     case 'transcribing':
       return (
-        <Button type="button" variant="ghost" size="icon" disabled className={MIC_BUTTON} onMouseDown={(e) => e.preventDefault()} title="Transcribing…">
-          <LoaderCircleIcon className="size-4 animate-spin" />
+        <Button type="button" variant={variant} size="icon" disabled className={shape} onMouseDown={(e) => e.preventDefault()} title="Transcribing…">
+          <LoaderCircleIcon className={cn(glyph, 'animate-spin')} />
         </Button>
       );
     case 'failed':
       return (
-        <Button type="button" variant="ghost" size="icon" onClick={toggle} onMouseDown={(e) => e.preventDefault()} className={cn(MIC_BUTTON, 'text-destructive')}
+        <Button type="button" variant={variant} size="icon" onClick={toggle} onMouseDown={(e) => e.preventDefault()} data-failed className={cn(shape, 'text-destructive')}
           title={`${view.reason} Click to try again.`}>
-          <MicIcon className="size-4" />
+          <MicIcon className={glyph} />
         </Button>
       );
     default:
@@ -1207,12 +1213,14 @@ export function Composer({
   useLayoutEffect(() => {
     if (!text) { setStacked(false); return; }
     const el = seat.current?.querySelector('.conn-input');
-    if (!stacked && el && (text.includes('\n') || el.scrollHeight > el.clientHeight + 2 || el.scrollHeight > (float ? 46 : 52))) setStacked(true);
+    if (!stacked && el && (text.includes('\n') || el.scrollHeight > el.clientHeight + 2 || el.scrollHeight > (float ? 46 : 50))) setStacked(true);
   }, [text, stacked, float]);
   useGrow(seat, [text, stacked, attachments.length]);
   useFold(toolbar, float);
   useFold(meta, false);
   const ready = !!text.trim() || attachments.length > 0;
+  const hearing = ['requesting', 'listening', 'transcribing'].includes(dictation.view.kind);
+  const micInSlot = !agent.busy && (!ready || hearing);
 
   // Dropping onto the composer is the gesture people try first, so the whole
   // box is the target and it says so while something is over it.
@@ -1528,7 +1536,7 @@ export function Composer({
             note={MENU_NOTE[kind]} />
         )}
         {dropping && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[16px] border-2 border-primary/60 border-dashed bg-background/80 text-sm">
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[24px] border-2 border-primary/60 border-dashed bg-background/80 text-sm">
             Drop to attach
           </div>
         )}
@@ -1542,9 +1550,9 @@ export function Composer({
             // opaque, lifted off whatever is under it. Attachments wrap onto a
             // line of their own above the row.
             '[&_[data-slot=input-group]]:flex-row! [&_[data-slot=input-group]]:flex-wrap [&_[data-slot=input-group]]:items-end',
-            // A rounded rectangle on the sheet's own fill, set off by its ring
-            // and a small shadow rather than a raised grey.
-            '[&_[data-slot=input-group]]:rounded-[14px] [&_[data-slot=input-group]]:border-line [&_[data-slot=input-group]]:bg-sheet!',
+            // A pill on the sheet's own fill, set off by its ring and a small
+            // shadow rather than a raised grey. One line of it is 48px high.
+            '[&_[data-slot=input-group]]:rounded-[24px] [&_[data-slot=input-group]]:border-line [&_[data-slot=input-group]]:bg-sheet!',
             // Floating, the view around the box leaves a few pixels for its
             // shadow, and a wider one would be cut off square.
             float ? '[&_[data-slot=input-group]]:shadow-md' : '[&_[data-slot=input-group]]:shadow-sm',
@@ -1560,7 +1568,7 @@ export function Composer({
             {/* The attach menu leads the one row. Floating, the way to peek at
                 the chat the page has covered comes first; its dot says the
                 agent or a subagent is at work there. */}
-            <div className={cn('flex flex-none items-center self-end pl-1.5', float ? 'h-[42px]' : 'h-[48px] pl-2', stacked && 'order-2')}>
+            <div className={cn('flex flex-none items-center self-end pl-1.5', float ? 'h-[42px]' : 'h-[46px] pl-[7px]', stacked && 'order-2')}>
               {float && (
                 <Button
                   type="button"
@@ -1595,38 +1603,36 @@ export function Composer({
               // limit and scrolls.
               className={cn(
                 'min-w-40 flex-1 basis-0 px-1.5 text-[14px] leading-[20px]',
-                float ? 'min-h-0 max-h-44 py-[11px]' : 'min-h-0 max-h-60 py-[14px]',
+                float ? 'min-h-0 max-h-44 py-[11px]' : 'min-h-0 max-h-60 py-[13px]',
                 stacked && 'order-1 basis-full px-4 pb-1',
               )} />
           </PromptInputBody>
 
-          {/* One line of the floating box's input is 42px, and so are the
-              ends, so a short draft sits centred and a long one keeps the
-              buttons down by the last line. */}
-          <PromptInputFooter className={cn('w-auto min-w-0 shrink py-0 pl-0', float ? 'h-[42px] pr-1.5' : 'h-[48px] pr-2', stacked && 'order-3 flex-1')}>
+          {/* One line of the input is 46px inside the box's border (42px
+              floating), and so are the ends, so a short draft sits centred and
+              a long one keeps the buttons down by the last line. */}
+          <PromptInputFooter className={cn('w-auto min-w-0 shrink py-0 pl-0', float ? 'h-[42px] pr-1.5' : 'h-[46px] pr-[7px]', stacked && 'order-3 flex-1')}>
             <PromptInputTools ref={toolbar} className="min-w-0 flex-1 gap-1">
 
               {float && modeAndModel}
             </PromptInputTools>
 
-            <MicButton dictation={dictation} />
-
-            <PromptInputSubmit
-              // A plain arrow until there is something to send, then the brand
-              // (or the teammate's colour) fills it. Stop is always filled.
-              className={cn(
-                float ? 'size-8' : 'size-9',
-                'shrink-0 rounded-full transition-colors duration-(--dur-snap) disabled:opacity-100',
-                agent.busy || ready
-                  ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                  : 'bg-transparent text-fg-3 shadow-none hover:bg-transparent',
-              )}
-              disabled={!agent.busy && !ready}
-              status={agent.busy ? 'streaming' : undefined}
-              title={agent.busy ? (stopChord ? `Stop (${stopChord})` : 'Stop') : undefined}
-              onClick={agent.busy ? (e) => { e.preventDefault(); agent.interrupt(); } : undefined}>
-              {agent.busy ? <SquareIcon className="size-3.5 fill-current" /> : <ArrowUpIcon className="size-4" />}
-            </PromptInputSubmit>
+            {/* One round slot at the end of the row: the mic while there is
+                nothing to send or while words are coming in, Send once there is
+                something, Stop while a turn runs. A running turn keeps the mic
+                beside Stop, so a message can still be dictated into the queue.
+                The circle is the foreground colour in every chat, teammate or
+                not, so the one thing to press reads the same everywhere. */}
+            {agent.busy && <MicButton dictation={dictation} />}
+            {micInSlot ? <MicButton dictation={dictation} circle /> : (
+              <PromptInputSubmit
+                className="conn-send size-[32px] shrink-0 rounded-full"
+                status={agent.busy ? 'streaming' : undefined}
+                title={agent.busy ? (stopChord ? `Stop (${stopChord})` : 'Stop') : undefined}
+                onClick={agent.busy ? (e) => { e.preventDefault(); agent.interrupt(); } : undefined}>
+                {agent.busy ? <SquareIcon className="size-[12px] fill-current" /> : <ArrowUpIcon className="size-[16px]" />}
+              </PromptInputSubmit>
+            )}
           </PromptInputFooter>
         </PromptInput>
       </div>
