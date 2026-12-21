@@ -111,6 +111,10 @@ contextBridge.exposeInMainWorld('conn', {
     remove: (project, rule) => ipcRenderer.invoke('rules:remove', { project, ...rule }),
   },
 
+  // The Conn bar and the teammate rail: whether they can open here, and why not.
+  desktop: {
+    status: () => ipcRenderer.invoke('desktop:status'),
+  },
   phone: {
     card: () => ipcRenderer.invoke('phone:card'),
     renew: () => ipcRenderer.invoke('phone:renew'),
