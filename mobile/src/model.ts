@@ -33,6 +33,7 @@ export type Teammate = {
   readonly role: string;
   readonly color: string; // hex
   readonly mark: string; // one of the twelve bot bodies
+  readonly props?: readonly string[]; // what its bot wears (src/shared/teammate.js PROPS)
   readonly provider: string;
   readonly model: string;
   readonly mode?: string;

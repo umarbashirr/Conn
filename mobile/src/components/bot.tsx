@@ -1,16 +1,19 @@
-import { useId, useMemo } from 'react';
-import { Animated, View } from 'react-native';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { useLoop } from '../motion';
+import { useLoop, useReducedMotion } from '../motion';
 import { alpha, mix, zinc } from '../theme/zinc';
 
 /* A teammate as a little bot, ported from the desktop's
    src/renderer/ui/components/teammate-bot.jsx: a body in its colour shaped
-   by its mark (twelve marks, twelve bodies), two eyes, a pair of feet and an
-   antenna. What it is doing sets its pose: at a laptop, bobbing with its
-   antenna pulsing while it works; eyes up and a hop now and then while it
-   waits on you; a droop when its last run failed. Reduced motion gets the
-   pose without the movement. */
+   by its mark (twelve marks, twelve bodies), two eyes and an antenna,
+   floating over its shadow, with no arms or legs. It may wear its props (a
+   tie, a beret), so a team reads as an office. What it is doing sets its
+   pose: swaying with its eyes up and a thought bubble while it works; a "?"
+   and a hop now and then while it waits on you; a grey droop and a bead of
+   sweat when its last run failed. A run that ends well, working back to
+   idle, is cheered once: happy eyes, a jump and confetti. Reduced motion
+   gets the pose without the movement. */
 
 function scallop(cx: number, cy: number, r: number, bump: number, n: number): string {
   const at = (a: number, rr: number) => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)].map((v) => v.toFixed(2)).join(' ');
@@ -67,47 +70,142 @@ export type BotPose = 'idle' | 'working' | 'waiting' | 'failed';
 
 const MOUTHS: Readonly<Record<BotPose, string>> = {
   idle: 'M28 42.5q4 3.6 8 0',
-  working: 'M29 43.5h6',
+  working: 'M29.5 43.5q2.5-1.2 5 0',
   waiting: 'M30.4 42.6a1.6 1.9 0 1 0 3.2 0a1.6 1.9 0 1 0-3.2 0',
-  failed: 'M28.5 44.5q3.5-3 7 0',
+  failed: 'M28.5 45q3.5-3 7 0',
 };
 
-const PUPIL_DY: Readonly<Record<BotPose, number>> = { idle: 0, working: 1.7, waiting: -1.6, failed: 2 };
+const PUPIL: Readonly<Record<BotPose, readonly [number, number]>> = {
+  idle: [0, 0], working: [2, -2.6], waiting: [0, -1.6], failed: [0, 2],
+};
 
 const INK = '#1c1c22';
 const VIEW = { x: -14, y: -17, w: 92 };
+const HEAD = new Set(['headset', 'beret', 'hardhat', 'cap', 'crown']);
+const CONFETTI = ['#f2555a', '#f2b33d', '#34c779', '#4f8cff', '#f0629c', '#9b7bff', '#22b8b0', '#f2b33d'];
 
-export function Bot({ mark, color, size = 40, pose = 'idle', still = false }: {
+// What it wears, in the 64 frame, over the face (shared/teammate.js PROPS).
+function Prop({ id, hex }: { id: string; hex: string }) {
+  switch (id) {
+    case 'tie':
+      return (
+        <G>
+          <Path d="M27 49l5 2.5 5-2.5-1.5 3.5h-7Z" fill="#fff" fillOpacity={0.9} />
+          <Path d="M30.4 51.5h3.2l1 2-1.2 6-1.4 1.6-1.4-1.6-1.2-6Z" fill={mix(hex, '#000000', 0.45)} />
+        </G>
+      );
+    case 'bowtie':
+      return (
+        <G>
+          <Path d="M32 52l-6-3v6Zm0 0l6-3v6Z" fill="#e8475a" />
+          <Circle cx="32" cy="52" r="1.6" fill="#b8293a" />
+        </G>
+      );
+    case 'glasses':
+      return (
+        <G fill="none" stroke={INK} strokeWidth={1.8}>
+          <Circle cx="24" cy="30" r="7.4" />
+          <Circle cx="40" cy="30" r="7.4" />
+          <Path d="M31.4 29.5q.6-1.4 1.2 0M16.6 29l-5-2M47.4 29l5-2" />
+        </G>
+      );
+    case 'headset':
+      return (
+        <G>
+          <Path d="M7 31C7 12 57 12 57 31" fill="none" stroke="#2c2c34" strokeWidth={3.2} />
+          <Rect x="2.5" y="25" width="8" height="13" rx="4" fill="#2c2c34" />
+          <Rect x="53.5" y="25" width="8" height="13" rx="4" fill="#2c2c34" />
+          <Path d="M8 37q2 9 14 8" fill="none" stroke="#2c2c34" strokeWidth={2} />
+          <Circle cx="23" cy="45" r="2.2" fill="#2c2c34" />
+        </G>
+      );
+    case 'beret':
+      return (
+        <G>
+          <Ellipse cx="27" cy="7" rx="17" ry="6.5" fill="#d64550" transform="rotate(-12 27 7)" />
+          <Circle cx="25" cy="0.5" r="2" fill="#d64550" />
+        </G>
+      );
+    case 'hardhat':
+      return (
+        <G>
+          <Path d="M13 14C13 1 51 1 51 14Z" fill="#f5c232" />
+          <Rect x="8" y="12" width="48" height="5" rx="2.5" fill="#e0a91c" />
+          <Rect x="30" y="0" width="4" height="13" rx="2" fill="#e0a91c" />
+        </G>
+      );
+    case 'cap':
+      return (
+        <G>
+          <Path d="M50 13h11q-1-5-11-5Z" fill={mix(hex, '#000000', 0.5)} stroke="rgba(255,255,255,0.28)" strokeWidth={1} />
+          <Path d="M12 13C12 -4 52 -4 52 13Z" fill={mix(hex, '#000000', 0.62)} stroke="rgba(255,255,255,0.28)" strokeWidth={1} />
+          <Circle cx="32" cy="-3.5" r="2" fill={mix(hex, '#000000', 0.5)} stroke="rgba(255,255,255,0.28)" strokeWidth={1} />
+        </G>
+      );
+    case 'crown':
+      return <Path d="M20 12l2-10 6 6 4-8 4 8 6-6 2 10Z" fill="#f2c23d" stroke="#d29a12" strokeWidth={1} />;
+    default:
+      return null;
+  }
+}
+
+export function Bot({ mark, color, props, size = 40, pose = 'idle', still = false }: {
   mark: string;
   color: string;
+  props?: readonly string[];
   size?: number;
   pose?: BotPose;
   still?: boolean;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const hex = botHex(color);
+  const reduced = useReducedMotion();
+  const base = botHex(color);
+  const failed = pose === 'failed';
+  // Failed is the same colour, greyed.
+  const hex = failed ? mix(base, '#8a8a96', 0.55) : base;
   const body = BODIES[mark] ?? BODIES.ring;
   const working = pose === 'working';
   const waiting = pose === 'waiting';
-  const bob = useLoop(900, working && !still, 'bounce');
-  const pulse = useLoop(900, working && !still, 'bounce');
-  const hop = useLoop(2800, waiting && !still);
+  const worn = (props ?? []).filter((p) => p !== '');
+  const hat = worn.some((p) => HEAD.has(p));
+
+  // Working back to idle cheers once.
+  const [cheering, setCheering] = useState(false);
+  const jump = useRef(new Animated.Value(0)).current;
+  const was = useRef(pose);
+  useEffect(() => {
+    const before = was.current;
+    was.current = pose;
+    if (still || reduced || before !== 'working' || pose !== 'idle') return undefined;
+    setCheering(true);
+    const hop = Animated.timing(jump, { toValue: 1, duration: 425, easing: Easing.out(Easing.quad), useNativeDriver: true });
+    const land = Animated.timing(jump, { toValue: 0, duration: 425, easing: Easing.in(Easing.quad), useNativeDriver: true });
+    const run = Animated.sequence([hop, land, hop, land]);
+    run.start();
+    const t = setTimeout(() => setCheering(false), 1700);
+    return () => { run.stop(); clearTimeout(t); jump.setValue(0); };
+  }, [pose, still, reduced, jump]);
+
+  const bob = useLoop(2600, working && !still, 'bounce');
+  const sway = useLoop(2400, working && !still, 'bounce');
+  const hopLoop = useLoop(2800, waiting && !still);
   const shade = useMemo(() => ({
     light: mix(hex, '#ffffff', 0.66),
     dark: mix(hex, '#000000', 0.8),
-    foot: mix(hex, '#000000', 0.72),
+    stem: mix(hex, '#000000', 0.72),
     bulb: mix(hex, '#ffffff', 0.8),
-    hand: mix(hex, '#000000', 0.82),
-    logo: mix(hex, '#ffffff', 0.55),
+    dot: mix(hex, '#000000', 0.7),
   }), [hex]);
   const lean = body.rot ? `rotate(${body.rot} 32 34)` : undefined;
-  const droop = pose === 'failed' ? 'rotate(-6 32 66)' : undefined;
-  const dy = PUPIL_DY[pose];
+  const droop = failed ? 'translate(0 3) rotate(-6 32 62)' : undefined;
+  const [px, py] = PUPIL[pose];
   const scale = size / VIEW.w;
-  const lift = working
-    ? bob.interpolate({ inputRange: [0, 1], outputRange: [0, -1.6 * scale * 2] })
-    : hop.interpolate({ inputRange: [0, 0.8, 0.88, 1], outputRange: [0, 0, -4 * (size / 40), 0] });
-  const bulbR = 3.8 * scale * 1.15;
+  const lift = cheering
+    ? jump.interpolate({ inputRange: [0, 1], outputRange: [0, -9 * scale] })
+    : working
+      ? bob.interpolate({ inputRange: [0, 1], outputRange: [0, -2 * scale] })
+      : hopLoop.interpolate({ inputRange: [0, 0.8, 0.88, 1], outputRange: [0, 0, -9 * scale, 0] });
+  const rotate = sway.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-4deg'] });
 
   return (
     <View
@@ -115,7 +213,13 @@ export function Bot({ mark, color, size = 40, pose = 'idle', still = false }: {
       importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size }}
     >
-      <Animated.View style={{ width: size, height: size, transform: [{ translateY: lift }] }}>
+      <Svg width={size} height={size} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`} style={{ position: 'absolute' }}>
+        <Ellipse cx="32" cy="66" rx="17" ry="2.4" fill={alpha(zinc.fg, 0.13)} />
+        {cheering ? CONFETTI.map((c, i) => (
+          <Rect key={i} x={-6 + i * 10} y={-10 + (i % 3) * 14} width="3.5" height="5" rx="1" fill={c} transform={`rotate(${i * 40} ${-4 + i * 10} ${-8 + (i % 3) * 14})`} />
+        )) : null}
+      </Svg>
+      <Animated.View style={{ width: size, height: size, transform: [{ translateY: lift }, { rotate: working && !still ? rotate : '0deg' }] }}>
         <Svg width={size} height={size} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`}>
           <Defs>
             <LinearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
@@ -124,68 +228,64 @@ export function Bot({ mark, color, size = 40, pose = 'idle', still = false }: {
               <Stop offset="1" stopColor={shade.dark} />
             </LinearGradient>
           </Defs>
-          <Ellipse cx="32" cy="70" rx="18" ry="2.6" fill={alpha(zinc.fg, 0.13)} />
           <G transform={droop}>
-            <Rect x="17" y="54" width="11" height="13" rx="5.5" fill={shade.foot} />
-            <Rect x="36" y="54" width="11" height="13" rx="5.5" fill={shade.foot} />
-            <G transform={pose === 'failed' ? 'rotate(32 32 12)' : undefined}>
-              <Path d={`M32 ${body.top + 4}V-6`} stroke={shade.foot} strokeWidth={2.6} strokeLinecap="round" fill="none" />
-              <Circle cx="32" cy="-8" r="3.8" fill={shade.bulb} />
-            </G>
+            {hat ? null : (
+              <G transform={failed ? 'rotate(34 32 12)' : undefined}>
+                <Path d={`M32 ${body.top + 4}V-4`} stroke={shade.stem} strokeWidth={2.6} strokeLinecap="round" fill="none" />
+                <Circle cx="32" cy="-6" r="3.8" fill={cheering ? '#ffe27a' : shade.bulb} />
+              </G>
+            )}
             <G transform={lean}>
               <Path d={body.d} fill={`url(#g${id})`} />
               <Path d={body.d} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth={1.2} />
             </G>
-            {[24, 40].map((x) => (
+            {cheering ? (
+              <Path d="M19.5 31q4.5-5.5 9 0M35.5 31q4.5-5.5 9 0" stroke={INK} strokeWidth={2.6} strokeLinecap="round" fill="none" />
+            ) : [24, 40].map((x) => (
               <G key={x} transform={`translate(${x} 30)`}>
                 <Ellipse rx="5.6" ry="6.6" fill="#fff" />
-                <G transform={`translate(0 ${dy})`}>
+                <G transform={`translate(${px} ${py})`}>
                   <Circle r="3.3" fill={INK} />
                   <Circle cx={3.3 * 0.38} cy={-3.3 * 0.45} r={3.3 * 0.34} fill="#fff" />
                 </G>
+                {failed ? <Path d="M-7 -4.4L7 -7.2V-9H-7Z" fill={mix(hex, '#ffffff', 0.88)} /> : null}
               </G>
             ))}
-            {working ? (
-              <G>
-                <Rect x="15" y="39" width="34" height="16" rx="2.6" fill="#3a3a46" stroke="#8a8a99" strokeWidth={1.2} />
-                <Circle cx="32" cy="47" r="2.6" fill={shade.logo} />
-                <Path d="M10 55h44l-3 4.6H13Z" fill="#9a9aa8" />
-                <Ellipse cx="20.5" cy="55.8" rx="4" ry="2.9" fill={shade.hand} />
-                <Ellipse cx="43.5" cy="55.8" rx="4" ry="2.9" fill={shade.hand} />
-              </G>
+            <Ellipse cx="15.5" cy="40" rx="3.6" ry="2.2" fill="#ff7d9b" opacity={cheering ? 0.7 : 0.4} />
+            <Ellipse cx="48.5" cy="40" rx="3.6" ry="2.2" fill="#ff7d9b" opacity={cheering ? 0.7 : 0.4} />
+            {cheering ? (
+              <Path d="M26 40.5q6 8 12 0Z" fill={INK} />
             ) : (
-              <G>
-                <Ellipse cx="15.5" cy="40" rx="3.6" ry="2.2" fill="#ff7d9b" opacity={0.4} />
-                <Ellipse cx="48.5" cy="40" rx="3.6" ry="2.2" fill="#ff7d9b" opacity={0.4} />
-                <Path
-                  d={MOUTHS[pose]}
-                  fill={waiting ? INK : 'none'}
-                  stroke={INK}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </G>
+              <Path
+                d={MOUTHS[pose]}
+                fill={waiting ? INK : 'none'}
+                stroke={INK}
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             )}
+            {worn.map((p) => <Prop key={p} id={p} hex={hex} />)}
           </G>
         </Svg>
-        {working ? (
-          <Animated.View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left: (32 - VIEW.x) * scale - bulbR,
-              top: (-8 - VIEW.y) * scale - bulbR,
-              width: bulbR * 2,
-              height: bulbR * 2,
-              borderRadius: bulbR,
-              backgroundColor: shade.bulb,
-              opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.6] }),
-              transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.8] }) }],
-            }}
-          />
-        ) : null}
       </Animated.View>
+      <Svg width={size} height={size} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`} style={{ position: 'absolute' }} pointerEvents="none">
+        {working ? (
+          <G>
+            <Circle cx="52" cy="6" r="2" fill="#d6d6de" />
+            <Circle cx="57" cy="0" r="3" fill="#d6d6de" />
+            <Ellipse cx="66" cy="-9" rx="8" ry="6" fill="#d6d6de" />
+            {[62.5, 66, 69.5].map((x) => <Circle key={x} cx={x} cy="-9" r="1.3" fill={shade.dot} />)}
+          </G>
+        ) : null}
+        {waiting ? (
+          <G>
+            <Circle cx="62" cy="1" r="8" fill="#fff" stroke={INK} strokeWidth={1.3} />
+            <Path d="M59.4 -1.4q0-3.4 2.8-3.4q2.8 0 2.8 2.6q0 1.6-2 2.6q-.9.5-.9 1.8M62.1 5.2v.1" fill="none" stroke={INK} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          </G>
+        ) : null}
+        {failed ? <Path d="M52 16q4 6 0 8.5q-4-2.5 0-8.5Z" fill="#7cc4ff" /> : null}
+      </Svg>
     </View>
   );
 }

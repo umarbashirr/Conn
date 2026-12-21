@@ -372,8 +372,18 @@ const RAW = [
   },
 ];
 
+/* What each template's bot wears to start with, so a team made from them
+   reads as an office at a glance. Changed like everything else, before saving. */
+const OUTFITS = {
+  builder: ['headset'], tester: ['glasses'], researcher: ['glasses'], writer: ['bowtie'],
+  chief: ['tie'], designer: ['beret'], reviewer: ['glasses', 'tie'], debugger: ['hardhat'],
+  prototyper: ['cap'], planner: ['tie'], critic: ['glasses', 'bowtie'], factcheck: ['glasses'],
+  watcher: ['headset'], editor: ['bowtie'], seo: ['cap'], prospector: ['tie'], followup: ['headset'],
+  inbox: ['headset'], shipper: ['hardhat'],
+};
+
 const TEMPLATES = RAW.map((t) => ({
-  lead: false, hires: false, computer: false, apps: [], anti: [], skills: [], ...t, instructions: instructionsOf(t),
+  lead: false, hires: false, computer: false, apps: [], anti: [], skills: [], props: OUTFITS[t.id] || [], ...t, instructions: instructionsOf(t),
 }));
 
 const STARTERS = TEMPLATES.filter((t) => t.starter);

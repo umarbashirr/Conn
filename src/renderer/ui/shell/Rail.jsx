@@ -359,7 +359,7 @@ function TeamEmpty() {
           <button key={t.id} type="button" title={t.pitch} data-starter={t.id}
             className="group/starter flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-hover"
             onClick={() => openEditor(null, { template: t })}>
-            <TeammateBot mark={t.mark} hex={hexOf(t.color)} size={26} lively={false} />
+            <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={26} lively={false} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] text-foreground">{t.role}</span>
               <span className="block truncate text-[11.5px] text-fg-3">{t.pitch}</span>

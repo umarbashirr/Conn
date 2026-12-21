@@ -144,7 +144,7 @@ export function NeedCard({ need, teammate, gone, now, index, onOpen, onLeft }: {
           style={[styles.card, { borderColor: settled ? zinc.line : mix(zinc.needs, zinc.line, 0.38) }, settled && styles.settledCard]}
         >
           <View style={styles.who}>
-            {teammate ? <Bot mark={teammate.mark} color={teammate.color} size={26} pose={settled ? 'idle' : 'waiting'} /> : <AgentBadge provider={need.provider ?? 'claude'} size={26} />}
+            {teammate ? <Bot mark={teammate.mark} color={teammate.color} props={teammate.props} size={26} pose={settled ? 'idle' : 'waiting'} /> : <AgentBadge provider={need.provider ?? 'claude'} size={26} />}
             <Text style={styles.name} numberOfLines={1}>
               {name} <Text style={styles.kind}>{kindText(need)}</Text>
             </Text>

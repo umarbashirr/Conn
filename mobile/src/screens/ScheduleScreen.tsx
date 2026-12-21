@@ -55,7 +55,7 @@ export function ScheduleScreen() {
 
   const art = (routine: Routine) => {
     const mate = mateOf(routine.teammate);
-    return mate ? <Bot mark={mate.mark} color={mate.color} size={36} /> : <RoundIcon name="schedule" size={36} />;
+    return mate ? <Bot mark={mate.mark} color={mate.color} props={mate.props} size={36} /> : <RoundIcon name="schedule" size={36} />;
   };
 
   return (

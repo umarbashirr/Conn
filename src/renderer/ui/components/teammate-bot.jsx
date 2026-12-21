@@ -1,20 +1,22 @@
 /* A teammate as a little bot: a body in its colour, shaped by its mark (the
-   twelve marks are twelve bodies), two eyes that look about, a pair of feet
-   and an antenna. Conn's own drawing.
+   twelve marks are twelve bodies), two eyes that look about and an antenna,
+   floating over its shadow. No arms or legs: the face, the way the body moves
+   and a few marks around it say everything. It may wear its props (a tie, a
+   beret: shared/teammate.js PROPS), so a team reads as an office. Conn's own
+   drawing.
 
-   It is always drawn whole, feet and antenna included, at every size.
    `lively` faces (the Profile, an empty chat, Home's cards, the editor,
    onboarding) live a little: every few seconds, while the window is in
-   front, they pick a move (blink, glance, look both ways, hop, walk off a
+   front, they pick a move (blink, glance, look both ways, hop, drift off a
    step and back, wiggle, twirl) and hop when pointed at. Small faces (the
    list, the chat's header, chat rows) hold still at rest, so a column of
    them never fidgets. What it is doing sets its pose at every size: while it
-   works it sits at a little laptop and types, hands tapping, eyes reading the
-   screen, feet going and antenna pulsing, which is the whole working signal
-   (no ring round it);
-   eyes up and a hop now and then while it waits on you; a droop when its
-   last run failed. Someone who asked the system for less motion gets a
-   still bot.
+   works it sways, eyes up in thought, a thought bubble beside it and its
+   antenna pulsing, which is the whole working signal (no ring round it); a
+   "?" and a hop now and then while it waits on you; a grey droop and a bead
+   of sweat when its last run failed. When a run ends well it cheers once:
+   happy eyes, a jump and confetti. Someone who asked the system for less
+   motion gets a still bot.
 
    The moves are CSS (index.css, .tm-bot): this only says which one is on, in
    data-move, and clears it when the move is done. */
@@ -57,15 +59,75 @@ export const BOT_MARKS = Object.keys(BODIES).filter((m) => m !== 'guide');
 
 const MOUTHS = {
   idle: 'M28 42.5q4 3.6 8 0',
-  working: 'M29 43.5h6',
+  working: 'M29.5 43.5q2.5-1.2 5 0',
   waiting: 'M30.4 42.6a1.6 1.9 0 1 0 3.2 0a1.6 1.9 0 1 0-3.2 0',
-  failed: 'M28.5 44.5q3.5-3 7 0',
+  failed: 'M28.5 45q3.5-3 7 0',
 };
+
+/* What it wears, in the 64 frame, drawn over the face. A head prop stands in
+   for the antenna. */
+const PROPS = {
+  tie: (
+    <g className="tm-bot-prop">
+      <path d="M27 49l5 2.5 5-2.5-1.5 3.5h-7Z" fill="#fff" fillOpacity=".9" />
+      <path d="M30.4 51.5h3.2l1 2-1.2 6-1.4 1.6-1.4-1.6-1.2-6Z" className="tm-bot-ink-dark" />
+    </g>
+  ),
+  bowtie: (
+    <g className="tm-bot-prop">
+      <path d="M32 52l-6-3v6Zm0 0l6-3v6Z" fill="#e8475a" />
+      <circle cx="32" cy="52" r="1.6" fill="#b8293a" />
+    </g>
+  ),
+  glasses: (
+    <g className="tm-bot-prop" fill="none" stroke="#1c1c22" strokeWidth="1.8">
+      <circle cx="24" cy="30" r="7.4" />
+      <circle cx="40" cy="30" r="7.4" />
+      <path d="M31.4 29.5q.6-1.4 1.2 0M16.6 29l-5-2M47.4 29l5-2" />
+    </g>
+  ),
+  headset: (
+    <g className="tm-bot-prop">
+      <path d="M7 31C7 12 57 12 57 31" fill="none" stroke="#2c2c34" strokeWidth="3.2" />
+      <rect x="2.5" y="25" width="8" height="13" rx="4" fill="#2c2c34" />
+      <rect x="53.5" y="25" width="8" height="13" rx="4" fill="#2c2c34" />
+      <path d="M8 37q2 9 14 8" fill="none" stroke="#2c2c34" strokeWidth="2" />
+      <circle cx="23" cy="45" r="2.2" fill="#2c2c34" />
+    </g>
+  ),
+  beret: (
+    <g className="tm-bot-prop">
+      <ellipse cx="27" cy="7" rx="17" ry="6.5" fill="#d64550" transform="rotate(-12 27 7)" />
+      <circle cx="25" cy="0.5" r="2" fill="#d64550" />
+    </g>
+  ),
+  hardhat: (
+    <g className="tm-bot-prop">
+      <path d="M13 14C13 1 51 1 51 14Z" fill="#f5c232" />
+      <rect x="8" y="12" width="48" height="5" rx="2.5" fill="#e0a91c" />
+      <rect x="30" y="0" width="4" height="13" rx="2" fill="#e0a91c" />
+    </g>
+  ),
+  cap: (
+    <g className="tm-bot-prop">
+      <path d="M50 13h11q-1-5-11-5Z" className="tm-bot-cap tm-bot-cap-brim" />
+      <path d="M12 13C12 -4 52 -4 52 13Z" className="tm-bot-cap" />
+      <circle cx="32" cy="-3.5" r="2" className="tm-bot-cap tm-bot-cap-brim" />
+    </g>
+  ),
+  crown: (
+    <g className="tm-bot-prop">
+      <path d="M20 12l2-10 6 6 4-8 4 8 6-6 2 10Z" fill="#f2c23d" stroke="#d29a12" strokeWidth="1" />
+    </g>
+  ),
+};
+const HEAD = new Set(['headset', 'beret', 'hardhat', 'cap', 'crown']);
+const CONFETTI = ['#f2555a', '#f2b33d', '#34c779', '#4f8cff', '#f0629c', '#9b7bff', '#22b8b0', '#f2b33d'];
 
 // How long each move runs, in ms: the CSS animations' lengths.
 const MOVES = {
   blink: 180, 'glance-l': 1200, 'glance-r': 1200, look: 1800, hop: 750,
-  'walk-l': 2200, 'walk-r': 2200, wiggle: 620, twirl: 800,
+  'walk-l': 2200, 'walk-r': 2200, wiggle: 620, twirl: 800, cheer: 1700,
 };
 // Weighted: a quiet bot mostly blinks and looks about.
 const POOLS = {
@@ -77,13 +139,15 @@ const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-r
 const awake = () => document.visibilityState === 'visible' && document.hasFocus();
 
 /**
- * `mark` picks the body and `hex` fills it. `size` is the square it sits in,
- * in px. `full` draws the feet, antenna, mouth and cheeks (on by default;
- * the editor's mark pickers turn it off to show the body alone); `lively` lets it hop and walk (on by default from 56px); `still`
- * stops it moving at all (the editor's pickers). `cue` plays one move when
- * it changes: "hop", or "hop:3" to play the same move again for a new reason.
+ * `mark` picks the body and `hex` fills it. `props` is what it wears. `size`
+ * is the square it sits in, in px. `full` draws the antenna, props, mouth,
+ * cheeks and the marks round it (on by default; the editor's mark pickers
+ * turn it off to show the body alone); `lively` lets it hop and drift (on by
+ * default from 56px); `still` stops it moving at all (the editor's pickers).
+ * `cue` plays one move when it changes: "hop", or "hop:3" to play the same
+ * move again for a new reason.
  */
-export function TeammateBot({ mark, hex, size = 32, state = 'idle', full, lively, still = false, cue, className }) {
+export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full, lively, still = false, cue, className }) {
   const id = useId().replace(/:/g, '');
   const ref = useRef(null);
   const timer = useRef(0);
@@ -91,10 +155,13 @@ export function TeammateBot({ mark, hex, size = 32, state = 'idle', full, lively
   const showFull = full ?? true;
   const isLively = !still && (lively ?? size >= 56);
   const mood = MOUTHS[state] ? state : 'idle';
+  const worn = showFull && Array.isArray(props) ? props.filter((p) => PROPS[p]) : [];
+  const hat = worn.some((p) => HEAD.has(p));
 
+  // A cheer cuts into whatever idle move is on; any other move waits its turn.
   const play = useCallback((move) => {
     const el = ref.current;
-    if (!el || el.dataset.move || reduced()) return;
+    if (!el || reduced() || (el.dataset.move && move !== 'cheer')) return;
     el.dataset.move = move;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => { if (ref.current) delete ref.current.dataset.move; }, MOVES[move] || 600);
@@ -105,6 +172,15 @@ export function TeammateBot({ mark, hex, size = 32, state = 'idle', full, lively
     const t = setTimeout(() => play(String(cue).split(':')[0]), 60);
     return () => clearTimeout(t);
   }, [cue, still, play]);
+
+  // A run that ends well, working back to idle, is cheered once, at every
+  // size: the one moment a small face moves on its own at rest.
+  const was = useRef(state);
+  useEffect(() => {
+    const before = was.current;
+    was.current = state;
+    if (!still && showFull && before === 'working' && state === 'idle') play('cheer');
+  }, [state, still, showFull, play]);
 
   useEffect(() => {
     // A small face holds still at rest; working, its pose is the motion.
@@ -118,7 +194,12 @@ export function TeammateBot({ mark, hex, size = 32, state = 'idle', full, lively
     // A lively bot says hello when it arrives.
     const hello = state === 'idle' ? setTimeout(() => awake() && play('hop'), 500 + Math.random() * 700) : 0;
     wait();
-    return () => { clearTimeout(next); clearTimeout(hello); clearTimeout(timer.current); };
+    // Cancelling the timer that ends a move would leave the move on for
+    // good, blocking every move after it, so end it here.
+    return () => {
+      clearTimeout(next); clearTimeout(hello); clearTimeout(timer.current);
+      if (ref.current?.dataset.move !== 'cheer') delete ref.current?.dataset.move;
+    };
   }, [state, isLively, still, play]);
 
   const view = showFull ? '-14 -17 92 92' : '0 0 64 64';
@@ -144,23 +225,24 @@ export function TeammateBot({ mark, hex, size = 32, state = 'idle', full, lively
             <stop offset="1" style={{ stopColor: 'color-mix(in oklab, var(--c) 80%, black)' }} />
           </linearGradient>
         </defs>
-        {showFull && <ellipse className="tm-bot-shadow" cx="32" cy="70" rx="18" ry="2.6" />}
+        {showFull && <ellipse className="tm-bot-shadow" cx="32" cy="66" rx="17" ry="2.4" />}
+        {showFull && (
+          <g className="tm-bot-confetti">
+            {CONFETTI.map((c, i) => (
+              <rect key={i} x={-6 + i * 10} y={-10 + (i % 3) * 6} width="3.5" height="5" rx="1" fill={c} style={{ animationDelay: `${(i * 0.13).toFixed(2)}s` }} />
+            ))}
+          </g>
+        )}
         <g className="tm-bot-walk">
           <g className="tm-bot-hop">
             <g className="tm-bot-tilt">
-              {showFull && (
-                <>
-                  <g className="tm-bot-feet">
-                    <rect className="tm-bot-foot tm-bot-foot-l" x="17" y="54" width="11" height="13" rx="5.5" />
-                    <rect className="tm-bot-foot tm-bot-foot-r" x="36" y="54" width="11" height="13" rx="5.5" />
-                  </g>
-                  <g className="tm-bot-antenna">
-                    <path d={`M32 ${body.top + 4}V-6`} />
-                    <circle className="tm-bot-bulb" cx="32" cy="-8" r="3.8" />
-                  </g>
-                </>
+              {showFull && !hat && (
+                <g className="tm-bot-antenna">
+                  <path d={`M32 ${body.top + 4}V-4`} />
+                  <circle className="tm-bot-bulb" cx="32" cy="-6" r="3.8" />
+                </g>
               )}
-              <g transform={lean}>
+              <g transform={lean} className="tm-bot-body">
                 <path d={body.d} fill={`url(#g${id})`} />
                 <path d={body.d} className="tm-bot-rim" />
               </g>
@@ -173,31 +255,45 @@ export function TeammateBot({ mark, hex, size = 32, state = 'idle', full, lively
                         <circle r={eye.r} fill="#1c1c22" />
                         <circle cx={eye.r * 0.38} cy={-eye.r * 0.45} r={eye.r * 0.34} fill="#fff" />
                       </g>
+                      {/* Heavy lids when its last run failed. */}
+                      {showFull && <path className="tm-bot-lid" d="M-7 -4.4L7 -7.2V-9H-7Z" />}
                     </g>
                   ))}
                 </g>
-                {showFull && mood === 'working' && (
-                  // The laptop it works at, lid towards us, and its hands on
-                  // the keys. Drawn over the lower face, so the mouth goes.
-                  <g className="tm-bot-laptop">
-                    <rect x="15" y="39" width="34" height="16" rx="2.6" className="tm-bot-lid" />
-                    <circle cx="32" cy="47" r="2.6" className="tm-bot-logo" />
-                    <path d="M10 55h44l-3 4.6H13Z" className="tm-bot-base" />
-                    <ellipse cx="20.5" cy="55.8" rx="4" ry="2.9" className="tm-bot-hand tm-bot-hand-l" />
-                    <ellipse cx="43.5" cy="55.8" rx="4" ry="2.9" className="tm-bot-hand tm-bot-hand-r" />
-                  </g>
-                )}
-                {showFull && mood !== 'working' && (
+                {showFull && (
                   <>
+                    <path className="tm-bot-happy" d="M19.5 31q4.5-5.5 9 0M35.5 31q4.5-5.5 9 0" />
                     <ellipse cx="15.5" cy="40" rx="3.6" ry="2.2" className="tm-bot-cheek" />
                     <ellipse cx="48.5" cy="40" rx="3.6" ry="2.2" className="tm-bot-cheek" />
                     <path d={MOUTHS[mood]} className={cn('tm-bot-mouth', mood === 'waiting' && 'tm-bot-mouth-o')} />
+                    <path className="tm-bot-grin" d="M26 40.5q6 8 12 0Z" />
+                    {worn.map((p) => <g key={p}>{PROPS[p]}</g>)}
                   </>
                 )}
               </g>
             </g>
           </g>
         </g>
+        {showFull && (
+          <>
+            {/* Working: a thought bubble whose dots take turns. */}
+            <g className="tm-bot-think">
+              <circle cx="52" cy="6" r="2" />
+              <circle cx="57" cy="0" r="3" />
+              <ellipse cx="66" cy="-9" rx="8" ry="6" />
+              {[62.5, 66, 69.5].map((x, i) => (
+                <circle key={x} className="tm-bot-dot" cx={x} cy="-9" r="1.3" style={{ animationDelay: `${i * 0.2}s` }} />
+              ))}
+            </g>
+            {/* Waiting on you: a question. */}
+            <g className="tm-bot-ask">
+              <circle cx="62" cy="1" r="8" />
+              <path d="M59.4 -1.4q0-3.4 2.8-3.4q2.8 0 2.8 2.6q0 1.6-2 2.6q-.9.5-.9 1.8M62.1 5.2v.1" />
+            </g>
+            {/* Failed: a bead of sweat. */}
+            <path className="tm-bot-sweat" d="M52 16q4 6 0 8.5q-4-2.5 0-8.5Z" />
+          </>
+        )}
       </svg>
     </span>
   );

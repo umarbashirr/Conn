@@ -83,6 +83,7 @@ class Teammates extends EventEmitter {
       role: pick('role'),
       color: pick('color'),
       mark: pick('mark'),
+      props: pick('props'),
       pinned: pick('pinned'),
       provider: pick('provider'),
       model: pick('model'),
