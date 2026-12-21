@@ -80,7 +80,13 @@ const PUPIL: Readonly<Record<BotPose, readonly [number, number]>> = {
 };
 
 const INK = '#1c1c22';
+/* The body fills the tile (the box from 0,1 to 64,65 in the drawing's units),
+   so a 40pt face reads as 40pt. The drawing is laid on a larger canvas that
+   reaches past the tile on every side, because react-native-svg clips to its
+   own box and the antenna, hats and the marks round the bot stand outside
+   the body. */
 const VIEW = { x: -14, y: -17, w: 92 };
+const TILE = { x: 0, y: 1, w: 64 };
 const HEAD = new Set(['headset', 'beret', 'hardhat', 'cap', 'crown']);
 const CONFETTI = ['#f2555a', '#f2b33d', '#34c779', '#4f8cff', '#f0629c', '#9b7bff', '#22b8b0', '#f2b33d'];
 
@@ -199,7 +205,14 @@ export function Bot({ mark, color, props, size = 40, pose = 'idle', still = fals
   const lean = body.rot ? `rotate(${body.rot} 32 34)` : undefined;
   const droop = failed ? 'translate(0 3) rotate(-6 32 62)' : undefined;
   const [px, py] = PUPIL[pose];
-  const scale = size / VIEW.w;
+  const scale = size / TILE.w;
+  const canvas = {
+    position: 'absolute' as const,
+    left: (VIEW.x - TILE.x) * scale,
+    top: (VIEW.y - TILE.y) * scale,
+    width: VIEW.w * scale,
+    height: VIEW.w * scale,
+  };
   const lift = cheering
     ? jump.interpolate({ inputRange: [0, 1], outputRange: [0, -9 * scale] })
     : working
@@ -213,14 +226,15 @@ export function Bot({ mark, color, props, size = 40, pose = 'idle', still = fals
       importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size }}
     >
-      <Svg width={size} height={size} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`} style={{ position: 'absolute' }}>
-        <Ellipse cx="32" cy="66" rx="17" ry="2.4" fill={alpha(zinc.fg, 0.13)} />
+      <Svg width={canvas.width} height={canvas.height} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`} style={canvas}>
+        {/* Under a small face in a list the shadow reads as a stray line. */}
+        {size >= 56 ? <Ellipse cx="32" cy="66" rx="17" ry="2.4" fill={alpha(zinc.fg, 0.13)} /> : null}
         {cheering ? CONFETTI.map((c, i) => (
           <Rect key={i} x={-6 + i * 10} y={-10 + (i % 3) * 14} width="3.5" height="5" rx="1" fill={c} transform={`rotate(${i * 40} ${-4 + i * 10} ${-8 + (i % 3) * 14})`} />
         )) : null}
       </Svg>
       <Animated.View style={{ width: size, height: size, transform: [{ translateY: lift }, { rotate: working && !still ? rotate : '0deg' }] }}>
-        <Svg width={size} height={size} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`}>
+        <Svg width={canvas.width} height={canvas.height} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`} style={canvas}>
           <Defs>
             <LinearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
               <Stop offset="0" stopColor={shade.light} />
@@ -269,7 +283,7 @@ export function Bot({ mark, color, props, size = 40, pose = 'idle', still = fals
           </G>
         </Svg>
       </Animated.View>
-      <Svg width={size} height={size} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`} style={{ position: 'absolute' }} pointerEvents="none">
+      <Svg width={canvas.width} height={canvas.height} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`} style={canvas} pointerEvents="none">
         {working ? (
           <G>
             <Circle cx="52" cy="6" r="2" fill="#d6d6de" />
