@@ -102,14 +102,16 @@ function Row({ label, hint, children }) {
 }
 
 // One card group under the page's title: a small label, a line on what the
-// group is for when it needs one, and its rows.
+// group is for when it needs one, and its rows. The card has the page's own
+// fill, so in dark, where hairlines are nearly gone, its edge keeps the
+// stronger line: that edge is all that draws the group.
 function Section({ title, icon, note, children }) {
   return (
     <section className="mb-7">
       <h3 className="mb-2 flex items-center gap-1.5 px-0.5 font-medium text-[12px] text-fg-3">{icon}{title}</h3>
       {note && <p className="-mt-1 mb-2 px-0.5 text-[12px] text-fg-3 leading-relaxed">{note}</p>}
       {children && (
-        <FieldGroup className="gap-0 divide-y divide-line rounded-[10px] border border-line bg-sheet px-4">{children}</FieldGroup>
+        <FieldGroup className="gap-0 divide-y divide-line rounded-[10px] border border-line bg-sheet px-4 dark:border-line-2">{children}</FieldGroup>
       )}
     </section>
   );
@@ -474,7 +476,7 @@ function AgentPage({ provider, settings, set, agent, updates }) {
           Installation
         </button>
         {more && (
-          <FieldGroup className="gap-0 divide-y divide-line rounded-[10px] border border-line bg-sheet px-4">
+          <FieldGroup className="gap-0 divide-y divide-line rounded-[10px] border border-line bg-sheet px-4 dark:border-line-2">
             {installed && (
               <Row label="Installed" hint={path}>
                 <Mono>{version || '—'}</Mono>
