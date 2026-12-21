@@ -50,7 +50,11 @@ Keys: `op`. The phone's first frame, sealed with `s: 0` under the key from `hell
 
 Ok: `{ "op": "ack", "of": "auth" }`, then `{ "op": "ticket", ... }` and `{ "op": "team", ... }` (below), all sealed. A first frame that does not open, or a clear frame other than the old `auth`: clear `{ "op": "reject", "reason": "auth" }` and close `4001 auth`.
 
-**Old phone apps.** A 0.2.0 or older app ignores `hello` and sends `{ "op": "auth", "token": "…" }` in the clear. The desktop closes it with `4003 upgrade` and sends nothing more; the app has to be updated. There is no plaintext fallback. The old app has already sent its token by then, so after updating, unpair and scan again for a new one.
+**Old phone apps.** A 0.2.0 or older app ignores `hello` and sends `{ "op": "auth", "token": "…" }` in the clear. The desktop closes it with `4003 upgrade` and sends nothing more; the app has to be updated. There is no plaintext fallback.
+
+Anyone on the network may have read that token, so when it is the current token the desktop replaces it at once with a new random one, as Unpair does, and pushes the new pairing card to the window (`phone:card`). Unlike Unpair, it does not drop a linked phone. The token that crossed the network then fails a sealed `auth`. A clear token that is not the current one changes nothing, so nobody can force a new token without knowing the current one. After updating the app, scan the new code in Settings > Phone.
+
+**Token.** `CONN_MOBILE_TOKEN` sets the token Conn starts with. Unpair, or a clear `auth` with the current token, replaces it for the rest of the run.
 
 **New phone, old desktop.** A desktop from before version 2 sends no `hello`. The phone waits 5 seconds for one, closes, and says Conn on the computer needs an update.
 
