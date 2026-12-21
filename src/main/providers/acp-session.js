@@ -23,6 +23,7 @@ const { classify } = require('../../shared/turn-error');
 const shellEnv = require('../shell-env');
 const { acpFiles } = require('../../shared/unified-diff');
 const { todoInput } = require('../../shared/plan');
+const botMode = require('../../shared/bot-mode');
 
 const CLIENT = {
   name: 'conn',
@@ -257,7 +258,7 @@ function optionFor(options, decision) {
 }
 
 class AcpSession extends EventEmitter {
-  constructor({ spec, cwd, resume, model, mode, effort, bridgeEnv, mcp, shared, pane, guard }) {
+  constructor({ spec, cwd, resume, model, mode, effort, bridgeEnv, mcp, shared, pane, guard, bot }) {
     super();
     this.spec = spec;
     this.cwd = cwd;
@@ -271,6 +272,8 @@ class AcpSession extends EventEmitter {
     // A teammate's projects' folders, where it may not write (project-guard.js).
     this.guard = Array.isArray(guard) ? guard : [];
     this.shared = shared || [];
+    // Bot mode (spec 17): the agent's own setup off where it has a switch.
+    this.bot = bot === true;
     this.queue = [];
     this.closed = false;
     this.busy = false;
@@ -382,6 +385,14 @@ class AcpSession extends EventEmitter {
       models: modelsFrom(res),
     });
     return this;
+  }
+
+  // What the person configured for this agent, less any server Conn starts
+  // under the same name: bot mode switches off theirs, never Conn's.
+  #ownSetup() {
+    const own = this.spec.ownSetup?.(this.cwd) || {};
+    const conn = new Set(this.#servers().map((s) => s.name));
+    return { ...own, servers: (own.servers || []).filter((name) => !conn.has(name)) };
   }
 
   #servers() {
@@ -680,7 +691,8 @@ class AcpSession extends EventEmitter {
   #launch() {
     const mode = this.spec.modes[this.guard.length && this.mode === 'bypass' && this.spec.modes.ask ? 'ask' : this.mode];
     const extra = this.spec.env?.();
-    return extra && Object.keys(extra).length ? { ...mode, env: { ...(mode?.env || {}), ...extra } } : mode;
+    const launch = extra && Object.keys(extra).length ? { ...mode, env: { ...(mode?.env || {}), ...extra } } : mode;
+    return this.bot ? botMode.acpLaunch(this.spec.id, launch, this.#ownSetup()) : launch;
   }
 
   #permission(params, respond) {

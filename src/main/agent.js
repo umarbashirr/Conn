@@ -20,6 +20,7 @@ const githubTool = require('../shared/github-tool');
 const gmailTool = require('../shared/gmail-tool');
 const { computerTools, computerTool, computerGrant, COMPUTER_INSTRUCTIONS } = require('../shared/computer-tools');
 const { refusal: guardRefusal } = require('../shared/project-guard');
+const botMode = require('../shared/bot-mode');
 const { claudeBinary, takesThinkingDisplay, mcpServersDelivery } = require('./driver');
 const { SDK_MODE, isMode, normalizeMode, decide } = require('./modes');
 const { ruleFor, hookWatch, toolLists } = require('./permission-rules');
@@ -47,7 +48,7 @@ const FULL_TOOLS = [
 ];
 
 class AgentSession extends EventEmitter {
-  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, pane, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light }) {
+  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, pane, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot }) {
     super();
     this.cwd = cwd;
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
@@ -87,6 +88,9 @@ class AgentSession extends EventEmitter {
     this.computer = computer === true;
     // A teammate without Full Claude setup (teammates.js fullSetup).
     this.light = light === true;
+    // Bot mode (spec 17): none of the person's own Claude setup, whatever
+    // Full Claude setup says; that switch then only decides the tools.
+    this.bot = bot === true;
     // Whether the chat is a teammate's on a team of two or more with messaging
     // on, so it is offered message_teammate. Settled at the start like the
     // computer; what it is told about the team comes in with `instructions`.
@@ -174,6 +178,8 @@ class AgentSession extends EventEmitter {
     if (base) this.emit('stderr', `talking to ${base}, from your shell's ANTHROPIC_BASE_URL\n`);
 
     this.abort = new AbortController();
+    const bot = this.bot ? botMode.claudeOptions() : {};
+    const settings = this.settings || bot.settings ? { ...this.settings, ...bot.settings } : null;
     this.query = sdk.query({
       prompt: this.#input(),
       options: {
@@ -183,7 +189,8 @@ class AgentSession extends EventEmitter {
         // Without this a subagent is a black box: only its tool calls come
         // through, never what it was thinking or what it concluded.
         forwardSubagentText: true,
-        settingSources: this.light ? [] : ['user', 'project', 'local'],
+        settingSources: bot.settingSources || (this.light ? [] : ['user', 'project', 'local']),
+        ...(bot.strictMcpConfig ? { strictMcpConfig: true } : {}),
         // Claude's built-in tools are about 17k tokens of every prompt; a light
         // teammate keeps the ones for reading and asking. Conn's own tools
         // come through its MCP server either way.
@@ -193,12 +200,12 @@ class AgentSession extends EventEmitter {
         // key exported in an rc file is nowhere to be found. See shell-env.js.
         // CLAUDE_CODE_ENABLE_TASKS=0 makes the plan tool TodoWrite rather than
         // TaskCreate and the rest, since TodoWrite is what Conn's plan list reads.
-        env: { ...shellEnv.env(), CLAUDE_CODE_ENABLE_TASKS: '0' },
+        env: { ...shellEnv.env(), CLAUDE_CODE_ENABLE_TASKS: '0', ...bot.env },
         mcpServers: this.#servers(),
         mcpServersDelivery: mcpServersDelivery(this.cliVersion),
         systemPrompt: { type: 'preset', preset: 'claude_code', ...(this.#appended() ? { append: this.#appended() } : {}) },
         permissionMode: this.permissionMode,
-        ...(this.settings ? { settings: this.settings } : {}),
+        ...(settings ? { settings } : {}),
         ...(this.plugins.length ? { plugins: this.plugins } : {}),
         ...(this.model ? { model: this.model } : {}),
         // No setter for this one, so it is settled when the session starts and
