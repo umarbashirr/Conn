@@ -201,7 +201,7 @@ function AddTab({ dir, teammate }) {
         <Icon />
         {label}
         {kind === 'changes' && changesCount > 0 && (
-          <span className="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground leading-4 tabular-nums">{changesCount}</span>
+          <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground leading-4 tabular-nums">{changesCount}</span>
         )}
         {chord && <DropdownMenuShortcut>{chord}</DropdownMenuShortcut>}
         <CheckIcon aria-label={opened.has(kind) ? 'Open' : undefined} className={cn('ml-auto text-fg-3', chord && 'ml-0', !opened.has(kind) && 'invisible')} />
@@ -335,7 +335,7 @@ function TabStrip() {
           const faviconOk = favicon && !favicon.startsWith('data:,');
           const recording = tab.kind === 'browser' && previewOf(tab.id).recording;
           return (
-            <TabsTrigger key={tab.id} value={tab.id} title={label} className="group h-7 min-w-[7.5rem] flex-[0_1_auto] gap-1.5 overflow-hidden rounded-lg px-2.5 text-[12.5px] text-fg-3 hover:text-fg-2 data-[state=active]:pr-1.5">
+            <TabsTrigger key={tab.id} value={tab.id} title={label} className="group h-7 min-w-[7.5rem] flex-[0_1_auto] gap-1.5 overflow-hidden rounded-lg px-2.5 text-[13px] text-fg-3 hover:text-fg-2 data-[state=active]:pr-1.5">
               {tab.kind === 'teammate' && teammate ? (
                 <TeammateAvatar teammate={teammate} size={16} />
               ) : faviconOk ? (
@@ -419,7 +419,7 @@ function useMaximized() {
   return maximized;
 }
 
-const WINDOW_BUTTON = 'size-[28px] rounded-full text-muted-foreground transition-colors hover:bg-hover hover:text-foreground [&_svg]:size-[15px]';
+const WINDOW_BUTTON = 'size-[28px] rounded-full text-muted-foreground transition-colors hover:bg-hover hover:text-foreground [&_svg]:size-[16px]';
 const win = (action) => () => window.conn.win.action(action);
 
 

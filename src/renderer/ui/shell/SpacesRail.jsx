@@ -83,7 +83,7 @@ function useZoom() {
 const Note = ({ children }) => (
   <span
     dir="rtl"
-    className="ml-auto max-w-[22ch] truncate font-mono text-[10.5px] text-muted-foreground [unicode-bidi:plaintext]">
+    className="ml-auto max-w-[22ch] truncate font-mono text-[11px] text-muted-foreground [unicode-bidi:plaintext]">
     {children}
   </span>
 );
@@ -323,7 +323,7 @@ function Count({ n, slot, title, tone = 'needs' }) {
       data-slot={slot}
       title={title}
       className={cn(
-        'pointer-events-none absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-medium tabular-nums',
+        'pointer-events-none absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-center text-[11px] leading-4 font-medium tabular-nums',
         tone === 'needs' ? 'bg-needs text-ground' : 'bg-muted-foreground text-background',
       )}>
       {n}
@@ -459,7 +459,7 @@ function RoutinesBackground() {
           <span className={cn('size-2 rounded-full', on ? 'bg-working' : 'bg-fg-3')} />
           {state}
         </div>
-        <p className="mt-1.5 text-[12.5px] text-fg-2 leading-relaxed">
+        <p className="mt-1.5 text-[13px] text-fg-2 leading-prose">
           {on
             ? 'Closing the window leaves Conn in the tray, so routines go on. Quit from the tray to stop them.'
             : 'Routines run only while this window is open. Keep running leaves Conn in the tray when you close the window, so they go on.'}

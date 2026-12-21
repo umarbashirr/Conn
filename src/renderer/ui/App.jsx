@@ -924,7 +924,7 @@ export default function App() {
           <TeammateWelcome mate={teammate} onPick={(t) => { input.current?.insertText(t); input.current?.focus(); }} />
         ) : empty ? (
           // One line over the box; the starters sit under it.
-          <h1 className="truncate pt-6 pb-1 text-center font-[450] text-[28px] tracking-tight">
+          <h1 className="truncate pt-6 pb-1 text-center font-medium text-[28px] tracking-tight">
             {agent.folderless ? 'What is on your mind?' : 'What should change?'}
           </h1>
         ) : (
@@ -1408,7 +1408,7 @@ function BotMessage({ item, steps, who, agent }) {
       <Message from="assistant" className="relative w-full max-w-full">
         <MessageContent
           data-bot-bubble={bubble || undefined}
-          className={cn('text-[15px] leading-[1.6]', bubble ? 'conn-bot-bubble max-w-[85%] rounded-[22px] px-[12px] py-[8px]' : 'w-full max-w-full')}>
+          className={cn('text-[15px] leading-prose', bubble ? 'conn-bot-bubble max-w-[85%] rounded-[22px] px-[12px] py-[8px]' : 'w-full max-w-full')}>
           <MessageResponse>{item.text}</MessageResponse>
         </MessageContent>
       </Message>
@@ -1639,7 +1639,7 @@ function AnswerRow({ answer, text }) {
     <div data-answer-row={answer.id} className="mt-2 flex justify-end">
       <div className="max-w-[75%] rounded-[22px] bg-tm px-4 py-2 text-on-tm">
         <div className="truncate text-[12px] opacity-75">↩ {answer.title}</div>
-        <div className="whitespace-pre-wrap text-[15px] leading-[1.5]">{text}</div>
+        <div className="whitespace-pre-wrap text-[15px] leading-normal">{text}</div>
       </div>
     </div>
   );
@@ -1736,7 +1736,7 @@ function FoldLine({ turn, open, onToggle, blocked = false }) {
         aria-expanded={open}
         title={open ? 'Fold the working back into one line' : 'Show each step'}
         onClick={onToggle}
-        className="group/fold flex min-h-7 w-fit max-w-full cursor-pointer items-center gap-2 text-left text-[15px] leading-[1.6] text-fg-2 transition-colors duration-(--dur-fast) hover:text-fg">
+        className="group/fold flex min-h-7 w-fit max-w-full cursor-pointer items-center gap-2 text-left text-[15px] leading-prose text-fg-2 transition-colors duration-(--dur-fast) hover:text-fg">
         <span className="min-w-0 truncate">{doing || summary}</span>
         {doing && summary && <span className="shrink-0 truncate text-fg-3">{summary}</span>}
         {live && !blocked && <Spinner data-fold-live className="size-3.5 shrink-0 text-fg-3 motion-reduce:animate-none" />}
@@ -2001,7 +2001,7 @@ function TypedRow({ item, agent, split, run }) {
         <MessageContent
           data-run={run}
           className={cn(
-            'conn-bubble group-[.is-user]:rounded-[22px] group-[.is-user]:px-4 group-[.is-user]:py-2.5 text-[15px] leading-[1.6]',
+            'conn-bubble group-[.is-user]:rounded-[22px] group-[.is-user]:px-4 group-[.is-user]:py-2.5 text-[15px] leading-prose',
             agent.teammate && !editing ? 'group-[.is-user]:bg-tm group-[.is-user]:text-on-tm' : 'group-[.is-user]:bg-raised',
             editing ? 'w-full' : 'whitespace-pre-wrap group-[.is-user]:ml-0 group-[.is-user]:max-w-[75%]',
           )}>
@@ -2369,12 +2369,12 @@ function TeamMessageRow({ item, team, text, instructions }) {
           aria-expanded={open}
           title={open ? 'Fold the reply' : 'Read the whole reply'}
           onClick={() => setOpen((v) => !v)}
-          className="w-full cursor-pointer rounded-[14px] border border-line bg-raised px-4 py-2.5 text-left text-[14px] text-fg-2 leading-[1.6] transition-colors hover:border-line-2">
+          className="w-full cursor-pointer rounded-[14px] border border-line bg-raised px-4 py-2.5 text-left text-[14px] text-fg-2 leading-prose transition-colors hover:border-line-2">
           <span className={cn('block whitespace-pre-wrap', !open && 'line-clamp-3')}>{text}</span>
         </button>
       ) : (
         <Message from="user" className="max-w-full flex-row items-end gap-2">
-          <MessageContent className="group-[.is-user]:ml-auto group-[.is-user]:max-w-[75%] group-[.is-user]:rounded-[22px] group-[.is-user]:bg-raised group-[.is-user]:px-4 group-[.is-user]:py-2.5 whitespace-pre-wrap text-[15px] leading-[1.6]">
+          <MessageContent className="group-[.is-user]:ml-auto group-[.is-user]:max-w-[75%] group-[.is-user]:rounded-[22px] group-[.is-user]:bg-raised group-[.is-user]:px-4 group-[.is-user]:py-2.5 whitespace-pre-wrap text-[15px] leading-prose">
             <TokenText text={text} />
           </MessageContent>
           {from && !team.terminal && <TeammateAvatar teammate={from} size={20} className="mb-0.5 shrink-0" />}
@@ -2440,7 +2440,7 @@ function AssistantRow({ item }) {
     <Message from="assistant" aria-busy={item.streaming || undefined} className="conn-pop-bot relative w-full max-w-full" {...bind}>
       {/* No bubble: a long answer with code in it reads better at the full
           measure, and the name above the turn already says who said it. */}
-      <MessageContent className="w-full text-[15px] leading-[1.6]">
+      <MessageContent className="w-full text-[15px] leading-prose">
         {/* The caret rides the last paragraph while text is still coming.
             Prose that pauses for a second between chunks looks finished
             without it, and the reader reaches for the composer mid-answer. */}
@@ -2723,7 +2723,7 @@ function Item({ item, agent, mark, calls, who }) {
               title="Show the agent that asked"
               onClick={(e) => e.currentTarget.ownerDocument.getElementById(`row-${item.agent.toolUseId}`)
                 ?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-              className="h-auto rounded bg-needs/15 px-1.5 py-0.5 font-mono text-[10px] font-normal text-needs">
+              className="h-auto rounded bg-needs/15 px-1.5 py-0.5 font-mono text-[11px] font-normal text-needs">
               {item.agent.label}
             </Button>
           )}

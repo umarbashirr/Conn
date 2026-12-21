@@ -82,7 +82,7 @@ function Item({ item, icon, slug, dim, children }) {
         <div className="flex items-center gap-2">
           <span className={cn('truncate font-medium text-[14px]', dim && 'opacity-50')}>{titleOf(item)}</span>
           {slug && <span className="shrink-0 font-mono text-muted-foreground text-xs">/{bare(item)}</span>}
-          {item.plugin && <Badge variant="outline" className="h-4 px-1.5 py-0 font-normal text-[10px] text-muted-foreground">{item.plugin}</Badge>}
+          {item.plugin && <Badge variant="outline" className="h-4 px-1.5 py-0 font-normal text-[11px] text-muted-foreground">{item.plugin}</Badge>}
         </div>
         <div className="truncate text-[13px] text-fg-2" title={item.description}>{item.description}</div>
       </div>
@@ -157,7 +157,7 @@ function CliSkills({ catalog, query, setQuery, cliLabel }) {
         )}
       </div>
 
-      <p className="mt-3 flex-none px-0.5 text-[12px] text-fg-3 leading-relaxed">
+      <p className="mt-3 flex-none px-0.5 text-[12px] text-fg-3 leading-prose">
         Switching a skill off hides it from the agent in this folder. The files stay where they are, and
         the {cliLabel} CLI outside this app is not affected. Copy to Conn brings one into Conn's library, for teammates.
       </p>
@@ -219,7 +219,7 @@ function Agents({ catalog, query, setQuery }) {
         )}
       </div>
 
-      <p className="mt-3 flex-none px-0.5 text-[12px] text-fg-3 leading-relaxed">
+      <p className="mt-3 flex-none px-0.5 text-[12px] text-fg-3 leading-prose">
         Agents come from .claude/agents here, ~/.claude/agents, and the plugins you have on. The agent
         picks one for itself; ask for a named agent in a message and it will use that one.
       </p>

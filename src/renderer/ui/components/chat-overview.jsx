@@ -104,7 +104,7 @@ export function Places({ places, onAct }) {
                 className={cn(PLACE_ROW, 'ml-[26px] min-h-8 text-[13px]', item.current && 'text-foreground')}
                 onClick={() => { actOn(item.act); onAct(); }}>
                 {item.mark
-                  ? <span className="w-2.5 shrink-0 text-center font-mono text-[10px] opacity-70">{MARK[item.mark] || '•'}</span>
+                  ? <span className="w-2.5 shrink-0 text-center font-mono text-[11px] opacity-70">{MARK[item.mark] || '•'}</span>
                   : <span className="size-1 shrink-0 rounded-full bg-current opacity-50" />}
                 <span className="min-w-0 shrink truncate">{item.label}</span>
                 {item.detail && <span className="min-w-0 flex-1 truncate text-right text-[12px] text-fg-3">{item.detail}</span>}

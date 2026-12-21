@@ -25,7 +25,7 @@ function Row({ it }) {
   if (it.kind === 'user') {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-secondary px-3.5 py-2 text-[14px] leading-[1.5]">{it.text}</div>
+        <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-secondary px-3.5 py-2 text-[14px] leading-normal">{it.text}</div>
       </div>
     );
   }

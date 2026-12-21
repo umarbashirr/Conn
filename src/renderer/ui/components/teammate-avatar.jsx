@@ -93,7 +93,7 @@ export function TeammateAvatar({ teammate, size = 32, state = 'idle', computer =
       className={cn('relative inline-grid shrink-0 place-items-center text-white select-none', letters ? 'tm-tile' : size >= 40 && 'tm-round', className)}
       style={{ '--s': `${size}px`, '--c': hex, width: size, height: size }}>
       {letters ? (
-        <span className="leading-none font-semibold tracking-[-0.02em]" style={{ fontSize: Math.round(size * (letters.length > 1 ? 0.36 : 0.42)) }}>
+        <span className="leading-none font-semibold tracking-tight" style={{ fontSize: Math.round(size * (letters.length > 1 ? 0.36 : 0.42)) }}>
           {letters}
         </span>
       ) : (

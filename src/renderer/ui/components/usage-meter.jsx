@@ -310,7 +310,7 @@ export function UsageMeter({ usage, chat }) {
           Usage across every chat and agent
         </Button>
 
-        <p className="border-t pt-3 text-muted-foreground leading-relaxed">
+        <p className="border-t pt-3 text-muted-foreground leading-prose">
           {usage.reported
             ? usage.unpriced
               ? 'This agent reported no cost in dollars, so the money is left blank rather than guessed at.'

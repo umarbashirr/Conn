@@ -55,7 +55,7 @@ export function SkillProposalCard({ proposal: p, className }) {
         <span className="shrink-0 font-mono text-fg-2 text-xs">/{p.name}</span>
         <span className="truncate text-[13px] text-fg-2" title={p.draft?.description}>{p.draft?.description}</span>
       </div>
-      {p.why && <div className="mt-1 text-[12.5px] text-fg-3">“{p.why}”</div>}
+      {p.why && <div className="mt-1 text-[13px] text-fg-3">“{p.why}”</div>}
       {moved && <div data-slot="skill-proposal-moved" className="mt-2 text-needs text-xs">Changed since {who} suggested this</div>}
       <div tabIndex={0} aria-label="Suggested steps" className="mt-2.5 max-h-72 overflow-y-auto rounded-[10px] border border-line">
         {change ? (
@@ -64,7 +64,7 @@ export function SkillProposalCard({ proposal: p, className }) {
             { before: `${p.current.description}\n\n${p.current.body}`, after: `${p.draft?.description || ''}\n\n${p.draft?.body || ''}` },
           ]} />
         ) : (
-          <pre className="whitespace-pre-wrap px-3 py-2 font-mono text-[12px] text-fg-2 leading-relaxed">
+          <pre className="whitespace-pre-wrap px-3 py-2 font-mono text-[12px] text-fg-2 leading-prose">
             {(folded ? lines.slice(0, FOLD) : lines).join('\n')}
           </pre>
         )}

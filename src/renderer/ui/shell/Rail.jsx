@@ -228,7 +228,7 @@ function TeammateRow({ teammate, current, onDelete, pinFull }) {
                     the name truncates only when it alone is wider than the
                     row. Lead is the crown on the face. */}
                 <span data-slot="teammate-head" className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden">
-                  <span className="max-w-full shrink-0 truncate text-[15px] font-medium tracking-[-0.01em]">{teammate.name}</span>
+                  <span className="max-w-full shrink-0 truncate text-[15px] font-medium tracking-tight">{teammate.name}</span>
                   {teammate.lead && <span className="sr-only">, lead</span>}
                   {teammate.role && (
                     <span data-slot="role-chip" className="inline-flex h-[18px] min-w-0 max-w-fit grow basis-[4.5rem] items-center rounded-full border border-line px-1.5 text-[11px] text-fg-3">
@@ -290,7 +290,7 @@ function PinnedTeammate({ teammate, current }) {
           )}>
           <TeammateAvatar teammate={teammate} size={48} state={state} lead={!!teammate.lead} computer={teammate.computer && isRunning(teammate.id)} />
           {state === 'finished' && (
-            <span aria-label="Unread" className="absolute top-1 right-2 size-[11px] rounded-full bg-info ring-2 ring-list" />
+            <span aria-label="Unread" className="absolute top-1 right-2 size-[12px] rounded-full bg-info ring-2 ring-list" />
           )}
           <span className={cn('max-w-[60px] truncate text-[12px]', current ? 'text-fg' : 'text-fg-2')}>{teammate.name}</span>
         </button>
@@ -353,7 +353,7 @@ function TeamEmpty() {
         {STARTER_BOTS.slice(0, 3).map((t) => <TeammateBot key={t.id} mark={t.mark} hex={hexOf(t.color)} size={36} lively />)}
       </div>
       <div className="px-2 text-center">
-        <div className="font-medium text-[13.5px] text-foreground">Build your team</div>
+        <div className="font-medium text-[14px] text-foreground">Build your team</div>
         <p className="mt-1 text-[12px] leading-snug text-fg-3">Agents with a name, a job and their own memory. Message them like people.</p>
       </div>
       <div className="flex flex-col gap-px">
@@ -364,7 +364,7 @@ function TeamEmpty() {
             <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={26} lively={false} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] text-foreground">{t.role}</span>
-              <span className="block truncate text-[11.5px] text-fg-3">{t.pitch}</span>
+              <span className="block truncate text-[12px] text-fg-3">{t.pitch}</span>
             </span>
             <PlusIcon className="size-3.5 shrink-0 text-fg-3 opacity-0 transition-opacity group-hover/starter:opacity-100" />
           </button>
@@ -543,7 +543,7 @@ export function RemoveTeammate() {
 // Chats hang off their folder by the indent alone.
 const SUB = 'mx-0 ml-3 border-l-0 px-0 pr-0';
 
-const SECTION_LABEL = 'h-8 px-2.5 text-[11.5px] font-medium text-fg-3';
+const SECTION_LABEL = 'h-8 px-2.5 text-[12px] font-medium text-fg-3';
 const SECTION_ACTION = 'top-[5px] right-2.5 size-[22px] text-fg-3 hover:bg-hover hover:text-fg [&>svg]:size-3.5';
 
 // The hover actions float over the row's end on a fade, so the row does not
@@ -627,7 +627,7 @@ function Row({ chat, current, onDelete, onRename, mixed = false }) {
                 variant="secondary"
                 title={live ? activity.line : undefined}
                 className={cn(
-                  'h-[18px] shrink-0 gap-1 rounded-full px-1.5 py-0 text-[10.5px] font-normal group-focus-within/menu-item:hidden group-hover/menu-item:hidden',
+                  'h-[18px] shrink-0 gap-1 rounded-full px-1.5 py-0 text-[11px] font-normal group-focus-within/menu-item:hidden group-hover/menu-item:hidden',
                   chip.tone === 'wait' ? 'bg-needs/15 text-needs' : 'bg-working/12 text-working',
                 )}>
                 {chip.tone === 'busy' && <span data-slot="working-ring" aria-hidden className="size-1.5 rounded-full bg-working motion-safe:animate-pulse" />}
@@ -711,7 +711,7 @@ function Completed({ folder, active, onDelete, onRename }) {
       open={doneOpen(folder.dir)}
       onOpenChange={(open) => setDoneOpen(folder.dir, open)}>
       <CollapsibleTrigger
-        className="ml-3 flex w-[calc(100%-0.75rem)] cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] text-fg-3 transition-colors hover:text-fg-2">
+        className="ml-3 flex w-[calc(100%-0.75rem)] cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] text-fg-3 transition-colors hover:text-fg-2">
         <ChevronRightIcon
           className="size-3.5 shrink-0 transition-transform group-data-[state=open]/done:rotate-90" />
         <span>Completed</span>
@@ -849,7 +849,7 @@ function Folder({ folder, active, current, onDelete, onRename, onRemove }) {
               <button
                 type="button"
                 title="Start a chat in this folder"
-                className="ml-3 flex w-[calc(100%-0.75rem)] cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] text-fg-3 transition-colors hover:bg-hover hover:text-fg"
+                className="ml-3 flex w-[calc(100%-0.75rem)] cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] text-fg-3 transition-colors hover:bg-hover hover:text-fg"
                 onClick={() => startChatIn(folder.dir)}>
                 <PlusIcon className="size-3.5 shrink-0" />
                 Start a chat
@@ -1274,7 +1274,7 @@ export default function Rail() {
             <SearchIcon className="size-3.5 shrink-0" />
             <span className="flex-1 truncate text-left text-[13px]">Search</span>
             {searchChord && (
-              <kbd className="shrink-0 rounded border border-line px-1.5 font-mono text-[10.5px] leading-4 text-fg-3">{searchChord}</kbd>
+              <kbd className="shrink-0 rounded border border-line px-1.5 font-mono text-[11px] leading-4 text-fg-3">{searchChord}</kbd>
             )}
           </button>
           <DropdownMenu>

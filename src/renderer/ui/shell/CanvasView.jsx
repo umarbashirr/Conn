@@ -485,7 +485,7 @@ export default function CanvasView() {
     <div id="canvas-view" className="flex h-full min-h-0 flex-col" hidden={!showing || undefined}>
       <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2.5">
         <PaletteIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate text-[11.5px] text-muted-foreground">
+        <span className="min-w-0 truncate text-[12px] text-muted-foreground">
           {s.board.length ? `${s.board.length} ${s.board.length === 1 ? 'frame' : 'frames'}${picked ? `, ${picked} selected` : ''}` : 'No frames yet'}
         </span>
 

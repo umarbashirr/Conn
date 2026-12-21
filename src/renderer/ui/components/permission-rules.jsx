@@ -73,7 +73,7 @@ export function PermissionRules() {
           <RotateCwIcon className="size-3.5" />
         </Button>
       </div>
-      <p className="mt-0.5 px-0.5 text-[13px] text-fg-2 leading-relaxed">
+      <p className="mt-0.5 px-0.5 text-[13px] text-fg-2 leading-prose">
         What <strong className="font-medium text-foreground">Always</strong> on a permission card saved for Claude, and any rules you wrote
         yourself{info.name ? <>, for <span className="text-foreground">{info.name}</span></> : ''}. Removing one means Claude asks again
         next time. Codex, Cursor, Grok, OpenCode and Copilot keep their own Always rules, which are not listed here.

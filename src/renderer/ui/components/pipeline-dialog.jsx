@@ -137,9 +137,9 @@ export function PipelineDialog() {
                   )}>
                   <span className="flex items-center gap-2 text-[13px] font-medium">
                     {p.ok ? p.pipeline.name : p.name}
-                    <span className="rounded border px-1 text-[10px] font-normal text-muted-foreground">{p.scope === 'project' ? 'this project' : 'yours'}</span>
+                    <span className="rounded border px-1 text-[11px] font-normal text-muted-foreground">{p.scope === 'project' ? 'this project' : 'yours'}</span>
                     {p.ok && p.pipeline.worktree && (
-                      <span className="flex items-center gap-0.5 text-[10px] font-normal text-muted-foreground"><GitForkIcon className="size-2.5" />new worktree</span>
+                      <span className="flex items-center gap-0.5 text-[11px] font-normal text-muted-foreground"><GitForkIcon className="size-2.5" />new worktree</span>
                     )}
                   </span>
                   {p.ok ? (
@@ -152,7 +152,7 @@ export function PipelineDialog() {
                   ) : (
                     <span className="text-[12px] text-destructive">{p.error}</span>
                   )}
-                  <span className="truncate font-mono text-[10px] text-muted-foreground/80" title={p.file}>{p.file}</span>
+                  <span className="truncate font-mono text-[11px] text-muted-foreground/80" title={p.file}>{p.file}</span>
                 </button>
               ))}
             </div>

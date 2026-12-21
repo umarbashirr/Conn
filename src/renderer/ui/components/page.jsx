@@ -21,7 +21,7 @@ export function PageHead({ title, description, children, className }) {
   return (
     <div className={cn('flex items-end gap-4 pb-6', className)}>
       <div className="min-w-0 flex-1">
-        <h1 className="truncate font-semibold text-[22px] tracking-[-0.015em]">{title}</h1>
+        <h1 className="truncate font-semibold text-[22px] tracking-tight">{title}</h1>
         {description && <p className="mt-1 text-[13px] text-fg-3">{description}</p>}
       </div>
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
@@ -39,7 +39,7 @@ export function Group({ label, note, action, children, className, cardClassName 
           {action}
         </div>
       )}
-      {note && <p className="-mt-1 mb-2 px-0.5 text-[12px] text-fg-3 leading-relaxed">{note}</p>}
+      {note && <p className="-mt-1 mb-2 px-0.5 text-[12px] text-fg-3 leading-prose">{note}</p>}
       {children && (
         <div className={cn('divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-sheet', cardClassName)}>
           {children}
@@ -61,7 +61,7 @@ export function PageNav({ title, children }) {
 }
 
 export const NavLabel = ({ children }) => (
-  <div className="px-2.5 pt-3.5 pb-1.5 font-medium text-[11.5px] text-fg-3">{children}</div>
+  <div className="px-2.5 pt-3.5 pb-1.5 font-medium text-[12px] text-fg-3">{children}</div>
 );
 
 export function NavItem({ on, icon: Icon, label, note, onClick }) {
@@ -94,7 +94,7 @@ export function Seg({ value, onChange, options, label }) {
           aria-checked={value === id}
           onClick={() => onChange(id)}
           className={cn(
-            'inline-flex h-[26px] items-center gap-1.5 rounded-full px-3 font-medium text-[12.5px] text-fg-3 transition-colors hover:text-foreground [&_svg]:size-3.5',
+            'inline-flex h-[26px] items-center gap-1.5 rounded-full px-3 font-medium text-[13px] text-fg-3 transition-colors hover:text-foreground [&_svg]:size-3.5',
             value === id && 'bg-sheet text-foreground shadow-[0_1px_2px_rgba(0,0,0,.2),inset_0_0_0_1px_hsl(var(--line))]',
           )}>
           {text}

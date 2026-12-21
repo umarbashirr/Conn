@@ -82,7 +82,7 @@ export function KeyboardPage({ settings, set }) {
 
   return (
     <div className="mb-7">
-      <p className="text-[13px] text-fg-2 leading-relaxed">
+      <p className="text-[13px] text-fg-2 leading-prose">
         Every command the window can run from the keyboard. Click a shortcut and press the new
         keys. Escape cancels. The same chord cannot be used twice.
       </p>

@@ -143,7 +143,7 @@ function SettingsPage({ section, settings, set, reset, agent, updates }) {
                 onClick={() => go(hit)}
                 className="flex w-full flex-none flex-col rounded-[6px] px-2.5 py-1.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
                 <span className="truncate text-[13px] text-foreground">{hit.row || hit.label}</span>
-                {hit.row && <span className="truncate text-[11.5px] text-fg-3">{hit.label}</span>}
+                {hit.row && <span className="truncate text-[12px] text-fg-3">{hit.label}</span>}
               </button>
             ))}
             {!hits.length && <p className="px-2.5 py-2 text-[13px] text-fg-3">Nothing matches.</p>}

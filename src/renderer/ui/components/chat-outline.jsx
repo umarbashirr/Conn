@@ -202,7 +202,7 @@ function Outline({ turns, current, onJump, width }) {
                   open ? 'translate-x-0 scale-100 opacity-100' : '-translate-x-1 scale-95 opacity-0',
                 )}>
                 <span className="block truncate">{turn.text}</span>
-                {summary && <span className="block truncate text-[10.5px] text-muted-foreground">{summary}</span>}
+                {summary && <span className="block truncate text-[11px] text-muted-foreground">{summary}</span>}
               </span>
             </button>
           );

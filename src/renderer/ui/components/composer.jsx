@@ -151,7 +151,7 @@ function splitLegacy(rows) {
 }
 
 const SectionLabel = ({ children }) => (
-  <DropdownMenuLabel className="px-2 pt-1.5 pb-1 font-medium text-[10px] text-muted-foreground uppercase tracking-wider">
+  <DropdownMenuLabel className="px-2 pt-1.5 pb-1 font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
     {children}
   </DropdownMenuLabel>
 );
@@ -474,7 +474,7 @@ function ModeMenu({ agent, meta = false }) {
           title={note ? `${name}. ${note}` : name}>
           <ModeIcon mode={agent.mode} className="size-3.5 shrink-0" />
           <span data-fold="2" className="min-w-0 truncate">{label}</span>
-          {chord && <span data-fold="1" className="font-mono text-[10px] opacity-60">{formatChord(chord, { compact: true })}</span>}
+          {chord && <span data-fold="1" className="font-mono text-[11px] opacity-60">{formatChord(chord, { compact: true })}</span>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
@@ -1030,7 +1030,7 @@ function QueuedItem({ item, index, onEdit, onDrop, onSendNow, onSendNext }) {
     const said = splitTeamMessage(item.text).text;
     return (
       <div data-queued-team={item.team.id} className="flex items-center gap-2 rounded-md border border-border border-dashed px-2.5 py-1.5">
-        <span className="font-mono text-muted-foreground text-[10px]">{index + 1}</span>
+        <span className="font-mono text-muted-foreground text-[11px]">{index + 1}</span>
         <span data-slot="queued-from" className="inline-flex h-[18px] max-w-[40%] shrink-0 items-center gap-1 rounded-full border border-line bg-raised pr-1.5 pl-0.5 text-[11px] text-fg-2">
           {from ? <TeammateAvatar teammate={from} size={14} /> : null}
           <span className="truncate">{item.team.kind === 'reply' ? 'Reply from' : 'From'} {item.team.terminal ? 'a terminal' : item.team.from}</span>
@@ -1038,7 +1038,7 @@ function QueuedItem({ item, index, onEdit, onDrop, onSendNow, onSendNext }) {
         <span className="min-w-0 flex-1 truncate text-xs" title={said}>{said}</span>
         {item.held && (
           <>
-            <span className="shrink-0 text-[10px] text-muted-foreground">held</span>
+            <span className="shrink-0 text-[11px] text-muted-foreground">held</span>
             <Button type="button" variant="ghost" size="xs" aria-label="Send next" title="Send this one next" onClick={onSendNext}>
               Send next
             </Button>
@@ -1064,7 +1064,7 @@ function QueuedItem({ item, index, onEdit, onDrop, onSendNow, onSendNext }) {
     const said = splitRoutine(item.text).text;
     return (
       <div data-queued-routine={item.routine.id} className="flex items-center gap-2 rounded-md border border-border border-dashed px-2.5 py-1.5">
-        <span className="font-mono text-muted-foreground text-[10px]">{index + 1}</span>
+        <span className="font-mono text-muted-foreground text-[11px]">{index + 1}</span>
         <span data-slot="queued-routine" className="inline-flex h-[18px] max-w-[40%] shrink-0 items-center gap-1 rounded-full border border-line bg-raised px-1.5 text-[11px] text-fg-2">
           <RepeatIcon className="size-3" />
           <span className="truncate">Routine · {item.routine.name}</span>
@@ -1087,7 +1087,7 @@ function QueuedItem({ item, index, onEdit, onDrop, onSendNow, onSendNext }) {
   if (editing) {
     return (
       <div className="rounded-md border border-border border-dashed px-2.5 py-1.5">
-        <div className="mb-1 flex items-center gap-2 text-muted-foreground text-[10px]">
+        <div className="mb-1 flex items-center gap-2 text-muted-foreground text-[11px]">
           <span className="font-mono">{index + 1}</span>
           <span>Editing</span>
           {images.length > 0 && (
@@ -1120,7 +1120,7 @@ function QueuedItem({ item, index, onEdit, onDrop, onSendNow, onSendNext }) {
 
   return (
     <div className="flex items-center gap-2 rounded-md border border-border border-dashed px-2.5 py-1.5">
-      <span className="font-mono text-muted-foreground text-[10px]">{index + 1}</span>
+      <span className="font-mono text-muted-foreground text-[11px]">{index + 1}</span>
       <button
         type="button"
         title="Edit this message"
@@ -1138,7 +1138,7 @@ function QueuedItem({ item, index, onEdit, onDrop, onSendNow, onSendNext }) {
       ))}
       {item.held && (
         <>
-          <span className="shrink-0 text-[10px] text-muted-foreground">held</span>
+          <span className="shrink-0 text-[11px] text-muted-foreground">held</span>
           <Button type="button" variant="ghost" size="xs" aria-label="Send next" title="Send this one next" onClick={onSendNext}>
             Send next
           </Button>

@@ -110,7 +110,7 @@ function Hero({ byDay, span, title, rows }) {
   return (
     <section>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
-        <span data-slot="usage-total" className="font-semibold text-[48px] leading-none tracking-[-0.03em] tabular-nums">
+        <span data-slot="usage-total" className="font-semibold text-[48px] leading-none tracking-tighter tabular-nums">
           {t.cost ? money(t.cost) : compact(tokens)}
         </span>
         <span className="pb-1.5 text-[13px] text-fg-3" title="Fresh input and cache writes, output, cache reads">
@@ -458,7 +458,7 @@ function UsageBody({ providers }) {
             )}
           </div>
 
-          <p className="mt-4 px-0.5 text-[12px] text-fg-3 leading-relaxed">
+          <p className="mt-4 px-0.5 text-[12px] text-fg-3 leading-prose">
             Money is API list prices, for scale. A subscription bills against its plan windows instead. Models with no known list price show tokens only.
           </p>
         </div>

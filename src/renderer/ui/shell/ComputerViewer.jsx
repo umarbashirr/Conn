@@ -45,7 +45,7 @@ const WORD = {
 
 // The window's own buttons, since the viewer covers the ones on the sheet.
 const winAction = (action) => () => window.conn.win.action(action);
-const HEAD_BUTTON = 'size-7 rounded-full text-fg-2 hover:bg-hover hover:text-fg [&_svg]:size-[15px]';
+const HEAD_BUTTON = 'size-7 rounded-full text-fg-2 hover:bg-hover hover:text-fg [&_svg]:size-[16px]';
 
 /* Watching | Take control. The side you are on is filled; the other is a
    click away. Watching, while you have control, is how you hand it back, so
@@ -201,7 +201,7 @@ export default function ComputerViewer() {
       <header data-drag className="flex h-[52px] items-center gap-2.5 pr-3 pl-5">
         <TeammateAvatar teammate={mate} size={24} />
         <span className="truncate font-medium text-[13px]">{mate.name}'s computer</span>
-        <span data-slot="viewer-state" className="flex items-center gap-1.5 text-[12.5px] text-fg-3">
+        <span data-slot="viewer-state" className="flex items-center gap-1.5 text-[13px] text-fg-3">
           <span className={cn('size-[7px] rounded-full bg-fg-3', DOT[st.state])} />
           {WORD[st.state] || st.state}
           {running && <span> · {SCREEN_SIZE}</span>}

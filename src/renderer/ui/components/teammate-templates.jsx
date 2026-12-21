@@ -74,7 +74,7 @@ export function TemplateGallery({ picked = null, onPick, compact = false, classN
               </span>
             )}
             <span className="font-medium text-[14px]">{t.role || 'Blank'}</span>
-            <span className="text-[12.5px] leading-snug text-fg-3">{t.pitch}</span>
+            <span className="text-[13px] leading-snug text-fg-3">{t.pitch}</span>
           </button>
         );
       })}
@@ -147,7 +147,7 @@ function Traits({ template: t, className }) {
   return (
     <span className={cn('flex flex-wrap gap-1.5', className)}>
       {traits.map(([Icon, label]) => (
-        <span key={label} className="flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[11.5px] text-fg-2">
+        <span key={label} className="flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[12px] text-fg-2">
           <Icon aria-hidden="true" className="size-3" />{label}
         </span>
       ))}
@@ -156,7 +156,7 @@ function Traits({ template: t, className }) {
 }
 
 function OnTeam() {
-  return <span data-slot="template-on-team" className="flex items-center gap-1 text-[11.5px] text-fg-2"><CheckIcon className="size-3.5 text-working" />On your team</span>;
+  return <span data-slot="template-on-team" className="flex items-center gap-1 text-[12px] text-fg-2"><CheckIcon className="size-3.5 text-working" />On your team</span>;
 }
 
 function Featured({ template: t, added, onOpen }) {
@@ -169,9 +169,9 @@ function Featured({ template: t, added, onOpen }) {
       className="mb-4 flex w-full min-w-0 items-center gap-5 rounded-2xl border border-line bg-list p-5 text-left hover:border-line-strong hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring">
       <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={72} />
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="text-[11.5px] font-medium uppercase tracking-wide text-fg-3">Featured</span>
+        <span className="text-[12px] font-medium uppercase tracking-wide text-fg-3">Featured</span>
         <span className="text-lg font-semibold">{t.names[0]} <span className="font-normal text-fg-2">· {t.role}</span></span>
-        <span className="text-[13.5px] text-fg-2">{t.pitch} Tell it the job; it asks a couple of questions and adds a teammate built to the same bar as these.</span>
+        <span className="text-[14px] text-fg-2">{t.pitch} Tell it the job; it asks a couple of questions and adds a teammate built to the same bar as these.</span>
         <Traits template={t} className="mt-1" />
       </span>
       <span className="flex flex-none flex-col items-end gap-2">
@@ -241,7 +241,7 @@ function TemplateSheet({ template: t, team, onClose }) {
           <DialogDescription>{t.pitch}</DialogDescription>
           <Traits template={t} className="justify-center" />
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5 text-[13.5px]">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5 text-[14px]">
           <Section title="Its job" icon={SparklesIcon}>
             {job.map((line) => <p key={line} className="text-fg">{line}</p>)}
           </Section>
@@ -272,12 +272,12 @@ function TemplateSheet({ template: t, team, onClose }) {
             </Section>
           )}
           <Collapsible>
-            <CollapsibleTrigger className="group/ins flex items-center gap-1 text-[12.5px] font-medium text-fg-2 hover:text-fg">
+            <CollapsibleTrigger className="group/ins flex items-center gap-1 text-[13px] font-medium text-fg-2 hover:text-fg">
               <ChevronDownIcon aria-hidden="true" className="size-3.5 transition-transform group-data-[state=open]/ins:rotate-180" />
               Everything it is told
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <p data-slot="template-instructions" className="mt-2 whitespace-pre-wrap rounded-lg border border-line bg-list p-3 text-[12.5px] leading-relaxed text-fg-2">{t.instructions}</p>
+              <p data-slot="template-instructions" className="mt-2 whitespace-pre-wrap rounded-lg border border-line bg-list p-3 text-[13px] leading-prose text-fg-2">{t.instructions}</p>
             </CollapsibleContent>
           </Collapsible>
         </div>

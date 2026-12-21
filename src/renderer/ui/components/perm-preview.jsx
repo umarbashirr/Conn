@@ -30,7 +30,7 @@ export function PermPreview({ preview }) {
   if (preview.kind === 'command') {
     return (
       <div className="mt-2.5 flex flex-col gap-1.5">
-        <div className="flex gap-2 rounded-[10px] border border-line bg-raised px-3 py-2.5 font-mono text-[12px] leading-relaxed">
+        <div className="flex gap-2 rounded-[10px] border border-line bg-raised px-3 py-2.5 font-mono text-[12px] leading-prose">
           <span aria-hidden="true" className="select-none text-fg-3">$</span>
           <pre
             tabIndex={0}
@@ -52,7 +52,7 @@ export function PermPreview({ preview }) {
 
 export function KeyHint({ children }) {
   return (
-    <kbd aria-hidden="true" className="ml-1 rounded border border-current/25 px-1 font-mono text-[10px] leading-4 opacity-60">
+    <kbd aria-hidden="true" className="ml-1 rounded border border-current/25 px-1 font-mono text-[11px] leading-4 opacity-60">
       {children}
     </kbd>
   );

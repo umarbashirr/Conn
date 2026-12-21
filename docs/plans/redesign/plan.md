@@ -90,17 +90,19 @@ permissions, approval rules; later memory, vault, routines).
 
 ## Visual system
 
-Conn's own: the site's orange as the brand, near-black and warm off-white neutrals.
+Conn's own: the site's orange as the brand, on warm neutrals. Dark is Ember (warm charcoal), light
+is Paper (warm cream). The values live in `src/renderer/styles.css` as HSL triples; the hex here is
+for reading.
 
 | Token | Dark | Light | Use |
 | --- | --- | --- | --- |
-| ground | `#0b0b0b` | `#efefed` | window behind the sheet, rail |
-| sheet | `#191919` | `#ffffff` | the content sheet |
-| list | `#151515` | `#f7f7f6` | conversation list, settings nav |
-| raised | `#232323` | `#f3f3f2` | bubbles, cards, inputs |
-| hover | fg at 7%, `#282828` on the sheet | `#ececea` | hover and selected rows |
-| line | fg at 3.5%, `#202020` on the sheet; line-2 at 7% where a divider carries structure | `#e6e6e3` | hairlines |
-| fg / fg-2 / fg-3 | `#ededed` / `#a1a1a6` / `#6e6e73` | `#18181a` / `#5f5f64` / `#8e8e93` | text levels |
+| ground | `#171614` | `#e7e4de` | window behind the sheet, rail |
+| sheet | `#23211f` | `#fbf9f7` | the content sheet |
+| list | `#1f1d1b` | `#f4f2ee` | conversation list, settings nav |
+| raised | `#2e2c28` | `#f0eeea` | bubbles, cards, inputs |
+| hover | fg at an alpha | fg at an alpha | hover and selected rows |
+| line | fg at 8%; line-2 at 14% where a divider carries structure | fg at 11%; line-2 at 20% | hairlines |
+| fg / fg-2 / fg-3 | `#e4e0d7`, then fg at 66% and 46% | `#312b26`, then fg at 64% and 52% | text levels |
 | brand | `#ff5a1f` | `#f04d12` | Conn mark, primary buttons, focus ring, links in project chats |
 | working | `#4cc38a` | `#16a34a` | live rings, running |
 | needs-you | `#f6b04a` | `#d97706` | approvals, questions |
@@ -114,12 +116,24 @@ Conn's own: the site's orange as the brand, near-black and warm off-white neutra
   (labels, list names; `font-medium`) and 550 (headings; `font-semibold`) only, on Inter's variable
   axis, one notch lighter than the stock 500/600.
   Mono stays as today (ui-monospace stack, terminal keeps its own font setting).
+- **Type scale.** Sizes in px, nothing else: 11 (badges, kbd), 12 (captions, meta), 13 (UI, code),
+  14 (list names, tables in replies), 15 (chat), 16, 18, 22 (page titles), 28, and 48 for one big
+  number. The Tailwind names map onto it in `@theme static` (`text-xs` 12, `text-sm` 13,
+  `text-base` 14, `text-lg` 16, `text-xl` 18, `text-2xl` 22, `text-3xl` 28) because the root font is
+  13px and rem sizes would land between steps. Line heights: `leading-tight` 1.25, `-snug` 1.4,
+  `-normal` 1.5, `-prose` 1.6; a px line height is fine where it pins a chip's height. Letter-spacing:
+  `tracking-tighter` -0.03em for the big number, `-tight` -0.012em for headings, `-wide` 0.04em for
+  small caps labels. `scripts/type-scale-check.mjs` fails on anything off the scale.
+- **Reply text.** Headings 22/18/16/15px at 550 with 8px under and 20 to 28px above; inline code
+  0.875em; code blocks 13px/1.55; tables 14px; bullets hang outside the text so wrapped lines align.
+- **Spacing.** Tailwind spacing and icon sizes stay in rem, so on the 13px root `gap-2` is 6.5px and
+  `size-4` is 13px. That is the shipped density; change it only as one deliberate pass.
 - **Shape.** Radii: 6px controls, 10px rows and cards, 14px sheet, bubbles and dialogs, full pills
   for the composer, chips and segmented controls. Hairline borders do the work; shadows only on
   things that float (menus, dialogs, the composer, the viewer pill), on one four-step scale: `sm`
   for the composer and lifted chips, `md` for cards over the chat, `lg` for dialogs and sheets, `pop`
   for menus, popovers and toasts.
-- **Neutrals.** Surfaces are pure greys with no hue. Hairlines (`--line`, `--line-2`), hover fills
+- **Neutrals.** Surfaces carry a faint warm hue (30 to 40°), never pure grey, which read as harsh. Hairlines (`--line`, `--line-2`), hover fills
   (`--hover`) and the quieter text levels (`--fg-2`, `--fg-3`) are the ink at an alpha, so they sit
   right on any surface, teammate tints included.
 - **Density.** Comfortable by default, a Compact setting for people who want the workbench.

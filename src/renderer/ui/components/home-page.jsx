@@ -153,7 +153,7 @@ function NeedCard({ need: n }) {
         <TeammateAvatar teammate={t} size={22} />
         <span className="min-w-0 truncate font-medium text-[13px]">{t.name}</span>
         <Icon className="size-3.5 shrink-0 text-needs" aria-hidden />
-        {n.at > 0 && <span className="ml-auto shrink-0 text-[11.5px] text-fg-3 tabular-nums">{relative(n.at)}</span>}
+        {n.at > 0 && <span className="ml-auto shrink-0 text-[12px] text-fg-3 tabular-nums">{relative(n.at)}</span>}
       </div>
       <p className="line-clamp-2 min-h-[2lh] text-[13px] text-fg leading-snug" title={needLine(n)}>{needLine(n)}</p>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -349,7 +349,7 @@ function RecentlyDone({ team }) {
                 </span>
                 {d.line && <span className="truncate text-[12px] text-fg-3">{d.line}</span>}
               </div>
-              {d.at > 0 && <span className="shrink-0 text-[11.5px] text-fg-3 tabular-nums">{relative(d.at)}</span>}
+              {d.at > 0 && <span className="shrink-0 text-[12px] text-fg-3 tabular-nums">{relative(d.at)}</span>}
             </button>
           );
         })}

@@ -214,7 +214,7 @@ function Suggested({ mate, onHide }) {
 
 function StatusPill({ st }) {
   return (
-    <span data-slot="computer-state" data-state={st.state} className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-fg-3">
+    <span data-slot="computer-state" data-state={st.state} className="flex min-w-0 items-center gap-1.5 text-[13px] text-fg-3">
       <span className={cn('size-[7px] shrink-0 rounded-full bg-fg-3', DOT[st.state])} />
       <span className="truncate">{WORD[st.state] || st.state}</span>
     </span>
@@ -237,7 +237,7 @@ function Thumb({ mate, st, thumb }) {
           {running || st.state === 'starting' || st.state === 'building'
             ? <Spinner className="size-3.5" />
             : st.state === 'sleeping' || st.state === 'absent' ? <MoonIcon className="size-3.5" /> : <MonitorIcon className="size-3.5" />}
-          <span className="text-[10.5px]">{WORD[st.state] || ''}</span>
+          <span className="text-[11px]">{WORD[st.state] || ''}</span>
         </span>
       )}
     </span>
@@ -279,7 +279,7 @@ function ComputerCard({ mate, st, polling }) {
         className="flex w-full items-center gap-3.5 p-3 text-left outline-none transition-colors enabled:cursor-pointer enabled:hover:bg-hover focus-visible:bg-hover">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate font-medium text-[13px]">{mate.name}'s computer</span>
-          <span className="flex min-w-0 items-center gap-1 text-[12.5px] text-fg-3">
+          <span className="flex min-w-0 items-center gap-1 text-[13px] text-fg-3">
             <StatusPill st={st} />
             {detail && <span data-slot="computer-detail" className="truncate">· {detail}</span>}
           </span>
@@ -336,7 +336,7 @@ function NoComputer({ mate }) {
       <div className="flex w-full items-center gap-3.5 p-3">
         <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
           <span className="truncate font-medium text-[13px]">{mate.name}'s computer</span>
-          <span className="flex min-w-0 items-center gap-1 text-[12.5px] text-fg-3">
+          <span className="flex min-w-0 items-center gap-1 text-[13px] text-fg-3">
             <span data-slot="computer-state" data-state="off" className="flex items-center gap-1.5">
               <span className="size-[7px] shrink-0 rounded-full bg-fg-3/60" />
               Off
@@ -355,7 +355,7 @@ function NoComputer({ mate }) {
         <span data-slot="computer-thumb" className="relative block h-16 w-[104px] shrink-0 overflow-hidden rounded-lg border border-line bg-raised">
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-fg-3">
             <MonitorOffIcon className="size-3.5" />
-            <span className="text-[10.5px]">Off</span>
+            <span className="text-[11px]">Off</span>
           </span>
         </span>
       </div>
@@ -495,7 +495,7 @@ function Policy({ label, children }) {
           <InfoIcon className="size-3" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 text-[12.5px] leading-relaxed text-fg-2">{children}</PopoverContent>
+      <PopoverContent align="start" className="w-72 text-[13px] leading-prose text-fg-2">{children}</PopoverContent>
     </Popover>
   );
 }
@@ -564,7 +564,7 @@ function MemoryRow({ m, mine, here }) {
           {until && <button type="button" className="cursor-pointer hover:text-fg-2" onClick={() => setUntilText('')}>Clear</button>}
         </label>
         {error ? <p data-slot="memory-error" className="text-[12px] text-failed">{error}</p>
-          : <p className="text-[11.5px] text-fg-3">Enter saves, Escape cancels. A note with an end date is archived the day after.</p>}
+          : <p className="text-[12px] text-fg-3">Enter saves, Escape cancels. A note with an end date is archived the day after.</p>}
       </div>
     );
   }
@@ -577,7 +577,7 @@ function MemoryRow({ m, mine, here }) {
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className={cn('block w-full cursor-pointer text-left text-[13px] leading-[1.45] outline-none', !open && 'line-clamp-2', m.archived && 'text-fg-2')}>
+          className={cn('block w-full cursor-pointer text-left text-[13px] leading-normal outline-none', !open && 'line-clamp-2', m.archived && 'text-fg-2')}>
           {m.text}
         </button>
         {m.archived ? (
@@ -700,7 +700,7 @@ function WorkItem({ w, mate }) {
     <div data-work={w.id} className="group/work flex items-start gap-2 px-3 py-2.5 [&+&]:border-line [&+&]:border-t">
       <CircleDotIcon className="mt-[3px] size-3 shrink-0 text-fg-3" />
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] leading-[1.45]">{w.text}</p>
+        <p className="text-[13px] leading-normal">{w.text}</p>
         <span className="mt-0.5 block text-[12px] text-fg-3">Added {shortDate(w.createdAt)}</span>
       </div>
       <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/work:opacity-100">
@@ -930,8 +930,8 @@ function HistoryHit({ hit, mate }) {
         <span className="min-w-0 truncate font-medium">{hit.title || 'Chat'}</span>
         {hit.kept && <span className="shrink-0 text-[11px] text-fg-3">Kept by Conn</span>}
       </span>
-      <span className="text-[11.5px] text-fg-3">{shortDay(hit.at)} · {providerLabel(hit.provider)} · {hit.ref}</span>
-      <span className="line-clamp-3 text-[12.5px] text-fg-2 leading-[1.45]">{hit.snippet}</span>
+      <span className="text-[12px] text-fg-3">{shortDay(hit.at)} · {providerLabel(hit.provider)} · {hit.ref}</span>
+      <span className="line-clamp-3 text-[13px] text-fg-2 leading-normal">{hit.snippet}</span>
     </button>
   );
 }
@@ -1026,13 +1026,13 @@ function HistorySection({ mate, showing }) {
             <p className="px-3 py-2.5 text-[13px] text-fg-3">Nothing in {mate.name}'s past chats or notes matches “{found.q}”.</p>
           )}
           {(found.notes || []).map((n) => (
-            <div key={n.id} data-slot="history-note" className="px-3 py-2 text-[12.5px] [&+&]:border-line [&+&]:border-t">
+            <div key={n.id} data-slot="history-note" className="px-3 py-2 text-[13px] [&+&]:border-line [&+&]:border-t">
               <span className="text-fg-3">Note · </span>{n.text}{n.archived && <span className="text-fg-3"> · archived</span>}
             </div>
           ))}
           {(found.hits || []).map((hit) => <HistoryHit key={hit.ref} hit={hit} mate={mate} />)}
           {(found.indexing || found.keywordOnly) && (
-            <p className="border-line border-t px-3 py-2 text-[11.5px] text-fg-3">
+            <p className="border-line border-t px-3 py-2 text-[12px] text-fg-3">
               {found.keywordOnly ? 'Keyword matches: search by meaning is off.' : 'Keyword matches: search by meaning is still indexing.'}
             </p>
           )}
@@ -1058,7 +1058,7 @@ function HistorySection({ mate, showing }) {
               className={cn(ROW, 'h-[42px] cursor-pointer hover:bg-hover')}>
               <span className="min-w-0 flex-1 truncate text-[13px]">{c.title || 'Chat'}</span>
               {kept && <span className="shrink-0 text-[11px] text-fg-3">Kept by Conn</span>}
-              <span className="shrink-0 text-[11.5px] text-fg-3 tabular-nums">
+              <span className="shrink-0 text-[12px] text-fg-3 tabular-nums">
                 {shortDay(c.lastAt)} · {providerLabel(c.provider || c.providers?.[0])} · {c.turns} {c.turns === 1 ? 'turn' : 'turns'}
               </span>
             </button>
@@ -1212,7 +1212,7 @@ function SkillsSection({ mate }) {
               onClick={() => openSkills({ skill: sk.name })}>
               <span className="flex max-w-full items-center gap-1.5">
                 <span className="truncate font-medium text-[13px]">{sk.title || sk.name}</span>
-                <span data-slot="skill-chip" className="shrink-0 rounded-full border border-line px-1.5 text-[10.5px] leading-[16px] text-fg-3">{chipOf(sk, mate)}</span>
+                <span data-slot="skill-chip" className="shrink-0 rounded-full border border-line px-1.5 text-[11px] leading-[16px] text-fg-3">{chipOf(sk, mate)}</span>
               </span>
               <span className="max-w-full truncate text-[12px] text-fg-3">{sk.description}</span>
               <span className="text-[11px] text-fg-3/80">{usedLine(sk.usage?.count || 0)}</span>
@@ -1314,7 +1314,7 @@ function Shot({ id, item, onOpen, onDelete }) {
         title={`${item.name} · ${new Date(item.at).toLocaleString()}`}
         className="relative block aspect-[16/10] w-full cursor-pointer overflow-hidden rounded-lg border border-line bg-raised outline-none transition-[border-color,translate] hover:-translate-y-px hover:border-line-2 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-reduce:hover:translate-y-0">
         {url && <img src={url} alt="" draggable={false} className="size-full object-cover" />}
-        <span className="absolute inset-x-0 bottom-0 truncate bg-linear-to-b from-transparent to-black/60 px-1.5 pt-2 pb-[3px] text-left text-[10.5px] text-white">
+        <span className="absolute inset-x-0 bottom-0 truncate bg-linear-to-b from-transparent to-black/60 px-1.5 pt-2 pb-[3px] text-left text-[11px] text-white">
           {item.name}
         </span>
       </button>
@@ -1607,7 +1607,7 @@ function Knows({ mate, showing, drill, setDrill }) {
             onClick={() => setDrill(key)}>
             <Icon className="size-4 shrink-0 text-fg-2" />
             <span className="flex-1 truncate font-medium text-[13px]">{label}</span>
-            <span data-slot="knows-value" className={cn('shrink-0 text-[12.5px] tabular-nums', loud[key] ? (key === 'skills' ? 'text-needs' : 'text-working') : 'text-fg-3')}>{value[key]}</span>
+            <span data-slot="knows-value" className={cn('shrink-0 text-[13px] tabular-nums', loud[key] ? (key === 'skills' ? 'text-needs' : 'text-working') : 'text-fg-3')}>{value[key]}</span>
             <ChevronRightIcon className="size-3.5 shrink-0 text-fg-3" />
           </button>
         ))}
@@ -1627,7 +1627,7 @@ const STATE_WORD = {
 
 const SEG_LIST = 'mx-auto mt-[18px] mb-1 h-auto gap-0.5 rounded-full border border-line bg-raised p-0.5';
 const SEG_TAB = cn(
-  'h-[26px] flex-none rounded-full border-0 px-3 text-[12.5px] font-medium text-fg-3 hover:text-fg',
+  'h-[26px] flex-none rounded-full border-0 px-3 text-[13px] font-medium text-fg-3 hover:text-fg',
   'data-[state=active]:bg-sheet data-[state=active]:text-fg data-[state=active]:shadow-[0_1px_2px_rgb(0_0_0/.08),inset_0_0_0_1px_hsl(var(--line))]',
   'dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-sheet dark:data-[state=active]:shadow-[0_1px_2px_rgb(0_0_0/.25),inset_0_0_0_1px_hsl(var(--line))]',
 );
@@ -1666,12 +1666,12 @@ function Profile({ mate, st, showing, polling, tab, setTab, drill, setDrill }) {
           <PencilIcon />
         </Button>
         <TeammateAvatar teammate={mate} size={72} state={state} computer={st.state === 'running' && !!mate.computer} className="mb-3" />
-        <h3 data-slot="teammate-panel-name" className="max-w-full truncate font-semibold text-[18px] tracking-[-0.01em]">{mate.name}</h3>
+        <h3 data-slot="teammate-panel-name" className="max-w-full truncate font-semibold text-[18px] tracking-tight">{mate.name}</h3>
         <p data-slot="teammate-panel-role" className="flex max-w-full items-center justify-center gap-1.5 truncate text-[13px] text-fg-3">
           {mate.lead && <LeadChip />}
           <span className="truncate">{mate.role || runsOn(mate)}</span>
         </p>
-        <p data-slot="teammate-panel-state" data-state={state} className={cn('flex items-center gap-1.5 text-[12.5px]', tone)}>
+        <p data-slot="teammate-panel-state" data-state={state} className={cn('flex items-center gap-1.5 text-[13px]', tone)}>
           <span aria-hidden="true" className={cn('size-[7px] rounded-full', dot)} />
           {word}
         </p>

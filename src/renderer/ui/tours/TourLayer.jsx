@@ -111,12 +111,12 @@ function Bubble({ tour, index, hole, bubble }) {
         <TeammateBot mark="guide" hex="hsl(var(--brand))" size={40} cue={cue} lively className="mt-0.5" />
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold text-[15px] leading-snug">{step.title}</h2>
-          <p className="mt-1 text-[13.5px] text-fg-2 leading-relaxed">{step.body}</p>
+          <p className="mt-1 text-[14px] text-fg-2 leading-prose">{step.body}</p>
         </div>
       </div>
 
       {waits && (
-        <div data-slot="tour-hint" className="mt-3 flex items-center gap-2 rounded-lg bg-raised px-3 py-2 text-[12.5px] text-fg-2">
+        <div data-slot="tour-hint" className="mt-3 flex items-center gap-2 rounded-lg bg-raised px-3 py-2 text-[13px] text-fg-2">
           <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-brand motion-reduce:animate-none" />
           <span className="min-w-0 flex-1">{waits.hint || 'Click it to carry on'}</span>
           {waits.until && (
@@ -211,7 +211,7 @@ function TourPicker({ open }) {
               className="flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none">
               <span className="min-w-0 flex-1">
                 <span className="block font-medium text-[14px]">{t.title}</span>
-                <span className="block text-[12.5px] text-fg-2">{t.summary}</span>
+                <span className="block text-[13px] text-fg-2">{t.summary}</span>
               </span>
               {done[t.id] && <CheckIcon aria-label="Taken" data-slot="tour-done" className="mt-0.5 size-4 shrink-0 text-working" />}
             </button>

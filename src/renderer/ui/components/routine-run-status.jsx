@@ -36,7 +36,7 @@ export function StateMark({ state, className }) {
 
 export function StateChip({ state }) {
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-2 text-[11.5px] leading-[20px]', STATE_TONE[state])}>
+    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-2 text-[12px] leading-[20px]', STATE_TONE[state])}>
       <StateMark state={state} />
       {STATE_WORD[state] || state}
     </span>

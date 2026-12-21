@@ -46,7 +46,7 @@ function SentByParent({ prompt }) {
         Sent by parent
       </span>
       <span className={cn(
-        'block whitespace-pre-wrap break-words text-[13px] leading-relaxed',
+        'block whitespace-pre-wrap break-words text-[13px] leading-prose',
         !open && 'line-clamp-3 [mask-image:linear-gradient(to_bottom,black_60%,transparent)]',
       )}>
         {prompt}
@@ -73,8 +73,8 @@ export function SubagentStream({ item, agent, Items }) {
         </div>
       )}
       {item.report && (
-        <div className="conn-in rounded-md bg-muted/45 px-2.5 py-2 text-[12.5px] leading-relaxed">
-          <span className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted-foreground/75">
+        <div className="conn-in rounded-md bg-muted/45 px-2.5 py-2 text-[13px] leading-prose">
+          <span className="mb-1 block font-mono text-[11px] uppercase tracking-wide text-muted-foreground/75">
             what it came back with
           </span>
           <MessageResponse>{item.report}</MessageResponse>

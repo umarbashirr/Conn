@@ -15,7 +15,7 @@ export function TypingBubble({ avatar, word = 'working…', since = 0, className
     <div data-typing-bubble data-presence={word.replace('…', '')} className={cn('mt-2 flex items-center gap-2', className)} aria-live="polite">
       {avatar}
       <div className="rounded-[18px] bg-raised px-3.5 py-2">
-        <span className="conn-typing-word text-[12.5px] text-fg-3">{word}</span>
+        <span className="conn-typing-word text-[13px] text-fg-3">{word}</span>
         {held >= 5000 && <span className="ml-1.5 font-mono text-[11px] tabular-nums text-fg-3/70">{clock(held)}</span>}
       </div>
     </div>

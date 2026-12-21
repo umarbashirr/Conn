@@ -42,7 +42,7 @@ export function TeammateStatusLine({ status, className, withTime = true }) {
         {status.line}
       </span>
       {withTime && status.kind === 'result' && status.at > 0 && (
-        <span className="shrink-0 text-[11.5px] text-fg-3 tabular-nums">{relative(status.at)}</span>
+        <span className="shrink-0 text-[12px] text-fg-3 tabular-nums">{relative(status.at)}</span>
       )}
     </span>
   );
@@ -160,11 +160,11 @@ export function TeammateCard({ teammate, className }) {
       <div className="flex min-w-0 items-start gap-3">
         <TeammateAvatar teammate={teammate} size={44} state={status.state} lead={!!teammate.lead} computer={awake} ring lively />
         <div className="flex min-w-0 flex-1 flex-col pt-0.5">
-          <span data-slot="teammate-card-name" className="truncate font-medium text-[14.5px] tracking-[-0.005em]">
+          <span data-slot="teammate-card-name" className="truncate font-medium text-[15px] tracking-tight">
             {teammate.name}
             {teammate.lead && <span className="sr-only">, lead</span>}
           </span>
-          <span data-slot="teammate-card-role" className="truncate text-[12.5px] text-fg-3">{teammate.role || 'Teammate'}</span>
+          <span data-slot="teammate-card-role" className="truncate text-[13px] text-fg-3">{teammate.role || 'Teammate'}</span>
         </div>
         <CardMenu teammate={teammate} open={menu} onOpenChange={setMenu} />
       </div>

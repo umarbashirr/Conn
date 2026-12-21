@@ -294,7 +294,7 @@ function EditorDialog({ editing, template }) {
                 className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-list px-3 py-6 text-center">
                 <TeammateAvatar teammate={{ id: editing?.id, name: form.name || '?', color: form.color, mark: form.mark, props: form.props }} size={72} className="mb-2.5" />
                 <b className="max-w-full truncate text-[15px] font-semibold">{form.name.trim() || 'New teammate'}</b>
-                <span className="max-w-full truncate text-[12.5px] text-fg-3">{form.role.trim() || 'Role'}</span>
+                <span className="max-w-full truncate text-[13px] text-fg-3">{form.role.trim() || 'Role'}</span>
               </div>
 
               <div className="flex min-w-0 flex-col gap-3.5">
@@ -752,7 +752,7 @@ function MoreInfo({ label, children }) {
           <InfoIcon className="size-3.5" />
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-80 p-3 text-[12.5px] text-fg-2 leading-relaxed">
+      <PopoverContent side="top" align="start" className="w-80 p-3 text-[13px] text-fg-2 leading-prose">
         {children}
       </PopoverContent>
     </Popover>
@@ -875,14 +875,14 @@ function ProjectsField({ form, set, others, home, providers, error }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-w-[360px]">
-            {theirs.length > 0 && <DropdownMenuLabel className="text-[11.5px] text-fg-3">Teammates' folders</DropdownMenuLabel>}
+            {theirs.length > 0 && <DropdownMenuLabel className="text-[12px] text-fg-3">Teammates' folders</DropdownMenuLabel>}
             {theirs.map((t) => (
               <DropdownMenuItem key={t.id} onSelect={() => add(t.dir)}>
                 <FolderIcon />
                 <span className="truncate">{lastSeg(t.dir)} ({t.name}'s folder)</span>
               </DropdownMenuItem>
             ))}
-            {recents.length > 0 && <DropdownMenuLabel className="text-[11.5px] text-fg-3">Recent</DropdownMenuLabel>}
+            {recents.length > 0 && <DropdownMenuLabel className="text-[12px] text-fg-3">Recent</DropdownMenuLabel>}
             {recents.map((d) => (
               <DropdownMenuItem key={d} onSelect={() => add(d)} title={d}>
                 <FolderIcon />

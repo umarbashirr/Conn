@@ -22,7 +22,7 @@ export function NextSteps({ steps, onPick }) {
           onClick={() => onPick(s)}>
           {i === 0 && <CornerDownRightIcon className="size-3 opacity-60" />}
           <span className="truncate">{s.text}</span>
-          {i === 0 && <kbd className="ml-0.5 rounded border px-1 font-sans text-[10px] opacity-60">Tab</kbd>}
+          {i === 0 && <kbd className="ml-0.5 rounded border px-1 font-sans text-[11px] opacity-60">Tab</kbd>}
         </Button>
       ))}
     </div>

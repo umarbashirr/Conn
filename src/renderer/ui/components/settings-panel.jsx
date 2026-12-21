@@ -109,7 +109,7 @@ function Section({ title, icon, note, children }) {
   return (
     <section className="mb-7">
       <h3 className="mb-2 flex items-center gap-1.5 px-0.5 font-medium text-[12px] text-fg-3">{icon}{title}</h3>
-      {note && <p className="-mt-1 mb-2 px-0.5 text-[12px] text-fg-3 leading-relaxed">{note}</p>}
+      {note && <p className="-mt-1 mb-2 px-0.5 text-[12px] text-fg-3 leading-prose">{note}</p>}
       {children && (
         <FieldGroup className="gap-0 divide-y divide-line rounded-[10px] border border-line bg-sheet px-4 dark:border-line-2">{children}</FieldGroup>
       )}
@@ -1897,7 +1897,7 @@ function PhoneSecret({ label, value, secret = false }) {
   }, [done]);
   return (
     <Row label={label}>
-      <span className="max-w-[34ch] truncate font-mono text-[12.5px] text-fg-2" title={shown ? value : undefined}>
+      <span className="max-w-[34ch] truncate font-mono text-[13px] text-fg-2" title={shown ? value : undefined}>
         {shown ? value : '•'.repeat(Math.min(24, value.length))}
       </span>
       {secret && (
@@ -1937,7 +1937,7 @@ function Phone() {
       <section data-slot="phone-off" className="mb-7 flex flex-col items-center rounded-[14px] border border-dashed border-line bg-sheet px-6 py-12 text-center">
         <span className="mb-4 grid size-11 place-items-center rounded-full bg-muted text-fg-3"><SmartphoneIcon className="size-5" /></span>
         <h3 className="font-medium text-[15px]">The phone link is off</h3>
-        <p className="mt-1.5 max-w-[42ch] text-[13px] text-fg-2 leading-relaxed">{card.note}</p>
+        <p className="mt-1.5 max-w-[42ch] text-[13px] text-fg-2 leading-prose">{card.note}</p>
       </section>
     );
   }
@@ -1958,25 +1958,25 @@ function Phone() {
           <PhoneQr text={card.ticket} />
           <div className="min-w-[240px] flex-1">
             <PhoneStatus linked={!!card.paired} />
-            <h3 className="mt-3 font-semibold text-[19px] tracking-[-0.01em]">
+            <h3 className="mt-3 font-semibold text-[18px] tracking-tight">
               {card.paired ? 'Your phone is connected' : 'Connect your phone'}
             </h3>
-            <p className="mt-1 text-[13px] text-fg-2 leading-relaxed">
+            <p className="mt-1 text-[13px] text-fg-2 leading-prose">
               {card.paired
                 ? 'Chats, teammates and anything that needs you show up on it. Scan again to move the link to another phone.'
                 : 'Follow your chats, answer what needs you and start new work from your phone.'}
             </p>
             <ol className="mt-4 flex flex-col gap-2.5">
               {PHONE_STEPS.map((step, i) => (
-                <li key={step} className="flex items-center gap-2.5 text-[13.5px]">
-                  <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-muted font-medium text-[11.5px] text-fg-2 tabular-nums">{i + 1}</span>
+                <li key={step} className="flex items-center gap-2.5 text-[14px]">
+                  <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-muted font-medium text-[12px] text-fg-2 tabular-nums">{i + 1}</span>
                   {step}
                 </li>
               ))}
             </ol>
           </div>
         </div>
-        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-line border-t pt-4 text-[12.5px] text-fg-3">
+        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-line border-t pt-4 text-[13px] text-fg-3">
           <span className="inline-flex min-w-0 items-center gap-1.5" title={folder}>
             <FolderOpenIcon className="size-3.5 shrink-0" />
             <span className="truncate">Sharing <span className="font-medium text-fg-2">{folderName(folder)}</span></span>

@@ -166,7 +166,7 @@ function EntryRow({ row, open, selected }) {
       <Icon className="text-muted-foreground" />
       <span className={cn('truncate', entry.hidden && 'text-muted-foreground')}>{entry.name}</span>
       {!entry.dir && (
-        <span className="ml-auto shrink-0 pl-2.5 font-mono text-[10px] text-muted-foreground">
+        <span className="ml-auto shrink-0 pl-2.5 font-mono text-[11px] text-muted-foreground">
           {sizeLabel(entry.size)}
         </span>
       )}
@@ -258,7 +258,7 @@ function Results() {
               {dir && (
                 <span
                   dir="rtl"
-                  className="ml-auto min-w-0 truncate pl-3 text-right font-mono text-[10.5px] text-muted-foreground">
+                  className="ml-auto min-w-0 truncate pl-3 text-right font-mono text-[11px] text-muted-foreground">
                   {dir}
                 </span>
               )}
@@ -420,7 +420,7 @@ function FileHead() {
           {s.view.path.split('/').pop()}
         </span>
         {bits.length > 0 && (
-          <span className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">
+          <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
             {bits.join(' · ')}
           </span>
         )}

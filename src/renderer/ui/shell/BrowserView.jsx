@@ -539,7 +539,7 @@ function DeviceBar({ tab, showing }) {
                 onCheckedChange={() => setViewport(v.size, tab)}>
                 <Icon />
                 {v.label}
-                <span className="ml-auto font-mono text-[10.5px] text-muted-foreground">{v.note}</span>
+                <span className="ml-auto font-mono text-[11px] text-muted-foreground">{v.note}</span>
               </DropdownMenuCheckboxItem>
             );
           })}
@@ -774,7 +774,7 @@ function PageError({ tab, error }) {
         <h1 className="mb-3 font-semibold text-2xl text-foreground leading-tight">
           This site can&apos;t be reached
         </h1>
-        <p className="text-muted-foreground text-sm leading-relaxed">
+        <p className="text-muted-foreground text-sm leading-prose">
           <span className="font-semibold text-foreground">{host}</span>
           {`: ${friendlyError(error.message)}.`}
         </p>
@@ -1234,7 +1234,7 @@ function Drawer({ tab, showing }) {
             <TabsTrigger value="console" className="gap-1.5 text-xs">
               console
               {s.console.length > 0 && (
-                <Badge variant={errors ? 'destructive' : 'secondary'} className="px-1.5 py-0 text-[10px]">
+                <Badge variant={errors ? 'destructive' : 'secondary'} className="px-1.5 py-0 text-[11px]">
                   {errors || s.console.length}
                 </Badge>
               )}
@@ -1242,7 +1242,7 @@ function Drawer({ tab, showing }) {
             <TabsTrigger value="network" className="gap-1.5 text-xs">
               network
               {s.network.length > 0 && (
-                <Badge variant="destructive" className="px-1.5 py-0 text-[10px]">{s.network.length}</Badge>
+                <Badge variant="destructive" className="px-1.5 py-0 text-[11px]">{s.network.length}</Badge>
               )}
             </TabsTrigger>
           </TabsList>

@@ -60,7 +60,7 @@ function RunCard({ run }) {
       <div className="flex min-w-0 items-center gap-2.5">
         <WorkflowIcon className="size-4 shrink-0 text-fg-2" />
         <span className="min-w-0 shrink truncate font-semibold text-[14px]">{nameOf(run)}</span>
-        <span className="min-w-0 flex-1 truncate text-[12.5px] text-fg-3" title={run.input || ''}>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-fg-3" title={run.input || ''}>
           {[run.input, Number.isFinite(at) && relative(at)].filter(Boolean).join(' · ')}
         </span>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -88,7 +88,7 @@ function RunCard({ run }) {
               title={s.error || (s.chat || s.session ? `Open ${s.title}` : `${s.title} has not started`)}
               onClick={() => openStage(run, s)}
               className={cn(
-                'flex h-[34px] min-w-0 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-raised pr-3 pl-2 font-medium text-[12.5px] transition-colors hover:bg-hover',
+                'flex h-[34px] min-w-0 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-raised pr-3 pl-2 font-medium text-[13px] transition-colors hover:bg-hover',
                 'disabled:cursor-default disabled:bg-transparent disabled:text-fg-3 disabled:hover:bg-transparent',
                 s.status === 'running' && 'border-working/45',
                 s.status === 'gated' && 'border-needs/50',
@@ -155,7 +155,7 @@ function PipelineFlow() {
                   </span>
                 )}
               </span>
-              <span className={cn('flex items-center gap-1 text-[12.5px] transition-colors', live ? 'text-fg' : 'text-fg-3')}>
+              <span className={cn('flex items-center gap-1 text-[13px] transition-colors', live ? 'text-fg' : 'text-fg-3')}>
                 {done && <CheckIcon className="size-3 text-working" strokeWidth={3} />}
                 {f.label}
               </span>

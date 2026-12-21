@@ -169,7 +169,7 @@ function Week({ data }) {
         <Button size="icon-xs" variant="ghost" aria-label="Next week" title="Next week" onClick={() => moveWeek(1)}><ChevronRightIcon /></Button>
         <Button size="xs" variant="outline" className="ml-1 rounded-full" onClick={thisWeek}>Today</Button>
       </header>
-      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] border-line border-b text-[11.5px] text-fg-3">
+      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] border-line border-b text-[12px] text-fg-3">
         <span />
         {days.map((d, i) => (
           <span key={d} className={cn('truncate px-1.5 py-1.5 text-center', i === today && 'font-medium text-fg')}>{dayLabel(d)}</span>
@@ -179,7 +179,7 @@ function Week({ data }) {
         <div className="relative grid grid-cols-[44px_repeat(7,minmax(0,1fr))]" style={{ height: 24 * HOUR_PX }}>
           <div className="relative">
             {Array.from({ length: 24 }, (_, h) => (
-              <span key={h} className="absolute right-1.5 -translate-y-1/2 text-[10.5px] text-fg-3 tabular-nums" style={{ top: h * HOUR_PX }}>
+              <span key={h} className="absolute right-1.5 -translate-y-1/2 text-[11px] text-fg-3 tabular-nums" style={{ top: h * HOUR_PX }}>
                 {h ? new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' }) : ''}
               </span>
             ))}
@@ -222,7 +222,7 @@ function Week({ data }) {
                           <Button
                             type="button" size="xs" variant="ghost" data-slot="schedule-more"
                             aria-label={`Show ${more.length} more runs`}
-                            className="absolute inset-x-0 bottom-auto px-0 text-[10.5px] text-fg-3"
+                            className="absolute inset-x-0 bottom-auto px-0 text-[11px] text-fg-3"
                             style={{ top: BLOCK_PX + 2 }}>
                             +{more.length}
                           </Button>
@@ -275,7 +275,7 @@ function Picked({ data }) {
         <span className="min-w-0 flex-1 truncate font-medium text-[13px]">{r?.name || run?.name || 'Routine'}</span>
         <Button size="icon-xs" variant="ghost" aria-label="Close" title="Close" onClick={() => pick(null)}><XIcon /></Button>
       </div>
-      <span className="text-[12.5px] text-fg-2">{when(run?.manual ? run.startedAt || run.at : p.at, { zone })}</span>
+      <span className="text-[13px] text-fg-2">{when(run?.manual ? run.startedAt || run.at : p.at, { zone })}</span>
       {run && (
         <>
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-fg-3">
@@ -284,7 +284,7 @@ function Picked({ data }) {
             {duration(run) && <span>{duration(run)}</span>}
           </div>
           {run.why && <p className="text-[12px] text-fg-3">{run.why}</p>}
-          {run.reply && <p className="line-clamp-4 whitespace-pre-wrap text-[12.5px] text-fg-2">{run.reply}</p>}
+          {run.reply && <p className="line-clamp-4 whitespace-pre-wrap text-[13px] text-fg-2">{run.reply}</p>}
           {(run.chat || run.session) && (
             <Button size="xs" variant="outline" className="self-start rounded-full" onClick={() => { scheduleModal.close(); openRun(run); }}>Open the chat</Button>
           )}
@@ -321,7 +321,7 @@ function Upcoming({ data }) {
   const rows = [...(data.upcoming || []), ...off.map((r) => ({ routine: r.id }))];
   return (
     <Side label="Upcoming runs" slot="schedule-upcoming">
-      {!rows.length && <p className="px-3 py-2.5 text-[12.5px] text-fg-3">Nothing coming up.</p>}
+      {!rows.length && <p className="px-3 py-2.5 text-[13px] text-fg-3">Nothing coming up.</p>}
       {rows.map((u) => {
         const r = routineById(u.routine);
         const tm = teammateById(r?.teammate);
@@ -445,7 +445,7 @@ function HistoryRow({ run, now }) {
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-[13px]"><span className="font-medium">{run.name}</span>{bits.length ? ` · ${bits.join(' · ')}` : ''}</span>
         {run.why && <span className="truncate text-[12px] text-fg-3">{run.why.charAt(0).toUpperCase() + run.why.slice(1)}</span>}
-        {reply && <span data-slot="run-reply" className="line-clamp-2 whitespace-pre-wrap text-[12.5px] text-fg-2">{reply}</span>}
+        {reply && <span data-slot="run-reply" className="line-clamp-2 whitespace-pre-wrap text-[13px] text-fg-2">{reply}</span>}
       </div>
       {(run.chat || run.session) && (
         <Button size="xs" variant="ghost" className="shrink-0 rounded-full" onClick={() => { scheduleModal.close(); openRun(run); }}>Open</Button>
@@ -478,7 +478,7 @@ function History({ data }) {
       </div>
       <div className="divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-sheet">
         {!rows.length && (
-          <p className="px-3 py-2.5 text-[12.5px] text-fg-3">{h.loading ? 'Loading…' : h.filter === 'all' ? 'No runs yet.' : 'None of these.'}</p>
+          <p className="px-3 py-2.5 text-[13px] text-fg-3">{h.loading ? 'Loading…' : h.filter === 'all' ? 'No runs yet.' : 'None of these.'}</p>
         )}
         {rows.map((run) => <HistoryRow key={run.id} run={run} now={data.now} />)}
       </div>

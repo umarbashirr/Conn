@@ -327,7 +327,7 @@ function HoverCard({ teammate: t, y, left }) {
           </span>
         )}
       </div>
-      {t.line && <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-fg-2">{t.line}</p>}
+      {t.line && <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-fg-2">{t.line}</p>}
     </div>
   );
 }
@@ -553,7 +553,7 @@ const MENU = 'min-w-44 rounded-[14px] border-white/[.06] bg-(--dock-raised) p-1 
 const MENU_ITEM = 'gap-2 rounded-[10px] px-2.5 py-1.5 text-[13px] focus:bg-(--dock-hover) [&_svg]:size-4';
 
 // Both sides of the chat are bubbles; the person's in the teammate's colour.
-const BUBBLE = 'max-w-[85%] rounded-[22px] px-3 py-2 text-[14px] leading-[1.55] [overflow-wrap:anywhere]';
+const BUBBLE = 'max-w-[85%] rounded-[22px] px-3 py-2 text-[14px] leading-normal [overflow-wrap:anywhere]';
 const ICON_BUTTON = 'grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-full text-fg-3 transition-colors hover:bg-(--dock-hover) hover:text-white';
 
 function PersonBubble({ text, pending = false }) {

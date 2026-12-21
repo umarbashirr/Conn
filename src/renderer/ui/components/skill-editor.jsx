@@ -130,7 +130,7 @@ function Doc({ value, onChange, path, readOnly = false, view, setView }) {
       spellCheck={false}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => indentOnTab(e, value, onChange)}
-      className="min-h-[360px] flex-1 resize-y font-mono text-[12.5px] leading-relaxed"
+      className="min-h-[360px] flex-1 resize-y font-mono text-[13px] leading-prose"
       placeholder={path === SKILL ? '1. What to do first…' : ''} />
   );
   const preview = (
@@ -262,7 +262,7 @@ function UsageBox({ name, version }) {
             {u.recent.map((r, i) => {
               const mate = teammateById(r.teammate);
               return (
-                <li key={`${r.at}-${i}`} data-skill-use={r.kind} className="flex items-center gap-2 text-[12.5px]">
+                <li key={`${r.at}-${i}`} data-skill-use={r.kind} className="flex items-center gap-2 text-[13px]">
                   {mate && <TeammateAvatar teammate={mate} size={16} />}
                   <span className="text-fg-2">{KIND[r.kind] || 'Read'}</span>
                   {r.origin === 'routine' && <span className="text-fg-3">· From a routine</span>}
@@ -302,7 +302,7 @@ function VersionsBox({ name, version, current, boxRef }) {
       {list === null ? <Spinner className="size-3.5 text-fg-3" /> : list.length === 0 ? <Hint>No earlier versions kept.</Hint> : (
         <ul className="flex flex-col gap-1">
           {list.map((v) => (
-            <li key={v.version} data-skill-version={v.version} className="flex items-center gap-2 text-[12.5px]">
+            <li key={v.version} data-skill-version={v.version} className="flex items-center gap-2 text-[13px]">
               <span className="font-medium tabular-nums">v{v.version}</span>
               <span className="min-w-0 truncate text-fg-3" title={v.why || ''}>
                 by {byText(v.by)}{v.from ? `, from ${teammateById(v.from)?.name || 'a teammate'}'s suggestion` : ''}{v.at ? `, ${ago(v.at)}` : ''}

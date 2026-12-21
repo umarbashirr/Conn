@@ -679,7 +679,7 @@ function AppDetail({ app, state, note, tools, skills, onBack, onAct, onManage, o
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-4">
               <BrandTile icon={app.icon} name={app.name} className="size-14 rounded-2xl text-xl [&_svg]:size-8" />
-              <h1 className="min-w-0 flex-1 truncate font-semibold text-[20px]">{app.name}</h1>
+              <h1 className="min-w-0 flex-1 truncate font-semibold text-[22px]">{app.name}</h1>
               <Share url={app.docs} />
               <DetailAction app={app} state={state} onAct={onAct} onManage={onManage} onDisconnect={onDisconnect} />
             </div>
@@ -825,7 +825,7 @@ export function Apps({ catalog, query, setQuery }) {
                 <span className="flex">
                   {connected.slice(0, 4).map((app) => (
                     <BrandTile key={keyOf(app)} icon={app.icon} name={app.name}
-                      className="-ml-1.5 size-5 rounded-md text-[10px] ring-2 ring-sheet first:ml-0 [&_svg]:size-3" />
+                      className="-ml-1.5 size-5 rounded-md text-[11px] ring-2 ring-sheet first:ml-0 [&_svg]:size-3" />
                   ))}
                 </span>
                 {connected.length} connected <ChevronRightIcon />

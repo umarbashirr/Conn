@@ -78,7 +78,7 @@ const DOT_STEP = 12;
 function Say({ text }) {
   if (!text) return null;
   return (
-    <div key={text} data-slot="onboarding-say" role="status" className="onb-say relative min-w-0 max-w-[340px] rounded-2xl border border-line bg-sheet px-4 py-3 text-[14.5px] text-fg leading-relaxed shadow-lg">
+    <div key={text} data-slot="onboarding-say" role="status" className="onb-say relative min-w-0 max-w-[340px] rounded-2xl border border-line bg-sheet px-4 py-3 text-[15px] text-fg leading-prose shadow-lg">
       <span aria-hidden className="absolute top-1/2 -left-[7px] size-3 -translate-y-1/2 rotate-45 border-line border-b border-l bg-sheet" />
       {text === TYPING ? (
         <span aria-label="Typing" className="onb-dots flex h-[23px] items-center gap-1"><span /><span /><span /></span>

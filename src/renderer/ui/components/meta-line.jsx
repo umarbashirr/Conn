@@ -85,7 +85,7 @@ export function RoutineLine({ name, label = 'Routine', when = '', prompt = '', c
           aria-expanded={open}
           title={open ? 'Fold the prompt' : 'Read the whole prompt'}
           onClick={() => setOpen((v) => !v)}
-          className="max-w-[80%] cursor-pointer rounded-[10px] px-3 py-1 text-center text-[12.5px] text-fg-3 leading-[1.5] transition-colors hover:bg-hover hover:text-fg-2">
+          className="max-w-[80%] cursor-pointer rounded-[10px] px-3 py-1 text-center text-[13px] text-fg-3 leading-normal transition-colors hover:bg-hover hover:text-fg-2">
           <span className={cn('block whitespace-pre-wrap', !open && 'line-clamp-1')}>{open ? prompt : flat}</span>
         </button>
       )}
@@ -153,14 +153,14 @@ export function MemoryLine({ kind = 'turn', rows = [], failed = '', onUndo, clas
           <ul className="max-h-[260px] overflow-y-auto">
             {rows.map((r) => (
               <li key={`${r.id}:${r.action}`} data-memory-row={r.id} data-state={r.state} className="flex items-start gap-2 px-3 py-2 [&+&]:border-line [&+&]:border-t">
-                <span className={cn('min-w-0 flex-1 leading-[1.45]', r.state === 'undone' && 'text-fg-3 line-through')}>
+                <span className={cn('min-w-0 flex-1 leading-normal', r.state === 'undone' && 'text-fg-3 line-through')}>
                   {r.text || <span className="text-fg-3">A note</span>}
-                  <span className="mt-0.5 block text-[11.5px] text-fg-3">{ACTION_WORD[r.action]}{r.state === 'undone' && ' · undone'}</span>
+                  <span className="mt-0.5 block text-[12px] text-fg-3">{ACTION_WORD[r.action]}{r.state === 'undone' && ' · undone'}</span>
                 </span>
                 {r.state === 'done' && (
                   <button type="button" className="shrink-0 cursor-pointer text-[12px] text-fg-2 underline-offset-2 hover:underline" onClick={() => onUndo?.([r])}>Undo</button>
                 )}
-                {r.state === 'changed' && <span className="shrink-0 text-[11.5px] text-fg-3">Changed since</span>}
+                {r.state === 'changed' && <span className="shrink-0 text-[12px] text-fg-3">Changed since</span>}
               </li>
             ))}
           </ul>

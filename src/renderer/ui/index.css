@@ -32,12 +32,28 @@
   --ease-out: cubic-bezier(.165, .84, .44, 1);
   /* A message landing: it runs a hair past its place and settles back. */
   --ease-pop: cubic-bezier(.2, .9, .3, 1.15);
-  /* Text sizes in px. The page's root is 13px, so Tailwind's rem sizes came
-     out at 9.75px (text-xs) and 11.4px (text-sm). Spacing stays in rem. */
-  --text-xs: 11.5px;
-  --text-sm: 12.5px;
+  /* The type scale, in px: 11 12 13 14 15 16 18 22 28, and 48 for one big
+     number. The page's root is 13px, so Tailwind's rem sizes would come out
+     at odd sizes (text-xs at 9.75px); these pin the named ones to the scale.
+     Bracketed sizes in classes stay on it too: scripts/type-scale-check.mjs.
+     Spacing stays in rem. */
+  --text-xs: 12px;
+  --text-sm: 13px;
   --text-base: 14px;
   --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 22px;
+  --text-3xl: 28px;
+  /* Line heights: tight for titles, snug for two-line rows, normal for UI,
+     prose for reading. */
+  --leading-tight: 1.25;
+  --leading-snug: 1.4;
+  --leading-normal: 1.5;
+  --leading-prose: 1.6;
+  /* Tracking: a hair tighter for titles, a little wider for small caps. */
+  --tracking-tighter: -0.03em;
+  --tracking-tight: -0.012em;
+  --tracking-wide: 0.04em;
 }
 
 /* The app toggles themes with data-theme on <html>, not a .dark class. */
@@ -143,7 +159,7 @@
     font-family: var(--mono);
     /* A step under the prose it sits in: the badge reads as a label on the
        sentence rather than a word competing with it. */
-    font-size: .75rem;
+    font-size: .8em;
     line-height: 1.35;
     white-space: nowrap;
     background: hsl(var(--tok) / .13);
@@ -499,6 +515,25 @@
   overflow-wrap: anywhere;
   word-break: normal;
 }
+
+/* Rendered markdown on the type scale. Streamdown's own classes are rem
+   sizes, which on a 13px root land between the steps (h3 16.25px, h4 16px)
+   and put code and tables at 12.5px under 15px prose. Unlayered, so these
+   win over its utilities; the first block keeps no top margin. */
+[data-streamdown^="heading-"] { font-weight: 550; letter-spacing: -0.012em; line-height: 1.3; margin-bottom: 8px; }
+[data-streamdown="heading-1"] { font-size: 22px; }
+[data-streamdown="heading-2"] { font-size: 18px; }
+[data-streamdown="heading-3"] { font-size: 16px; }
+[data-streamdown="heading-4"], [data-streamdown="heading-5"], [data-streamdown="heading-6"] { font-size: 15px; }
+[data-streamdown="heading-1"]:not(:first-child) { margin-top: 28px; }
+[data-streamdown="heading-2"]:not(:first-child) { margin-top: 24px; }
+[data-streamdown^="heading-"]:not([data-streamdown="heading-1"], [data-streamdown="heading-2"]):not(:first-child) { margin-top: 20px; }
+/* Bullets hang outside the text, so a wrapped item lines up under its words. */
+[data-streamdown="unordered-list"], [data-streamdown="ordered-list"] { list-style-position: outside; padding-left: 1.4em; }
+[data-streamdown="list-item"] { padding-left: .15em; }
+[data-streamdown="list-item"] + [data-streamdown="list-item"] { margin-top: 4px; }
+[data-streamdown="table-cell"], [data-streamdown="table-header-cell"] { font-size: 14px; }
+[data-streamdown="code-block"] pre, [data-streamdown="code-block"] code { font-size: 13px; line-height: 1.55; }
 
 :is([data-language=""], [data-language="text"], [data-language="txt"], [data-language="plaintext"],
   [data-language="markdown"], [data-language="md"])[data-streamdown="code-block"] {

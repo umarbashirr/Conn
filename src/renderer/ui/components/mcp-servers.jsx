@@ -142,7 +142,7 @@ function ConfiguredRow({ s, pending, catalog }) {
           <span className="font-medium text-[14px]">{s.name}</span>
           <span className="text-muted-foreground text-xs">{s.scope} · {s.type}{s.tools != null && ` · ${s.tools} tools`}</span>
         </div>
-        <div className={cn('truncate text-[12.5px]', error ? 'text-destructive' : 'font-mono text-fg-2')} title={error || s.target}>
+        <div className={cn('truncate text-[13px]', error ? 'text-destructive' : 'font-mono text-fg-2')} title={error || s.target}>
           {error || s.target}
         </div>
       </div>

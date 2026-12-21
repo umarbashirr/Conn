@@ -340,7 +340,7 @@ export function RoutineForm({ source, duplicate, teammate, onClose }) {
           </Select>
         </Row>
 
-        <p aria-live="polite" data-slot="routine-preview" className={cn('text-[12.5px]', wrong.length || error ? 'text-failed' : 'text-fg-2')}>
+        <p aria-live="polite" data-slot="routine-preview" className={cn('text-[13px]', wrong.length || error ? 'text-failed' : 'text-fg-2')}>
           {error || (wrong.length ? capital(wrong[0]) : `Next runs: ${runs.map((ms) => when(ms, { zone })).join(', ')}`)}
         </p>
 

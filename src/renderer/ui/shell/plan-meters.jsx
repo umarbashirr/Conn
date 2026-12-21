@@ -66,7 +66,7 @@ function PlanMeter({ id, plan, active }) {
         <Ring r={15.5} pct={outerPct} className={tone(outerPct)} />
         {inner && <Ring r={11.5} pct={innerPct} className={tone(innerPct)} />}
       </svg>
-      <ProviderLogo id={id} className={inner ? 'size-[12px]' : 'size-[15px]'} />
+      <ProviderLogo id={id} className={inner ? 'size-[12px]' : 'size-[16px]'} />
     </button>
   );
 }

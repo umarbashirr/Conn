@@ -122,7 +122,7 @@ export function MentionMenu({ items, active, onActive, onPick, note }) {
             {item.hint && <span className="shrink-0 font-mono text-muted-foreground text-xs">{item.hint}</span>}
             <span className="truncate text-muted-foreground text-xs">{item.note}</span>
             {item.source && (
-              <span className="ml-auto shrink-0 pl-2 text-muted-foreground/70 text-[10px]">{item.source}</span>
+              <span className="ml-auto shrink-0 pl-2 text-muted-foreground/70 text-[11px]">{item.source}</span>
             )}
           </Button>,
         ])}

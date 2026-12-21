@@ -130,7 +130,7 @@ function WorkCard({ item, entry: e, sending, project, agent }) {
         </div>
 
         {status && (
-          <div data-work-status="" className={cn('flex items-center gap-2 text-[12.5px]', waiting ? 'text-needs' : live ? 'text-fg-2' : e?.state === 'failed' ? 'text-failed' : 'text-fg-2')}>
+          <div data-work-status="" className={cn('flex items-center gap-2 text-[13px]', waiting ? 'text-needs' : live ? 'text-fg-2' : e?.state === 'failed' ? 'text-failed' : 'text-fg-2')}>
             <span className={cn(live && 'conn-typing-word')}>{status}</span>
             {live && progress?.startedAt > 0 && <span className="text-fg-3 tabular-nums">{clock(Date.now() - progress.startedAt)}</span>}
             {e?.state === 'failed' && e.reason && <span className="truncate text-fg-3" title={e.reason}>· {brief(e.reason)}</span>}
@@ -138,7 +138,7 @@ function WorkCard({ item, entry: e, sending, project, agent }) {
         )}
 
         {steps.length > 0 && (
-          <ol data-work-steps="" className="flex flex-col gap-0.5 border-line border-l pl-3 text-[12.5px] text-fg-2">
+          <ol data-work-steps="" className="flex flex-col gap-0.5 border-line border-l pl-3 text-[13px] text-fg-2">
             {!all && steps.length > shown.length && (
               <li>
                 <button type="button" className="cursor-pointer text-fg-3 hover:text-fg-2" onClick={() => setAll(true)}>

@@ -54,7 +54,7 @@ function FrameworkFold({ frames }) {
 export function StackText({ text, project, className }) {
   return (
     <div className={cn(
-      'flex max-h-72 flex-col gap-px overflow-auto rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground',
+      'flex max-h-72 flex-col gap-px overflow-auto rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-prose text-muted-foreground',
       className,
     )}>
       {segmentStack(text).map((seg, i) => (seg.type === 'text'

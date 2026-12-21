@@ -115,8 +115,8 @@ function Row({ dir, w, base, here, onRemove }) {
         <span className="min-w-0 flex-1 truncate text-[13px]" title={w.dir}>
           {w.branch || (w.detached ? `detached at ${w.head}` : w.head)}
         </span>
-        {w.prunable && <Badge variant="outline" className="text-[10px]">missing</Badge>}
-        {w.open && !here && <Badge variant="secondary" className="text-[10px]">open</Badge>}
+        {w.prunable && <Badge variant="outline" className="text-[11px]">missing</Badge>}
+        {w.open && !here && <Badge variant="secondary" className="text-[11px]">open</Badge>}
         {!w.prunable && (
           <span className="flex shrink-0 items-center opacity-70 group-hover:opacity-100">
             <Button variant="ghost" size="icon" className={ICON_BUTTON} title="Open this folder" onClick={() => window.conn.project.open({ dir: w.dir })}>

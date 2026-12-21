@@ -27,7 +27,7 @@ export function ShellBlock({ code, language, isIncomplete }) {
 
   return (
     <div data-slot="shell-block" data-language={language} className="relative my-3 overflow-hidden rounded-xl border bg-muted/40">
-      <pre className={cn('wrap-anywhere whitespace-pre-wrap p-2.5 font-mono text-[12px] leading-relaxed', runnable ? 'pr-24' : 'pr-10')}>
+      <pre className={cn('wrap-anywhere whitespace-pre-wrap p-2.5 font-mono text-[12px] leading-prose', runnable ? 'pr-24' : 'pr-10')}>
         {text}
       </pre>
       <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5">
@@ -60,13 +60,13 @@ export function InlineCode({ node: _node, className, children, ...rest }) {
     return (
       <ChatLink
         href={children}
-        className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm font-normal decoration-dotted underline-offset-2 hover:decoration-solid">
+        className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.875em] font-normal decoration-dotted underline-offset-2 hover:decoration-solid">
         {children}
       </ChatLink>
     );
   }
   return (
-    <code className={cn('rounded bg-muted px-1.5 py-0.5 font-mono text-sm', className)} data-streamdown="inline-code" {...rest}>
+    <code className={cn('rounded bg-muted px-1.5 py-0.5 font-mono text-[0.875em]', className)} data-streamdown="inline-code" {...rest}>
       {children}
     </code>
   );

@@ -175,7 +175,7 @@ function ShellDetail({ item, agent, showing }) {
         className="min-h-0 flex-1 overflow-auto p-3">
         {cut && <div className="mb-2 text-muted-foreground text-xs">Showing the last 64 KB.</div>}
         {text
-          ? <pre data-slot="background-output" className="whitespace-pre-wrap break-words font-mono text-[12px] leading-[1.5]">{text}</pre>
+          ? <pre data-slot="background-output" className="whitespace-pre-wrap break-words font-mono text-[12px] leading-normal">{text}</pre>
           : <div className="text-muted-foreground text-[13px]">{said}</div>}
         {!isLive(item) && item.summary && <div className="mt-3 text-muted-foreground text-xs">{item.summary}</div>}
       </div>

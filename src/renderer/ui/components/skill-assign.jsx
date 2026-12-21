@@ -74,7 +74,7 @@ export function SkillAssignDialog({ mate, open, onOpenChange }) {
           {!list.length && <p className="py-6 text-center text-[13px] text-fg-3">Conn's library has no skills yet. Make one in Marketplace › Skills.</p>}
           {groups.map(([key, g]) => (
             <div key={key} className="mb-3">
-              <div className="mb-1 px-1 font-medium text-[11.5px] text-fg-3">{g.label}</div>
+              <div className="mb-1 px-1 font-medium text-[12px] text-fg-3">{g.label}</div>
               <div className="overflow-hidden rounded-[10px] border border-line">
                 {g.skills.map((s) => (
                   <label
@@ -85,7 +85,7 @@ export function SkillAssignDialog({ mate, open, onOpenChange }) {
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-[13px] font-medium">
                         {titleOf(s.name)}
-                        {!s.enabled && <span className="ml-1.5 font-normal text-[11.5px] text-fg-3">off</span>}
+                        {!s.enabled && <span className="ml-1.5 font-normal text-[12px] text-fg-3">off</span>}
                       </span>
                       <span className="truncate text-[12px] text-fg-3" title={s.description}>{s.description}</span>
                     </span>

@@ -65,7 +65,7 @@ function EmptyTitle({
   return (
     <div
       data-slot="empty-title"
-      className={cn("font-semibold text-[15px] tracking-[-0.01em]", className)}
+      className={cn("font-semibold text-[15px] tracking-tight", className)}
       {...props} />
   );
 }

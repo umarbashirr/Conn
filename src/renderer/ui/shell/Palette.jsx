@@ -100,7 +100,7 @@ function Face({ chat }) {
 }
 
 const Key = ({ children }) => (
-  <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-line bg-raised px-1 font-mono text-[10.5px] text-fg-2">{children}</kbd>
+  <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-line bg-raised px-1 font-mono text-[11px] text-fg-2">{children}</kbd>
 );
 
 const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
@@ -227,7 +227,7 @@ export default function Palette() {
             'bg-sheet',
             '**:data-[slot=command-input-wrapper]:h-[52px] **:data-[slot=command-input-wrapper]:gap-2.5 **:data-[slot=command-input-wrapper]:border-line **:data-[slot=command-input-wrapper]:px-4',
             '[&_[cmdk-input]]:h-[52px] [&_[cmdk-input]]:text-[15px] [&_[cmdk-input]]:placeholder:text-fg-3',
-            '[&_[cmdk-group]]:px-1.5 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:text-fg-3',
+            '[&_[cmdk-group]]:px-1.5 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:text-fg-3',
             '[&_[cmdk-item]]:min-h-[40px] [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:rounded-lg [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:text-[13px] [&_[cmdk-item][data-selected=true]]:bg-hover',
             '[&_[cmdk-item]>svg]:mx-1',
           ].join(' ')}>
@@ -249,7 +249,7 @@ export default function Palette() {
                     onSelect={() => run(() => openTeammate(t))}>
                     <TeammateAvatar teammate={t} size={24} />
                     <span className="truncate font-medium">{t.name}</span>
-                    {t.role && <span className="truncate text-[12.5px] text-fg-3">{t.role}</span>}
+                    {t.role && <span className="truncate text-[13px] text-fg-3">{t.role}</span>}
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -264,7 +264,7 @@ export default function Palette() {
                     onSelect={() => run(() => window.connChat?.open(chat))}>
                     <Face chat={chat} />
                     <span className="truncate font-medium">{chat.title}</span>
-                    <span className="ml-auto shrink-0 text-[12.5px] text-fg-3">
+                    <span className="ml-auto shrink-0 text-[13px] text-fg-3">
                       {folder.name} · {relative(chat.at)}
                     </span>
                   </CommandItem>
@@ -285,7 +285,7 @@ export default function Palette() {
                       <span className="truncate font-medium">{chat.title}</span>
                       <span className="truncate text-[12px] text-fg-3">{marked(snippet, q.replace(/\s+/g, ' '))}</span>
                     </span>
-                    <span className="ml-auto shrink-0 text-[12.5px] text-fg-3">
+                    <span className="ml-auto shrink-0 text-[13px] text-fg-3">
                       {folder.name} · {relative(chat.at)}
                     </span>
                   </CommandItem>
@@ -318,7 +318,7 @@ export default function Palette() {
                         root of the project would otherwise print its own name
                         twice across the row. */}
                     {f.path !== f.name && (
-                      <span className="ml-auto shrink-0 truncate text-[12.5px] text-fg-3">
+                      <span className="ml-auto shrink-0 truncate text-[13px] text-fg-3">
                         {f.path.slice(0, f.path.length - f.name.length - 1)}
                       </span>
                     )}
@@ -337,7 +337,7 @@ export default function Palette() {
                     <c.icon />
                     <span>{c.label}</span>
                     {formatChord(keyOf(settings?.keybindings, c.bind)) && (
-                      <span className="ml-auto shrink-0 font-mono text-[11.5px] text-fg-3">
+                      <span className="ml-auto shrink-0 font-mono text-[12px] text-fg-3">
                         {formatChord(keyOf(settings?.keybindings, c.bind))}
                       </span>
                     )}
@@ -355,7 +355,7 @@ export default function Palette() {
                     onSelect={() => run(() => window.conn.project.focus(p.dir))}>
                     <FolderIcon />
                     <span className="truncate">{p.name}</span>
-                    <span className="ml-auto shrink-0 truncate text-[12.5px] text-fg-3">
+                    <span className="ml-auto shrink-0 truncate text-[13px] text-fg-3">
                       {shortPath(p.dir, window_.home)}
                     </span>
                   </CommandItem>
@@ -367,7 +367,7 @@ export default function Palette() {
                     onSelect={() => run(() => openFolder({ dir: r.path }))}>
                     <FolderPlusIcon />
                     <span className="truncate">{r.name}</span>
-                    <span className="ml-auto shrink-0 truncate text-[12.5px] text-fg-3">
+                    <span className="ml-auto shrink-0 truncate text-[13px] text-fg-3">
                       {shortPath(r.path, window_.home)}
                     </span>
                   </CommandItem>
@@ -381,7 +381,7 @@ export default function Palette() {
               </CommandGroup>
             )}
           </CommandList>
-          <div data-slot="palette-keys" className="flex flex-none items-center gap-4 border-line border-t px-4 py-2 text-[11.5px] text-fg-3">
+          <div data-slot="palette-keys" className="flex flex-none items-center gap-4 border-line border-t px-4 py-2 text-[12px] text-fg-3">
             <span className="flex items-center gap-1.5"><Key>↑</Key><Key>↓</Key> move</span>
             <span className="flex items-center gap-1.5"><Key>Enter</Key> open</span>
             <span className="flex items-center gap-1.5"><Key>Esc</Key> close</span>

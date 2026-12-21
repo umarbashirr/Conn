@@ -52,7 +52,7 @@ function TestLine({ test, project }) {
         <Fold open={open} className="pt-1 pb-1 pl-7">
           {parseStack(body)
             ? <StackText text={body} project={project} className="text-destructive" />
-            : <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-relaxed text-destructive">{body}</pre>}
+            : <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-prose text-destructive">{body}</pre>}
         </Fold>
       )}
     </div>

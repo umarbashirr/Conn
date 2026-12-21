@@ -112,19 +112,19 @@ function FileRow({ file, on, within = '' }) {
         {shown.slice(cut)}
       </span>
 
-      {file.staged && <Badge variant="outline" className="px-1.5 py-0 font-mono text-[10px]">staged</Badge>}
+      {file.staged && <Badge variant="outline" className="px-1.5 py-0 font-mono text-[11px]">staged</Badge>}
 
       {file.binary
-        ? <Badge variant="ghost" className="px-0 font-mono text-[10.5px] text-muted-foreground">binary</Badge>
+        ? <Badge variant="ghost" className="px-0 font-mono text-[11px] text-muted-foreground">binary</Badge>
         : (
           <>
             {file.added > 0 && (
-              <Badge variant="ghost" className="px-0 font-mono text-[10.5px] text-working">
+              <Badge variant="ghost" className="px-0 font-mono text-[11px] text-working">
                 {`+${file.added}`}
               </Badge>
             )}
             {file.removed > 0 && (
-              <Badge variant="ghost" className="px-0 font-mono text-[10.5px] text-destructive">
+              <Badge variant="ghost" className="px-0 font-mono text-[11px] text-destructive">
                 {`−${file.removed}`}
               </Badge>
             )}
@@ -142,7 +142,7 @@ function RepoHeading({ name, count }) {
     <div className="flex h-7 items-center gap-1.5 px-2.5 pt-1 text-muted-foreground text-xs">
       <FolderGit2Icon className="size-3.5 shrink-0" />
       <span className="truncate font-medium text-foreground/80">{name}</span>
-      <span className="ml-auto font-mono text-[10.5px] tabular-nums">{count}</span>
+      <span className="ml-auto font-mono text-[11px] tabular-nums">{count}</span>
     </div>
   );
 }
@@ -218,7 +218,7 @@ function DiffBody({ at, blockRefs }) {
   const s = useChanges();
   const p = s.patch;
 
-  const note = (text) => <div className="px-3.5 py-2.5 text-[11.5px] text-muted-foreground">{text}</div>;
+  const note = (text) => <div className="px-3.5 py-2.5 text-[12px] text-muted-foreground">{text}</div>;
 
   if (!p) return note(s.loadingPatch ? 'Reading the file' : '');
   if (p.error) return note(p.error);
@@ -229,7 +229,7 @@ function DiffBody({ at, blockRefs }) {
   if (!groups.length) return note('No line changes. The file mode or its permissions changed.');
 
   return (
-    <div className="py-1.5 pb-4 font-mono text-xs leading-relaxed">
+    <div className="py-1.5 pb-4 font-mono text-xs leading-prose">
       {groups.map((g, i) => (g.block === null
         ? <DiffLine key={i} row={g.lines[0]} />
         : (
@@ -303,7 +303,7 @@ function Diff() {
             onClick={() => jumpBlock(-1)}>
             <ChevronUpIcon />
           </Button>
-          <span className="min-w-[4ch] text-center font-mono text-[10.5px] text-muted-foreground">
+          <span className="min-w-[4ch] text-center font-mono text-[11px] text-muted-foreground">
             {blocks ? `${at + 1}/${blocks}` : '0'}
           </span>
           <Button
@@ -442,7 +442,7 @@ export default function ChangesView() {
     <div id="changes-view" className="flex h-full min-h-0 flex-col" hidden={!showing || undefined}>
       <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2.5">
         <GitCompareIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted-foreground">{summary()}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted-foreground">{summary()}</span>
         {s.base && (
           <ToggleGroup type="single" variant="outline" size="sm" value={s.since} onValueChange={setSince}>
             <ToggleGroupItem value="head" className="px-2 text-xs" title="Only what is not committed yet">uncommitted</ToggleGroupItem>

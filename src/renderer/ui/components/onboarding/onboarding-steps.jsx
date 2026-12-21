@@ -30,8 +30,8 @@ export const TYPING = '…';
 export function StepHead({ title, children }) {
   return (
     <div className="mb-7 flex flex-col items-center gap-2 text-center">
-      <h1 data-slot="onboarding-title" className="font-semibold text-[26px] leading-tight tracking-[-0.015em]">{title}</h1>
-      {children && <p className="max-w-[460px] text-[15px] leading-relaxed text-fg-2">{children}</p>}
+      <h1 data-slot="onboarding-title" className="font-semibold text-[28px] leading-tight tracking-tight">{title}</h1>
+      {children && <p className="max-w-[460px] text-[15px] leading-prose text-fg-2">{children}</p>}
     </div>
   );
 }
@@ -56,7 +56,7 @@ export function WelcomeStep({ guide, Footer }) {
           <li key={title} className="flex items-center gap-3.5 rounded-[12px] border border-line bg-sheet px-4 py-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand/12 text-brand"><Icon className="size-[18px]" /></span>
             <span className="flex min-w-0 flex-col">
-              <span className="font-medium text-[14.5px]">{title}</span>
+              <span className="font-medium text-[15px]">{title}</span>
               <span className="text-[13px] text-fg-3">{line}</span>
             </span>
           </li>
@@ -152,7 +152,7 @@ export function AgentStep({ settings, set, guide, Footer }) {
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-baseline gap-2">
-                  <span className={cn('font-medium text-[14.5px]', state === 'missing' && 'text-fg-2')}>{a.name}</span>
+                  <span className={cn('font-medium text-[15px]', state === 'missing' && 'text-fg-2')}>{a.name}</span>
                   {p?.version && <span className="truncate text-[12px] text-fg-3">{p.version}</span>}
                 </span>
                 <span className="truncate text-[13px] text-fg-3">
@@ -179,7 +179,7 @@ export function AgentStep({ settings, set, guide, Footer }) {
                       title="Copy the install command"
                       data-slot="agent-install-copy"
                       onClick={(e) => { e.stopPropagation(); copy(a.install); }}
-                      className="flex max-w-[210px] items-center gap-1.5 rounded-md border border-line bg-raised px-2 py-1 font-mono text-[11.5px] text-fg-2 hover:text-fg">
+                      className="flex max-w-[210px] items-center gap-1.5 rounded-md border border-line bg-raised px-2 py-1 font-mono text-[12px] text-fg-2 hover:text-fg">
                       <span className="truncate">{a.install}</span>
                       {copied === a.install ? <CheckIcon className="size-3 shrink-0 text-working" /> : <CopyIcon className="size-3 shrink-0" />}
                     </button>
@@ -264,7 +264,7 @@ function ThemeTile({ value, label, Icon, on, onPick }) {
       <span className="flex h-[74px] w-full overflow-hidden rounded-[8px] border border-line">
         {value === 'system' ? <>{pane('light')}{pane('dark')}</> : pane(value)}
       </span>
-      <span className="flex items-center gap-1.5 px-0.5 text-[13.5px]"><Icon className="size-3.5 text-fg-3" />{label}</span>
+      <span className="flex items-center gap-1.5 px-0.5 text-[14px]"><Icon className="size-3.5 text-fg-3" />{label}</span>
     </button>
   );
 }
