@@ -3003,7 +3003,8 @@ const desktop = createOverlays({
     },
     hideTeammate: ({ teammate }) => {
       const hidden = settings.get('desktop').railHidden || [];
-      if (!hidden.includes(teammate)) settings.patch({ desktop: { railHidden: [...hidden, teammate] } });
+      // The window's copy of the settings hears it too (Settings > Desktop).
+      if (!hidden.includes(teammate)) send('settings:changed', settings.patch({ desktop: { railHidden: [...hidden, teammate] } }));
       return {};
     },
   },
