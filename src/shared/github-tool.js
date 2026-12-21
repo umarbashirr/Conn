@@ -18,8 +18,17 @@ function schema(z) {
   };
 }
 
+/* What a call does, for approval rules (spec 15): one entry per kind the
+   tool takes. An action that writes asks before it runs unless the person
+   allowed it. */
+const ACTIONS = Object.freeze({
+  issues: { label: 'Read issues', writes: false },
+  pulls: { label: 'Read pull requests', writes: false },
+});
+const actionOf = (args) => (Object.hasOwn(ACTIONS, args?.kind) ? args.kind : null);
+
 function githubTool(name) {
   return typeof name === 'string' && /^(?:mcp__(?:preview|conn)__|conn-|conn_)?github_read$/.test(name);
 }
 
-module.exports = { NAME, DESCRIPTION, repositoryOf, schema, githubTool };
+module.exports = { NAME, DESCRIPTION, ACTIONS, actionOf, repositoryOf, schema, githubTool };
