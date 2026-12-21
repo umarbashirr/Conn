@@ -16,7 +16,9 @@ function take(next) {
   if (!next) return;
   current = next;
   const root = document.documentElement;
-  root.dataset.theme = next.look?.theme === 'light' ? 'light' : 'dark';
+  // The overlays sit on the wallpaper, not in Conn's window, so they keep the
+  // dark palette whatever theme the app uses.
+  root.dataset.theme = 'dark';
   if (next.look?.brand) root.style.setProperty('--accent-color', hslTriple(next.look.brand));
   else root.style.removeProperty('--accent-color');
   for (const l of listeners) l();

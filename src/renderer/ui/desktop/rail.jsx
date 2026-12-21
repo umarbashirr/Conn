@@ -21,8 +21,8 @@ import { cn } from '@/lib/utils';
 import { act, focusOverlay, useDesktop } from './use-desktop.js';
 
 const FACE = 40;
-const CHAT_W = 340;
-const CHAT_H = 460;
+const CHAT_W = 360;
+const CHAT_H = 520;
 const GAP = 10;
 
 // The team view's word for a teammate's state, as the avatar's.
@@ -60,11 +60,7 @@ export function TeammateRail() {
       data-keep-focus
       tabIndex={-1}
       className={cn('relative flex h-screen w-screen items-center outline-none', left ? 'justify-start' : 'justify-end')}>
-      <nav
-        data-shape
-        data-slot="teammate-rail"
-        aria-label="Teammates"
-        className="flex max-h-full flex-col items-center gap-1 overflow-y-auto rounded-[24px] border border-line bg-sheet/95 p-1.5 shadow-[0_8px_30px_rgb(0_0_0/.22)] [scrollbar-width:none]">
+      <Strip left={left}>
         {mates.map((t) => (
           <Face
             key={t.id}
@@ -79,12 +75,72 @@ export function TeammateRail() {
           title="New teammate"
           aria-label="New teammate"
           onClick={() => act('open', { designer: true })}
-          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-fg-2 transition-colors hover:bg-raised hover:text-fg">
-          <PlusIcon className="size-5" />
+          className={cn(SEAT, 'text-fg-3 hover:text-white')}>
+          <PlusIcon className="size-4" />
         </button>
-      </nav>
+      </Strip>
       {tip && <HoverCard teammate={tip} y={hover.y} left={left} />}
       {shown && <FloatingChat key={shown.id} teammate={shown} y={open.y} left={left} onClose={close} />}
+    </div>
+  );
+}
+
+/* The strip is fused to the screen edge: one path, rounded on the inner
+   side, with a concave ear at the top and bottom where it meets the edge.
+   It is drawn for the right edge and mirrored for the left. The ears hang
+   EAR px outside the seats, so the box main cuts the window to holds them. */
+const STRIP_W = 64;
+const EAR = 16;
+const stripPath = (h) => {
+  const w = STRIP_W;
+  const r = w / 2;
+  const b = h + EAR; // where the body ends, below the top ear
+  return [
+    `M ${w} 0`,
+    `A ${EAR} ${EAR} 0 0 1 ${w - EAR} ${EAR}`,
+    `L ${r} ${EAR}`,
+    `A ${r} ${r} 0 0 0 0 ${EAR + r}`,
+    `L 0 ${b - r}`,
+    `A ${r} ${r} 0 0 0 ${r} ${b}`,
+    `L ${w - EAR} ${b}`,
+    `A ${EAR} ${EAR} 0 0 1 ${w} ${b + EAR}`,
+    'Z',
+  ].join(' ');
+};
+
+// A seat on the strip; how it grows and shrinks is .dock-seat in desktop.css.
+const SEAT = 'dock-seat relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full';
+
+function Strip({ left, children }) {
+  const seats = useRef(null);
+  const [h, setH] = useState(0);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const el = seats.current;
+    const fit = () => { setH(el.offsetHeight); setOver(el.scrollHeight > el.clientHeight + 1); };
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, []);
+  return (
+    <div data-shape className="relative flex max-h-full shrink-0 flex-col" style={{ width: STRIP_W, paddingBlock: EAR }}>
+      {h > 0 && (
+        <svg
+          aria-hidden
+          width={STRIP_W}
+          height={h + 2 * EAR}
+          className={cn('pointer-events-none absolute inset-0', left && '-scale-x-100')}>
+          <path d={stripPath(h)} fill="var(--dock)" />
+        </svg>
+      )}
+      <nav
+        ref={seats}
+        data-slot="teammate-rail"
+        data-overflow={over || undefined}
+        aria-label="Teammates"
+        className="dock-strip relative flex min-h-0 flex-col items-center gap-2.5 overflow-y-auto p-2.5 [scrollbar-width:none]">
+        {children}
+      </nav>
     </div>
   );
 }
@@ -105,13 +161,13 @@ function Face({ teammate: t, current, onOpen, onHover }) {
           onClick={() => onOpen(ref.current)}
           onMouseEnter={() => onHover(ref.current)}
           onMouseLeave={() => onHover(null)}
-          className={cn('relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-colors hover:bg-raised', current && 'bg-raised')}>
+          className={SEAT}>
           <TeammateAvatar teammate={t} size={FACE} state={AVATAR_STATE[t.state] || 'idle'} />
           {dot && (
             <span
               data-slot="rail-dot"
               data-dot={t.state}
-              className={cn('absolute top-0.5 right-0.5 size-2.5 rounded-full ring-2 ring-sheet', dot)} />
+              className={cn('absolute top-0.5 right-0.5 size-2.5 rounded-full ring-2 ring-(--dock)', dot)} />
           )}
         </button>
       </ContextMenuTrigger>
@@ -127,16 +183,15 @@ function Face({ teammate: t, current, onOpen, onHover }) {
   );
 }
 
-// Beside the rail, on the screen side, level with the face.
-const RAIL_W = 58;
-const besideRail = (left) => (left ? { left: RAIL_W + GAP } : { right: RAIL_W + GAP });
+// Beside the strip, on the screen side, level with the face.
+const besideRail = (left) => (left ? { left: STRIP_W + GAP } : { right: STRIP_W + GAP });
 
 function HoverCard({ teammate: t, y, left }) {
   return (
     <div
       data-shape
       data-slot="rail-hover"
-      className="absolute w-60 -translate-y-1/2 rounded-[14px] border border-line bg-sheet px-3 py-2 shadow-lg"
+      className="absolute w-60 -translate-y-1/2 rounded-[14px] bg-(--dock) px-3 py-2 shadow-[0_8px_24px_rgb(0_0_0/.3)]"
       style={{ top: y, ...besideRail(left) }}>
       <div className="flex items-center gap-1.5 text-[13px]">
         <span className="truncate font-medium text-fg">{t.name}</span>
@@ -225,118 +280,125 @@ function FloatingChat({ teammate: t, y, left, onClose }) {
     }
   };
 
-  const top = Math.min(Math.max(8, y - CHAT_H / 2), window.innerHeight - CHAT_H - 8);
+  const height = Math.min(CHAT_H, window.innerHeight - 16);
+  const top = Math.max(8, Math.min(y - height / 2, window.innerHeight - height - 8));
+  // The card grows out of the face that opened it.
+  const origin = `${left ? 0 : '100%'} ${Math.round(y - top)}px`;
   return (
     <section
       data-shape
       data-slot="rail-chat"
       data-teammate={t.id}
       aria-label={`Chat with ${t.name}`}
-      className="absolute flex flex-col overflow-hidden rounded-[18px] border border-line bg-sheet shadow-[0_12px_40px_rgb(0_0_0/.28)]"
-      style={{ width: CHAT_W, height: Math.min(CHAT_H, window.innerHeight - 16), top: Math.max(8, top), ...besideRail(left), ...tintStyle(t) }}>
-      <header className="flex items-center gap-2.5 border-b border-line px-3 py-2.5">
-        <TeammateAvatar teammate={t} size={28} state={AVATAR_STATE[t.state] || 'idle'} />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13.5px] font-medium text-fg">{t.name}</div>
-          <div className={cn('truncate text-[12px]', t.state === 'needs' ? 'text-needs' : t.state === 'failed' ? 'text-failed' : 'text-fg-3')}>
-            {busy ? `${t.line || 'Working'}…` : STATE_WORD[t.state] || t.role || 'Teammate'}
+      className="absolute"
+      style={{ width: CHAT_W, height, top, ...besideRail(left), ...tintStyle(t) }}>
+      {/* The motion is on an inner box: main cuts the window to the outer
+          one's box, which a scale would shrink while it is measured. */}
+      <div
+        className="dock-card flex size-full flex-col overflow-hidden rounded-[24px] bg-(--dock) shadow-[0_16px_48px_rgb(0_0_0/.35)]"
+        style={{ transformOrigin: origin }}>
+        <header className="flex items-center gap-2.5 pt-3 pr-3 pb-2 pl-4">
+          <TeammateAvatar teammate={t} size={32} state={AVATAR_STATE[t.state] || 'idle'} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[14px] font-semibold text-fg">{t.name}</div>
+            <div className={cn('truncate text-[12px]', t.state === 'needs' ? 'text-needs' : t.state === 'failed' ? 'text-failed' : 'text-fg-3')}>
+              {busy ? `${t.line || 'Working'}…` : STATE_WORD[t.state] || t.role || 'Teammate'}
+            </div>
           </div>
-        </div>
-        <button
-          type="button"
-          title="Open in Conn"
-          aria-label="Open in Conn"
-          data-slot="rail-chat-open"
-          onClick={() => act('open', conv?.chat ? { chat: conv.chat } : {})}
-          className="grid size-7 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-raised hover:text-fg">
-          <MaximizeIcon className="size-3.5" />
-        </button>
-        <button
-          type="button"
-          title="Close"
-          aria-label="Close"
-          data-slot="rail-chat-close"
-          onClick={onClose}
-          className="grid size-7 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-raised hover:text-fg">
-          <XIcon className="size-4" />
-        </button>
-      </header>
-
-      <div ref={list} data-slot="rail-chat-messages" className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3 select-text">
-        {!rows.length && !waiting.length && (
-          <p className="m-auto max-w-[220px] text-center text-[12.5px] text-fg-3">
-            {conv ? `Say hello to ${t.name}.` : 'Loading…'}
-          </p>
-        )}
-        {rows.map((r) => <ChatRow key={r.id} row={r} teammate={t} />)}
-        {waiting.map((text, i) => <PersonBubble key={`sent-${i}`} text={text} pending />)}
-        {busy && (
-          <div data-slot="rail-chat-typing" className="flex items-center gap-2">
-            <TeammateAvatar teammate={t} size={22} state="working" />
-            <span className="conn-typing-word rounded-[16px] bg-raised px-3 py-1.5 text-[12px] text-fg-3">{(t.line || 'Working').toLowerCase()}…</span>
-          </div>
-        )}
-        {t.state === 'needs' && (
           <button
             type="button"
-            data-slot="rail-chat-needs"
-            onClick={() => act('open', t.chat ? { chat: t.chat } : {})}
-            className="cursor-pointer rounded-[12px] border border-needs/40 bg-needs/10 px-3 py-2 text-left text-[12.5px] text-fg">
-            {t.line || 'Waiting on you'} <span className="text-fg-2">· Answer in Conn</span>
+            title="Open in Conn"
+            aria-label="Open in Conn"
+            data-slot="rail-chat-open"
+            onClick={() => act('open', conv?.chat ? { chat: conv.chat } : {})}
+            className={ICON_BUTTON}>
+            <MaximizeIcon className="size-4" />
           </button>
-        )}
-      </div>
+          <button
+            type="button"
+            title="Close"
+            aria-label="Close"
+            data-slot="rail-chat-close"
+            onClick={onClose}
+            className={ICON_BUTTON}>
+            <XIcon className="size-4" />
+          </button>
+        </header>
 
-      <form
-        className="flex items-end gap-2 border-t border-line p-2"
-        onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <textarea
-          ref={field}
-          data-slot="rail-chat-input"
-          rows={1}
-          value={draft}
-          placeholder={`Message ${t.name}`}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
-          className="field-sizing-content max-h-28 min-h-9 flex-1 resize-none rounded-[12px] bg-raised px-3 py-2 text-[13.5px] text-fg outline-none placeholder:text-fg-3" />
-        <button
-          type="submit"
-          aria-label="Send"
-          data-slot="rail-chat-send"
-          disabled={!draft.trim()}
-          className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-tm text-on-tm transition-opacity disabled:cursor-default disabled:opacity-40">
-          <ArrowUpIcon className="size-4" />
-        </button>
-      </form>
-      {error && <p role="alert" className="px-3 pb-2 text-[12px] text-failed">{error}</p>}
+        <div ref={list} data-slot="rail-chat-messages" className="dock-messages flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto px-4 pt-2 pb-3 select-text">
+          {!rows.length && !waiting.length && (
+            <p className="m-auto max-w-[220px] text-center text-[13px] text-fg-3">
+              {conv ? `Say hello to ${t.name}.` : 'Loading…'}
+            </p>
+          )}
+          {rows.map((r) => <ChatRow key={r.id} row={r} teammate={t} />)}
+          {waiting.map((text, i) => <PersonBubble key={`sent-${i}`} text={text} pending />)}
+          {busy && (
+            <div data-slot="rail-chat-typing" aria-label={`${t.name} is ${(t.line || 'working').toLowerCase()}`} className={cn(BUBBLE, 'dock-bot self-start py-3')}>
+              <span className="dock-typing" aria-hidden><span /><span /><span /></span>
+            </div>
+          )}
+          {t.state === 'needs' && (
+            <button
+              type="button"
+              data-slot="rail-chat-needs"
+              onClick={() => act('open', t.chat ? { chat: t.chat } : {})}
+              className="cursor-pointer rounded-[16px] border border-needs/40 bg-needs/10 px-3 py-2 text-left text-[13px] text-fg">
+              {t.line || 'Waiting on you'} <span className="text-fg-2">· Answer in Conn</span>
+            </button>
+          )}
+        </div>
+
+        <form
+          className="mx-3 mt-2 mb-3 flex min-h-10 items-end gap-2 rounded-[22px] border border-white/5 bg-(--dock-field) transition-colors focus-within:border-white/25"
+          onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <textarea
+            ref={field}
+            data-slot="rail-chat-input"
+            rows={1}
+            value={draft}
+            placeholder={`Message ${t.name}`}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
+            className="field-sizing-content max-h-28 flex-1 resize-none bg-transparent py-[9px] pl-4 text-[14px] leading-[20px] text-fg outline-none placeholder:text-fg-3" />
+          <button
+            type="submit"
+            aria-label="Send"
+            data-slot="rail-chat-send"
+            disabled={!draft.trim()}
+            className="m-1.5 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-tm text-on-tm transition-colors disabled:cursor-default disabled:bg-white/8 disabled:text-fg-3">
+            <ArrowUpIcon className="size-4" />
+          </button>
+        </form>
+        {error && <p role="alert" className="-mt-1 px-4 pb-3 text-[12px] text-failed">{error}</p>}
+      </div>
     </section>
   );
 }
 
+// Both sides of the chat are bubbles; the person's in the teammate's colour.
+const BUBBLE = 'max-w-[85%] rounded-[20px] px-3 py-2 text-[14px] leading-[1.55] [overflow-wrap:anywhere]';
+const ICON_BUTTON = 'grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-full text-fg-3 transition-colors hover:bg-(--dock-hover) hover:text-white';
+
 function PersonBubble({ text, pending = false }) {
   return (
-    <div data-rail-row="person" data-pending={pending || undefined} className="flex justify-end">
-      <div className={cn('max-w-[80%] rounded-[18px] bg-tm px-3.5 py-2 text-[13.5px] leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere] text-on-tm', pending && 'opacity-70')}>{text}</div>
+    <div data-rail-row="person" data-pending={pending || undefined} className={cn(BUBBLE, 'self-end bg-tm whitespace-pre-wrap text-on-tm', pending && 'opacity-70')}>
+      {text}
     </div>
   );
 }
 
+// The header says who is talking, so a reply carries no name line.
 function ChatRow({ row, teammate }) {
   if (row.kind === 'person') return <PersonBubble text={splitInstructions(row.item.text || '').text} />;
   if (row.kind === 'error') {
-    return <p data-rail-row="error" className="text-[12.5px] text-failed">{teammate.name} could not reply · {row.item.turnError?.message || row.item.text}</p>;
+    return <p data-rail-row="error" className="text-[13px] text-failed">{teammate.name} could not reply · {row.item.turnError?.message || row.item.text}</p>;
   }
   return (
-    <div data-rail-row="bot" className="flex flex-col gap-1">
-      <div className="flex items-center gap-1.5 text-[12.5px]">
-        <TeammateAvatar teammate={teammate} size={20} />
-        <span className="font-medium text-fg">{teammate.name}</span>
-      </div>
-      <div className="min-w-0 text-[13.5px] leading-[1.55] [overflow-wrap:anywhere] text-fg">
-        {/* Streamdown as the app's MessageResponse draws it, without the
-            app's link and shell handlers, which need Conn's window. */}
-        <Streamdown className="size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0" linkSafety={{ enabled: false }}>{row.item.text}</Streamdown>
-      </div>
+    <div data-rail-row="bot" className={cn(BUBBLE, 'dock-bot min-w-0 self-start text-fg')}>
+      {/* Streamdown as the app's MessageResponse draws it, without the
+          app's link and shell handlers, which need Conn's window. */}
+      <Streamdown className="size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0" linkSafety={{ enabled: false }}>{row.item.text}</Streamdown>
     </div>
   );
 }

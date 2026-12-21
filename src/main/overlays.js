@@ -37,13 +37,15 @@ const KINDS = {
   },
   /* The teammate rail: a column of faces on the edge the settings name,
      centred down it, on a canvas wide enough for the floating chat a face
-     opens beside it. Focusable from the start, for the chat's text field. */
+     opens beside it. Focusable from the start, for the chat's text field.
+     It sits on the edge itself, no margin in, because the strip it draws is
+     fused to the screen edge and a gap would leave it floating. */
   rail: {
     on: (prefs) => prefs.rail === true,
     size: { width: 448, height: 720 },
     focusable: true,
     place: (area, size, prefs) => ({
-      x: prefs?.edge === 'left' ? area.x + MARGIN : area.x + area.width - size.width - MARGIN,
+      x: prefs?.edge === 'left' ? area.x : area.x + area.width - size.width,
       y: area.y + Math.round((area.height - size.height) / 2),
     }),
   },
