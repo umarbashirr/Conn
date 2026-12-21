@@ -32,6 +32,12 @@
   --ease-out: cubic-bezier(.165, .84, .44, 1);
   /* A message landing: it runs a hair past its place and settles back. */
   --ease-pop: cubic-bezier(.2, .9, .3, 1.15);
+  /* Text sizes in px. The page's root is 13px, so Tailwind's rem sizes came
+     out at 9.75px (text-xs) and 11.4px (text-sm). Spacing stays in rem. */
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-base: 14px;
+  --text-lg: 16px;
 }
 
 /* The app toggles themes with data-theme on <html>, not a .dark class. */

@@ -4,24 +4,25 @@
    pointed at it, so components written against either keep working. */
 :root {
   /* Light. */
-  /* Surfaces are pure greys, no hue. Hairlines, hover fills and the two
+  /* Surfaces are warm off-whites (Paper): pure white under near-black text
+     glared. Hairlines, hover fills and the two
      quieter text levels are the ink at an alpha rather than fixed greys, so
      they sit right on any surface: a raised card, a teammate's tint. Each is
      still a triple, now with its alpha, so hsl(var(--line)) works as before;
      for a further tint use color-mix or a Tailwind /opacity modifier, since
      hsl(var(--line) / .5) would carry two alphas. */
-  --ground: 0 0% 93.3%;
-  --sheet: 0 0% 100%;
-  --list: 0 0% 96.7%;
-  --raised: 0 0% 95.1%;
-  --fg: 0 0% 9.8%;
+  --ground: 36 16% 89%;
+  --sheet: 40 30% 97.5%;
+  --list: 38 22% 94.5%;
+  --raised: 38 18% 93%;
+  --fg: 30 12% 17%;
   --hover: var(--fg) / .07;
-  --line: var(--fg) / .08;
-  --line-2: var(--fg) / .16;
-  --fg-2: var(--fg) / .6;
-  /* Half rather than the dark theme's 42%: on the light ground 42% falls
-     under 3:1. */
-  --fg-3: var(--fg) / .5;
+  --line: var(--fg) / .11;
+  --line-2: var(--fg) / .2;
+  --fg-2: var(--fg) / .64;
+  /* Over half rather than the dark theme's 42%: on the light ground less
+     falls under 3:1. */
+  --fg-3: var(--fg) / .52;
   --brand-default: 16 88.1% 50.6%;
   --working: 142 76.2% 36.3%;
   --needs: 32 94.6% 43.7%;

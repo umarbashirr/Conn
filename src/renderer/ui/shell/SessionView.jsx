@@ -42,14 +42,14 @@ const DASH = '—';
 const PLAN_LABEL = { claude: 'Claude', codex: 'Codex' };
 const INSTRUCTIONS = ['CLAUDE.md', 'AGENTS.md'];
 
-const ROW = 'flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] outline-none';
+const ROW = 'flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] outline-none';
 const LINK = 'transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/60';
 const ICON = 'size-4 shrink-0 text-fg-3';
 
 function Section({ title, action, children, slot }) {
   return (
     <section data-session-section={slot} className="flex flex-col gap-0.5 border-line border-b px-2 py-3 last:border-b-0">
-      <div className="flex h-7 items-center px-2 font-medium text-[13px] text-foreground">
+      <div className="flex h-7 items-center px-2 font-semibold text-[13px] text-foreground">
         <span className="flex-1">{title}</span>
         {action}
       </div>
@@ -242,7 +242,7 @@ function Meter({ w }) {
   const pct = Math.round(used(w));
   return (
     <div className="flex flex-col gap-1 px-2 py-1.5" data-slot="session-meter" data-window={w.id} data-used={pct}>
-      <div className="flex items-baseline gap-2 text-[14px]">
+      <div className="flex items-baseline gap-2 text-[13px]">
         <span className="flex-1">{windowName(w)} limit</span>
         <span className="text-[13px] tabular-nums text-fg-2">{pct}%</span>
       </div>
