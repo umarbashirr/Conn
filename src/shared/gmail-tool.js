@@ -16,8 +16,15 @@ function schema(z) {
   };
 }
 
+// What a call does, for approval rules (spec 15), as in github-tool.js.
+const ACTIONS = Object.freeze({
+  messages: { label: 'Read messages', writes: false },
+  threads: { label: 'Read threads', writes: false },
+});
+const actionOf = (args) => (Object.hasOwn(ACTIONS, args?.kind) ? args.kind : null);
+
 function gmailTool(name) {
   return typeof name === 'string' && /^(?:mcp__(?:preview|conn)__|conn-|conn_)?gmail_read$/.test(name);
 }
 
-module.exports = { NAME, DESCRIPTION, KINDS, ITEM_ID, MAX_QUERY, MAX_PAGE_TOKEN, schema, gmailTool };
+module.exports = { NAME, DESCRIPTION, ACTIONS, actionOf, KINDS, ITEM_ID, MAX_QUERY, MAX_PAGE_TOKEN, schema, gmailTool };

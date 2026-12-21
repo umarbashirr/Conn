@@ -33,6 +33,7 @@ function create({ cacheDir, settings }) {
       guard: opts.guard,
       shared: opts.shared,
       instructions: opts.instructions,
+      bot: opts.bot,
       cwdOf: history.runsIn,
     }),
     has: () => !!driver.current({ refresh: false }).installed,

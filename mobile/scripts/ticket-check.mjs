@@ -64,6 +64,14 @@ const ticketB = `conn://gate?${new URLSearchParams({
   project: '/work/beta',
 }).toString()}`;
 
+// The desktop's half of the sealed link, from the same shared code.
+const seal = createRequire(join(root, '..', 'src', 'shared', 'phone-seal.js'))('./phone-seal.js');
+const TOKENS = ['alpha-token', 'beta-token'];
+
+// A desktop on the other end of the phone's socket. It opens with a hello,
+// takes the phone's sealed auth, and keeps `sent` as the frames the phone
+// sent once opened; `wire` is what actually crossed. `deliver` seals a
+// frame to the phone.
 class FakeSocket {
   static CONNECTING = 0;
   static OPEN = 1;
@@ -71,26 +79,55 @@ class FakeSocket {
   static CLOSED = 3;
   static made = [];
 
+  // A desktop from before the sealed link, which never sends a hello.
+  static old = false;
+
   constructor(url) {
     this.url = url;
+    this.old = FakeSocket.old;
     this.readyState = FakeSocket.CONNECTING;
     this.sent = [];
+    this.wire = [];
+    this.link = null;
+    this.token = null;
+    this.hello = seal.makeHello();
     FakeSocket.made.push(this);
     queueMicrotask(() => {
       if (this.readyState !== FakeSocket.CONNECTING) return;
       this.readyState = FakeSocket.OPEN;
       this.onopen?.();
+      if (!this.old) this.onmessage?.({ data: JSON.stringify(this.hello) });
     });
   }
 
   send(data) {
-    this.sent.push(String(data));
+    const text = String(data);
+    this.wire.push(text);
+    const outer = JSON.parse(text);
+    if (!this.link) {
+      for (const token of TOKENS) {
+        const link = seal.acceptAuth(token, this.hello, outer);
+        if (!link) continue;
+        this.link = link;
+        this.token = token;
+        this.sent.push(JSON.stringify({ op: 'auth' }));
+        return;
+      }
+      throw new Error(`the fake desktop could not open the phone's first frame: ${text}`);
+    }
+    const frame = this.link.open(outer);
+    if (!frame) throw new Error(`the fake desktop could not open: ${text}`);
+    this.sent.push(JSON.stringify(frame));
   }
 
-  close() {
+  deliver(frame) {
+    this.onmessage?.({ data: JSON.stringify(this.link.seal(frame)) });
+  }
+
+  close(code = 1000, reason = '') {
     if (this.readyState === FakeSocket.CLOSED) return;
     this.readyState = FakeSocket.CLOSED;
-    this.onclose?.({ code: 1000, reason: '' });
+    this.onclose?.({ code, reason });
   }
 }
 
@@ -145,13 +182,20 @@ assert.equal(empty.mem.get(KEY), ticketA.trim());
 assert.equal(openSockets().length, 1);
 const firstSocket = openSockets()[0];
 assert.equal(firstSocket.url, 'ws://127.0.0.1:4777');
-assert.deepEqual(JSON.parse(firstSocket.sent[0]), { op: 'auth', token: 'alpha-token' });
-firstSocket.onmessage({ data: JSON.stringify({ op: 'ack', of: 'auth' }) });
+assert.deepEqual(JSON.parse(firstSocket.sent[0]), { op: 'auth' });
+assert.equal(firstSocket.token, 'alpha-token');
+firstSocket.deliver({ op: 'ack', of: 'auth' });
 await first.sendTurn('chat-1', { text: 'hello from the phone', photos: [] });
 const sent = firstSocket.sent.map((raw) => JSON.parse(raw));
 const turn = sent.find((frame) => frame.op === 'send');
 assert.equal(turn.project, project);
 assert.equal(turn.text, 'hello from the phone');
+// What crossed the socket: the sealed auth and the sealed turn, never the
+// token or the words.
+assert.equal(firstSocket.wire.length, firstSocket.sent.length);
+assert.ok(firstSocket.wire.every((raw) => JSON.parse(raw).op === 'sealed'));
+assert.equal(firstSocket.wire.some((raw) => raw.includes('alpha-token')), false);
+assert.equal(firstSocket.wire.some((raw) => raw.includes('hello from the phone')), false);
 
 assert.equal(await first.adoptTicket('still not a ticket'), false);
 assert.equal(firstSocket.readyState, FakeSocket.OPEN);
@@ -251,7 +295,7 @@ assert.equal(await phone.adoptTicket(ticketA), true);
 await until('linked auth', () => openSockets().some((sock) => sock.sent.length > 0));
 const linkedSock = openSockets()[0];
 const socketsAfterLink = FakeSocket.made.length;
-linkedSock.onmessage({ data: JSON.stringify({ op: 'ack', of: 'auth' }) });
+linkedSock.deliver({ op: 'ack', of: 'auth' });
 assert.equal(await phone.adoptTicket(ticketA), true);
 await new Promise((resolve) => setImmediate(resolve));
 assert.equal(openSockets().length, 1);
@@ -264,7 +308,7 @@ const movedTicket = `conn://gate?${new URLSearchParams({
   token: 'alpha-token',
   project: movedProject,
 }).toString()}`;
-linkedSock.onmessage({ data: JSON.stringify({ op: 'ticket', ticket: movedTicket }) });
+linkedSock.deliver({ op: 'ticket', ticket: movedTicket });
 await until('folder pushed', () => linked.mem.get(KEY) === movedTicket);
 assert.equal(openSockets().length, 1);
 assert.equal(openSockets()[0], linkedSock);
@@ -279,19 +323,17 @@ assert.equal(freshTurn.project, movedProject);
 assert.equal(Object.hasOwn(freshTurn, 'images'), false);
 
 const listedNonce = parsed(linkedSock).filter((frame) => frame.op === 'projects').at(-1).nonce;
-linkedSock.onmessage({
-  data: JSON.stringify({
-    op: 'ack',
-    of: 'projects',
-    nonce: listedNonce,
-    ok: true,
-    folders: [{
-      dir: movedProject,
-      name: 'next',
-      chats: [{ id: '019a6c', title: 'Zinc', at: 10, provider: 'codex' }],
-      done: [],
-    }],
-  }),
+linkedSock.deliver({
+  op: 'ack',
+  of: 'projects',
+  nonce: listedNonce,
+  ok: true,
+  folders: [{
+    dir: movedProject,
+    name: 'next',
+    chats: [{ id: '019a6c', title: 'Zinc', at: 10, provider: 'codex' }],
+    done: [],
+  }],
 });
 await phone.sendTurn('h:codex:019a6c', { text: 'continue', photos: [] });
 const codexTurn = parsed(linkedSock).filter((frame) => frame.op === 'send').at(-1);
@@ -319,7 +361,7 @@ const laterTicket = `conn://gate?${new URLSearchParams({
   project: laterProject,
 }).toString()}`;
 const sendsBeforeDrop = parsed(linkedSock).filter((frame) => frame.chat === 'h:codex:019a6c' && frame.op === 'send').length;
-linkedSock.onmessage({ data: JSON.stringify({ op: 'ticket', ticket: laterTicket }) });
+linkedSock.deliver({ op: 'ticket', ticket: laterTicket });
 await until('dropped folder', () => linked.mem.get(KEY) === laterTicket);
 await phone.sendTurn('h:codex:019a6c', { text: 'gone', photos: [] });
 assert.equal(
@@ -338,7 +380,7 @@ await until('racing empty', () => racingStatus.at(-1) === 'empty');
 assert.equal(await racing.adoptTicket(ticketA), true);
 await until('racing socket', () => openSockets().some((sock) => sock.url === 'ws://127.0.0.1:4777'));
 const racingSock = openSockets()[0];
-racingSock.onmessage({ data: JSON.stringify({ op: 'ack', of: 'auth' }) });
+racingSock.deliver({ op: 'ack', of: 'auth' });
 pending.hold.set = new Promise((resolve) => { releaseScan = resolve; });
 const scanning = racing.adoptTicket(ticketB);
 await new Promise((resolve) => setImmediate(resolve));
@@ -347,7 +389,7 @@ const pushed = `conn://gate?${new URLSearchParams({
   token: 'alpha-token',
   project: '/tmp/conn phone/pushed',
 }).toString()}`;
-racingSock.onmessage({ data: JSON.stringify({ op: 'ticket', ticket: pushed }) });
+racingSock.deliver({ op: 'ticket', ticket: pushed });
 releaseScan();
 assert.equal(await scanning, true);
 await until('scan won', () => pending.mem.get(KEY) === ticketB && openSockets().some((sock) => sock.url === 'ws://10.0.0.8:4788'));
@@ -358,7 +400,6 @@ const gateRequire = createRequire(join(root, '..', 'src', 'main', 'mobile-gate.j
 const { imageHead } = gateRequire('../shared/attachments.js');
 const { replyOf, withAnswers } = gateRequire('../shared/ask-answers.js');
 const { startMobileGate } = gateRequire('./mobile-gate.js');
-const { WebSocket: GateSocket } = gateRequire('ws');
 
 const replayProject = '/tmp/conn phone/replay';
 const replayTicket = `conn://gate?${new URLSearchParams({
@@ -373,21 +414,19 @@ replayPhone.connectLive();
 assert.equal(await replayPhone.adoptTicket(replayTicket), true);
 await until('replay socket', () => openSockets().some((sock) => sock.sent.length > 0));
 const replaySock = openSockets()[0];
-replaySock.onmessage({ data: JSON.stringify({ op: 'ack', of: 'auth' }) });
+replaySock.deliver({ op: 'ack', of: 'auth' });
 const replayChats = parsed(replaySock).filter((frame) => frame.op === 'projects').at(-1);
-replaySock.onmessage({
-  data: JSON.stringify({
-    op: 'ack',
-    of: 'projects',
-    nonce: replayChats.nonce,
-    ok: true,
-    folders: [{
-      dir: replayProject,
-      name: 'replay',
-      chats: [{ id: '019a6c', title: 'Zinc', at: 10, provider: 'codex' }],
-      done: [],
-    }],
-  }),
+replaySock.deliver({
+  op: 'ack',
+  of: 'projects',
+  nonce: replayChats.nonce,
+  ok: true,
+  folders: [{
+    dir: replayProject,
+    name: 'replay',
+    chats: [{ id: '019a6c', title: 'Zinc', at: 10, provider: 'codex' }],
+    done: [],
+  }],
 });
 await replayPhone.sendTurn('h:codex:019a6c', {
   text: 'see this',
@@ -458,32 +497,18 @@ try {
   const card = gate.card();
   assert.equal(card.status, 'ready', card.note);
   const dial = card.lines.find((line) => line.label === 'Address').value;
-  client = new GateSocket(dial);
-  await new Promise((resolveOpen, rejectOpen) => {
-    client.once('open', resolveOpen);
-    client.once('error', rejectOpen);
-  });
-  const heard = [];
-  const authed = new Promise((resolveAuth, rejectAuth) => {
-    const timer = setTimeout(() => rejectAuth(new Error(`auth ack missing: ${heard.join(' | ')}`)), 2000);
-    client.on('message', (data) => {
-      const text = String(data);
-      heard.push(text);
-      const frame = JSON.parse(text);
-      if (frame.op === 'ack' && frame.of === 'auth') {
-        clearTimeout(timer);
-        resolveAuth();
-      }
-    });
-  });
-  client.send(JSON.stringify({ op: 'auth', token: 'replay-token' }));
-  await authed;
-  client.send(rawSend);
-  client.send(rawDecide);
+  // The phone's frames as it sealed them for the fake desktop, sealed again
+  // for the real gate.
+  const { connectPhone } = await import(pathToFileURL(join(root, '..', 'scripts', 'lib', 'phone-client.mjs')).href);
+  client = connectPhone(dial, 'replay-token');
+  const heard = client.frames;
+  await client.waitFor((frame) => frame.op === 'ack' && frame.of === 'auth', 2000);
+  client.sendRaw(JSON.stringify(client.link.sealText(rawSend)));
+  client.sendRaw(JSON.stringify(client.link.sealText(rawDecide)));
   const started = Date.now();
   while (turns.length < 1 || decisions.length < 1) {
     if (Date.now() - started > 2000) {
-      throw new Error(`gate did not deliver: ${heard.join(' | ')}`);
+      throw new Error(`gate did not deliver: ${JSON.stringify(heard)}`);
     }
     await new Promise((settle) => setTimeout(settle, 10));
   }
@@ -508,4 +533,54 @@ try {
   else process.env.CONN_MOBILE_TOKEN = savedEnv.token;
 }
 
+// A desktop frame that does not open drops the socket; the phone dials again.
+{
+  freshStore();
+  const tampered = await load();
+  tampered.connectLive();
+  assert.equal(await tampered.adoptTicket(ticketA), true);
+  await until('tamper auth', () => openSockets().some((sock) => sock.sent.length > 0));
+  const sock = openSockets()[0];
+  sock.deliver({ op: 'ack', of: 'auth' });
+  const box = seal.fromBase64(sock.link.seal({ op: 'team', team: { v: 1 } }).c);
+  box[3] ^= 1;
+  sock.onmessage({ data: JSON.stringify({ op: 'sealed', n: seal.makeHello().n, c: seal.toBase64(box) }) });
+  assert.equal(sock.readyState, FakeSocket.CLOSED);
+}
+
+// A clear reject is the desktop refusing this phone's token.
+{
+  freshStore();
+  const refused = await load();
+  const states = [];
+  refused.onLink((state) => states.push(state));
+  refused.connectLive();
+  assert.equal(await refused.adoptTicket(ticketA), true);
+  await until('refused auth', () => openSockets().some((sock) => sock.sent.length > 0));
+  const sock = openSockets()[0];
+  sock.onmessage({ data: JSON.stringify({ op: 'reject', reason: 'auth' }) });
+  sock.close(4001, 'auth');
+  assert.equal(states.at(-1).reason, 'Conn didn’t accept this phone. Scan the code again.');
+}
+
+// A desktop with no hello is too old: after 5 s the phone says so.
+{
+  freshStore();
+  FakeSocket.old = true;
+  const stale = await load();
+  const states = [];
+  stale.onLink((state) => states.push(state));
+  stale.connectLive();
+  assert.equal(await stale.adoptTicket(ticketA), true);
+  await until('old socket', () => openSockets().length === 1);
+  const sock = openSockets()[0];
+  await new Promise((settle) => setTimeout(settle, 5200));
+  assert.equal(sock.sent.length, 0, 'nothing is sent before a hello');
+  assert.equal(sock.readyState, FakeSocket.CLOSED);
+  assert.equal(states.at(-1).reason, 'Update Conn on your computer to use this phone.');
+  FakeSocket.old = false;
+}
+
 console.log('ticket-check ok');
+// The stale phone keeps dialling its old desktop; nothing else is left.
+process.exit(0);

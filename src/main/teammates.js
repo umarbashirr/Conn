@@ -98,6 +98,7 @@ class Teammates extends EventEmitter {
       review: pick('review'),
       history: pick('history'),
       fullSetup: pick('fullSetup'),
+      bot: pick('bot'),
       projects: pick('projects'),
       createdAt: base.createdAt,
     });

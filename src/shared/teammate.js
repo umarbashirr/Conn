@@ -223,6 +223,9 @@ function normalize(raw) {
     // servers, connectors and every built-in tool. Off by default, so a chat
     // about anything carries only Conn's notes and a few reading tools.
     fullSetup: raw.fullSetup === true,
+    // Bot mode (spec 17): only Conn's tools, apps and skills, none of what
+    // the agent CLI has installed. Nothing means off.
+    bot: raw.bot === true,
     // Project work (phase 6c): none until the person adds one.
     projects: normalizeProjects(raw.projects),
     createdAt: Number(raw.createdAt) || 0,

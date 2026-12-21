@@ -117,18 +117,16 @@ async function gate() {
   const gport = /mobile gate listening on [^:]+:(\d+)/.exec(appLog)?.[1];
   const token = /mobile gate token (\S+)/.exec(appLog)?.[1];
   if (!gport || !token) throw new Error('no mobile gate in the app log');
-  const ws = new WebSocket(`ws://127.0.0.1:${gport}`);
-  const frames = [];
-  ws.onmessage = (m) => frames.push(JSON.parse(m.data));
-  await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = () => fail(new Error('gate refused')); });
-  ws.send(JSON.stringify({ op: 'auth', token }));
-  await until(async () => frames.some((f) => f.op === 'ack' && f.of === 'auth'), 5000);
+  const { connectPhone } = await import('./lib/phone-client.mjs');
+  const phone = connectPhone(`ws://127.0.0.1:${gport}`, token);
+  const { frames } = phone;
+  await phone.waitFor((f) => f.op === 'ack' && f.of === 'auth');
   const ask = async (frame, match, ms = 30000) => {
     const start = frames.length;
-    ws.send(JSON.stringify(frame));
+    phone.send(frame);
     return until(async () => frames.slice(start).find(match), ms);
   };
-  return { ask, close: () => ws.close(), frames };
+  return { ask, close: () => phone.close(), frames };
 }
 
 try {

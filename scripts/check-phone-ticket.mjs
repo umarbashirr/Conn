@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
+import { SealedSocket } from './lib/phone-client.mjs';
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -249,13 +250,12 @@ try {
   focus = project;
 
   const frames = [];
-  const phone = new WebSocket(round.url);
+  const phone = new SealedSocket(round.url, round.token);
   phone.on('message', (buf) => frames.push(JSON.parse(buf.toString())));
   await new Promise((resolve, reject) => {
     phone.once('open', resolve);
     phone.once('error', reject);
   });
-  phone.send(JSON.stringify({ op: 'auth', token: round.token }));
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('auth timed out')), 2000);
     phone.on('message', () => {
@@ -565,13 +565,12 @@ try {
   assert.equal(tickets().length, parked, 'a move with no phone is not remembered as delivered');
 
   const again = [];
-  const phone2 = new WebSocket(round.url);
+  const phone2 = new SealedSocket(round.url, round.token);
   phone2.on('message', (buf) => again.push(JSON.parse(buf.toString())));
   await new Promise((resolve, reject) => {
     phone2.once('open', resolve);
     phone2.once('error', reject);
   });
-  phone2.send(JSON.stringify({ op: 'auth', token: round.token }));
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`reauth ticket ${JSON.stringify(again)}`)), 2000);
     const check = () => {
@@ -647,6 +646,8 @@ const skip = new Set([
 const allowed = new Map([
   ['src/main/mobile-gate.js', 'encodeTicket'],
   ['mobile/src/conn-live.ts', 'decodeTicket'],
+  ['scripts/phone-seal-check.mjs', 'decodeTicket'],
+  ['scripts/phone-link-live.mjs', 'decodeTicket'],
 ]);
 const sources = [];
 function walk(dir) {

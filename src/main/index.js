@@ -33,6 +33,7 @@ const githubTool = require('../shared/github-tool');
 const { createGmailApp, registerGmailIpc, DENIED: GMAIL_DENIED } = require('./gmail-app');
 const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
+const { createAppApprovals, registerAppApprovalsIpc } = require('./app-approvals');
 const { Updates } = require('./updates');
 const shellEnv = require('./shell-env');
 const { applyMenu } = require('./menu');
@@ -60,6 +61,7 @@ const actionTools = require('../shared/action-tool');
 const workTools = require('../shared/work-tool');
 const { teamInstructions } = require('../shared/team-message');
 const { createRoutines, FILE_NAME: ROUTINES_FILE, LEDGER_NAME: ROUTINE_RUNS_FILE, LOCK_NAME: ROUTINES_LOCK } = require('./routines');
+const { createWatchers, FILE_NAME: WATCHERS_FILE, STATE_NAME: WATCHERS_STATE_FILE } = require('./watchers');
 const { createBackground } = require('./background');
 const routineTools = require('../shared/routine-tool');
 // The lead adds teammates (create_teammate). See hire.js.
@@ -142,6 +144,7 @@ const isDev = process.argv.includes('--dev');
 let win = null;
 let github = null;
 let gmail = null;
+let appApprovals = null;
 let mobileGate = {
   card() { return { status: 'off', note: 'Phone link is off.' }; },
   renew() { return this.card(); },
@@ -1848,6 +1851,9 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     cwd,
     settings: row.catalogKind === 'claude' ? { ...row.catalog.sessionSettings(cwd), ...(light && { disableClaudeAiConnectors: true }) } : undefined,
     light,
+    // Bot mode (spec 17): none of the CLI's own MCP servers, skills, plugins
+    // or commands, where the CLI has a switch for them.
+    bot: !!mate?.bot,
     mcpOff: row.catalogKind === 'claude' ? row.catalog.offAtRuntime(cwd) : undefined,
     // The chat rides into the conn MCP server's environment, so its calls come
     // back naming this chat instead of being guessed from the folder.
@@ -1956,6 +1962,8 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     if (m?.type === 'result') {
       const failed = m.is_error === true || (m.subtype && m.subtype !== 'success');
       routines.turnEnded({ chat, failed, error: failed ? (m.turnError?.message || (m.subtype === 'error_during_execution' ? 'The turn was stopped or broke off.' : 'The turn ended with an error.')) : '' });
+      // A watcher's wake ends with its turn too: a change held meanwhile wakes now.
+      watchers.turnEnded({ chat });
       // A project session's turn: its teammate gets the report (phase 6c).
       delegations.turnEnded({ chat, failed, error: failed ? (m.turnError?.message || (m.subtype === 'error_during_execution' ? 'The turn was stopped or broke off.' : 'The turn ended with an error.')) : '' });
       // A turn that finished counts toward the chat's next memory review.
@@ -2303,7 +2311,8 @@ function settleBridge(id, decision, chat = null) {
   if (chat !== null && entry.chat !== chat) return false;
   bridgePending.delete(id);
   clearTimeout(entry.timer);
-  if (decision === 'always' && entry.computer) computerGrants.add(entry.chat, entry.computer.tool, entry.computer.args);
+  if (decision === 'always' && entry.always) entry.always();
+  else if (decision === 'always' && entry.computer) computerGrants.add(entry.chat, entry.computer.tool, entry.computer.args);
   else if (decision === 'always') pageGrants.add(entry.chat);
   send('agent:decided', { chat: entry.chat, id, decision });
   entry.resolve(decision === 'allow' || decision === 'always');
@@ -2326,22 +2335,24 @@ function stopBridgeChat(chat) {
 
 // A card whose caller gave up, or whose batch was stopped, is denied. A batch
 // step's card says which step of which batch, since it has no call id the
-// transcript could find its row by.
-function askBridge(chat, tool, args, { reason, signal, batch }) {
+// transcript could find its row by. An app card (spec 15) brings its own
+// title and what Always does.
+function askBridge(chat, tool, args, { reason, signal, batch, app }) {
   const computer = computerTool(tool) ? { tool, args } : null;
   return new Promise((resolve) => {
     const id = `b${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     const timer = setTimeout(() => settleBridge(id, 'deny'), 5 * 60 * 1000);
-    bridgePending.set(id, { resolve, timer, chat, computer });
+    bridgePending.set(id, { resolve, timer, chat, computer, always: app?.always });
     routines.waiting(chat, true);
     signal?.addEventListener('abort', () => settleBridge(id, 'deny'), { once: true });
     send('agent:permission', {
       chat,
       id,
-      tool: computer ? tool : `browser_${tool}`,
+      tool: computer || app ? tool : `browser_${tool}`,
       input: args,
       reason,
-      agent: { id: 'bridge', label: computer ? 'computer' : 'preview' },
+      ...(app && { title: app.title }),
+      agent: { id: 'bridge', label: app?.name || (computer ? 'computer' : 'preview') },
       batch,
     });
   });
@@ -2361,6 +2372,12 @@ async function readAppForChat(chat, key, app, denied, access, args, signal) {
     return access && session && !session.closed && session[key] === access
       && teammateOfChat(chat, session.sessionId || session.resume)?.id === access.teammate;
   };
+  if (!authorized()) throw new Error(denied);
+  // Approval rules (spec 15): a call the person denies never reaches the app.
+  await appApprovals.gate({
+    teammate: access.teammate, app: key === 'gmailAccess' ? 'gmail' : 'github', args,
+    ask: (card) => askBridge(chat, card.tool, args, { reason: card.reason, signal, app: card }),
+  });
   if (!authorized()) throw new Error(denied);
   const result = await app.run(access.teammate, access.grant, args, signal);
   if (!authorized()) throw new Error(denied);
@@ -2812,6 +2829,16 @@ const routineRelay = createRelay({
   timeoutMs: 20000,
   late: 'the window did not take the run within 20 s',
 });
+// A run or a wake for the window. The sessions other windows are running go
+// along, so a kept chat live elsewhere is not resumed here a second time.
+async function relayRun(payload) {
+  const busyElsewhere = await Promise.race([
+    board.peers().then((peers) => peers.flatMap((p) => (p.cards || [])
+      .flatMap((c) => [c.session, ...(c.segments || []).map((x) => x.session)]).filter(Boolean))).catch(() => []),
+    new Promise((r) => setTimeout(() => r([]), 1500)),
+  ]);
+  return routineRelay.forward({ ...payload, elsewhere: busyElsewhere });
+}
 const routines = createRoutines({
   teammates,
   settings: () => settings.get('routines'),
@@ -2819,16 +2846,7 @@ const routines = createRoutines({
   file: path.join(projects.DIR, ROUTINES_FILE),
   ledgerFile: path.join(projects.DIR, ROUTINE_RUNS_FILE),
   lockFile: path.join(projects.DIR, ROUTINES_LOCK),
-  // The sessions other windows are running go along, so a kept chat live
-  // elsewhere is not resumed here a second time.
-  start: async (payload) => {
-    const busyElsewhere = await Promise.race([
-      board.peers().then((peers) => peers.flatMap((p) => (p.cards || [])
-        .flatMap((c) => [c.session, ...(c.segments || []).map((x) => x.session)]).filter(Boolean))).catch(() => []),
-      new Promise((r) => setTimeout(() => r([]), 1500)),
-    ]);
-    return routineRelay.forward({ ...payload, elsewhere: busyElsewhere });
-  },
+  start: relayRun,
   notify: (title, body, opts) => notifyMain(title, body, opts),
   emit: (event, payload) => {
     toWindow(`routines:${event}`, payload);
@@ -2840,6 +2858,19 @@ const routines = createRoutines({
   // What a second launch reads to find this process (background.js): the
   // token rides here too, since bridge.json may name another window.
   lockInfo: () => ({ url: bridge?.url || null, token: bridge?.token || null, background: !!settings.get('routines').background }),
+});
+
+/* Watchers (watchers.js): checked by the process that runs the schedule, and
+   a change handed to the window over the routines' relay, in the watcher's
+   kept chat or a new one. */
+const watchers = createWatchers({
+  teammates,
+  file: path.join(projects.DIR, WATCHERS_FILE),
+  stateFile: path.join(projects.DIR, WATCHERS_STATE_FILE),
+  owns: () => routines.ownsLock(),
+  start: relayRun,
+  sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
+  emit: (event, payload) => toWindow(`watchers:${event}`, payload),
 });
 
 /* The messenger (teammates phase 6c). A card's answer and a piece of project
@@ -3679,6 +3710,7 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
     if (runId) {
       teamMessages.started({ chat: target, team: null, routine: runId });
       routines.started({ chat: target, run: runId });
+      watchers.started({ chat: target, run: runId });
     } else if (reportId) {
       teamMessages.adopt(target, delegations.reportStarted(reportId));
     } else if (teamId || idle) teamMessages.started({ chat: target, team: teamId ? { id: teamId } : null });
@@ -4059,6 +4091,7 @@ function registerIpc() {
     // The person pressed Stop: a routine run in this chat is stopped, whether
     // or not the agent still sends a result for the turn.
     routines.turnEnded({ chat, stopped: true });
+    watchers.turnEnded({ chat });
     // A project session's work turn: its report says the person stopped it.
     delegations.stopping(chat);
     stopBridgeChat(chat);
@@ -4368,6 +4401,11 @@ function registerIpc() {
     openExternal: (url) => shell.openExternal(url),
   });
   registerGmailIpc(ipcMain, gmail, contents, rendererUrl);
+  appApprovals = createAppApprovals({
+    file: path.join(app.getPath('userData'), 'apps', 'app-approvals.json'),
+    teammate: (id) => teammates.hasSaved(id),
+  });
+  registerAppApprovalsIpc(ipcMain, appApprovals, contents, rendererUrl);
   installInboxTriage(library);
   // Where all of this actually lives, for the About panel and for anyone who
   // would rather edit the file than click.
@@ -4686,6 +4724,7 @@ function registerIpc() {
     if (ok) computers.settle().catch(() => {});
     // Its routines go with it; the delete dialog said how many.
     const routinesGone = ok ? routines.removeTeammate(id) : 0;
+    if (ok) watchers.removeTeammate(id);
     // Its notes go too: they were its alone, kept in Conn's folder. The
     // skills it made go from the library (the owner's decision 3 of phase
     // 6), and it is taken off every skill it was only given. The dialog said
@@ -5237,7 +5276,14 @@ function registerIpc() {
   ipcMain.on('routines:replied', (_e, { run, text } = {}) => {
     if (typeof run === 'string' && typeof text === 'string') routines.replied(run, text.slice(0, routineRules.LIMITS.reply));
   });
-  ipcMain.on('routines:unqueued', (_e, { run, why } = {}) => { if (typeof run === 'string') routines.unqueued(run, typeof why === 'string' ? why : ''); });
+  ipcMain.on('routines:unqueued', (_e, { run, why } = {}) => { if (typeof run === 'string') { routines.unqueued(run, typeof why === 'string' ? why : ''); watchers.turnEnded({ run }); } });
+
+  // --- watchers (watchers.js) ---
+  ipcMain.handle('watchers:list', (_e, q = {}) => watchers.list(q || {}));
+  ipcMain.handle('watchers:create', (_e, input = {}) => watchers.create(input || {}));
+  ipcMain.handle('watchers:update', (_e, { id, patch } = {}) => watchers.update(id, patch || {}));
+  ipcMain.handle('watchers:remove', (_e, { id } = {}) => watchers.remove(id));
+  ipcMain.handle('watchers:checkNow', (_e, { id } = {}) => watchers.checkNow(id));
 
   // The window's answer to a phone message handed to it: in the chat, or why not.
   ipcMain.on('agent:phoneTurnTaken', (_e, { id, ok, error } = {}) => {
@@ -5726,6 +5772,7 @@ app.whenReady().then(async () => {
   // recorded so runs it swallowed are said to be missed for that reason, and
   // waking up looks at once.
   routines.begin();
+  watchers.begin();
   // Recall (phase 5b): a phase 5 memories.json is migrated once, then the
   // lock is tried, and its holder reads older chats into the mirror and
   // indexes.
@@ -5779,6 +5826,7 @@ app.on('before-quit', (e) => {
   // process reads the ledger next (its pid is gone).
   background.markQuitting();
   routines.stop();
+  watchers.stop();
   recall.stop();
   routines.release();
   abortAllRecordings();
