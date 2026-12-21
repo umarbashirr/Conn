@@ -1,8 +1,10 @@
 # Phone link protocol
 
-The WebSocket between the phone and Conn's desktop (`src/main/mobile-gate.js`). One phone at a time; a second connection replaces the first (close `4000 replaced`). Every frame is one JSON object as text. Binary frames close with `4002 text`, unparseable ones with `4002 json`. A frame is at most 1 MB (`MAX_FRAME_BYTES`).
+The WebSocket between the phone and Conn's desktop (`src/main/mobile-gate.js`). One phone at a time; a second connection replaces the first (close `4000 replaced`). Every frame is one JSON object as text. Binary frames close with `4002 text`, unparseable ones with `4002 json`.
 
-Version 1 of the team view. Everything the 0.1.3 phone app uses is unchanged; new fields are only ever added. A client ignores keys and `op`s it does not know.
+Version 2 of the link: after one clear `hello`, every frame in both directions is sealed with a key only the phone and the desktop hold (see [Sealing](#sealing)). The token in the pairing code never crosses the network, and nobody else on the Wi-Fi can read the chats or the team view. The ops below are the frames inside the seal. A frame inside the seal is at most 1 MB (`MAX_FRAME_BYTES`); the sealed frame on the wire is about a third bigger (`MAX_SEALED_BYTES`).
+
+Inside the seal the ops are version 1 of the team view, unchanged from the 0.2.0 app; new fields are only ever added. A client ignores keys and `op`s it does not know.
 
 ## Conventions
 
@@ -12,17 +14,45 @@ Version 1 of the team view. Everything the 0.1.3 phone app uses is unchanged; ne
 - **Chat names.** A chat the phone started is named by the key the phone gave it (`chat` in `send`). Every other chat is `h:<provider>:<session>`, where `session` is the chat's first session id (a chat that switched agent keeps its first one). Use the name as given; `decide` and `send` accept it.
 - **Times** are epoch milliseconds.
 
+## Sealing
+
+Both ends run the same code, `src/shared/phone-seal.js`: pure JavaScript (`@noble/ciphers`, `@noble/hashes`), so the Expo app needs no native module. Electron's BoringSSL offers neither XSalsa20 nor ChaCha20-Poly1305, so the desktop runs the JavaScript cipher too.
+
+**Frame on the wire.** `{ "op": "sealed", "n": "<nonce>", "c": "<box>" }`. `n` is 24 bytes, base64. `c` is XSalsa20-Poly1305 of the body (NaCl `secretbox`: the 16-byte tag then the ciphertext), base64. The body is UTF-8 JSON `{ "s": <count>, "f": <frame> }`: `f` is one of the frames in this document and `s` counts that sender's frames on this connection from 0.
+
+**Key.** One per connection: `HKDF-SHA256(ikm = the token as UTF-8, salt = "conn-phone-link v2", info = hello nonce ‖ first nonce, 32 bytes)`. The hello nonce comes from the desktop, the first nonce from the phone, so neither end can make the other reuse an old key: a frame recorded on an earlier connection does not open on this one.
+
+**Nonces.** Every frame gets 24 fresh random bytes. The desktop takes them from the system's random source. React Native has no `crypto.getRandomValues`, so the phone uses it where the runtime has it and otherwise a SHA-512 generator seeded from the clock and `Math.random` with a counter: its nonces need to be unique under one key, not secret, and the key already carries the desktop's random hello.
+
+**Replay.** Each end expects the next `s` from the other. A frame with any other count, one that does not open, or a clear frame after the hello closes the link `4001 auth`.
+
+**What crosses the network in the clear:** the `hello` nonce, each frame's nonce, frame sizes and timing. Not the token, not a chat, not a name.
+
 ## Connecting
 
-### `auth` (phone to desktop)
+### `hello` (desktop to phone, clear)
 
-Keys: `op`, `token`. The first frame must be this.
+The desktop's first frame on every connection.
 
 ```json
-{ "op": "auth", "token": "061b7bd7…" }
+{ "op": "hello", "v": 2, "n": "q3J0…" }
 ```
 
-Ok: `{ "op": "ack", "of": "auth" }`, then `{ "op": "ticket", ... }` and `{ "op": "team", ... }` (below). Wrong token: `{ "op": "reject", "reason": "auth" }` and close `4001 auth`.
+`n` is 24 random bytes, base64.
+
+### `auth` (phone to desktop, sealed)
+
+Keys: `op`. The phone's first frame, sealed with `s: 0` under the key from `hello.n` and this frame's own nonce. Opening it is the proof the phone holds the token; the token itself is never sent.
+
+```json
+{ "op": "auth" }
+```
+
+Ok: `{ "op": "ack", "of": "auth" }`, then `{ "op": "ticket", ... }` and `{ "op": "team", ... }` (below), all sealed. A first frame that does not open, or a clear frame other than the old `auth`: clear `{ "op": "reject", "reason": "auth" }` and close `4001 auth`.
+
+**Old phone apps.** A 0.2.0 or older app ignores `hello` and sends `{ "op": "auth", "token": "…" }` in the clear. The desktop closes it with `4003 upgrade` and sends nothing more; the app has to be updated. There is no plaintext fallback. The old app has already sent its token by then, so after updating, unpair and scan again for a new one.
+
+**New phone, old desktop.** A desktop from before version 2 sends no `hello`. The phone waits 5 seconds for one, closes, and says Conn on the computer needs an update.
 
 ## Pushes (desktop to phone)
 
