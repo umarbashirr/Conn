@@ -376,6 +376,12 @@
 .conn-bubble[data-run="middle"] { border-start-end-radius: 6px; border-end-end-radius: 6px; }
 .conn-bubble[data-run="last"] { border-start-end-radius: 6px; }
 
+/* A teammate's reply: the raised surface tinted with the teammate's colour,
+   the dock's recipe. Light takes less of the colour, because the same share
+   over a pale grey reads as a coloured box rather than a tinted one. */
+.conn-bot-bubble { background: color-mix(in oklab, hsl(var(--tm)) 14%, hsl(var(--raised))); }
+[data-theme="dark"] .conn-bot-bubble { background: color-mix(in oklab, hsl(var(--tm)) 22%, hsl(var(--raised))); }
+
 /* The sidebar tokens the CLI appends ship their own zinc palette and a `.dark`
    selector this app does not use. Point them at the triples in styles.css so
    the rail follows the same theme as everything else. */
