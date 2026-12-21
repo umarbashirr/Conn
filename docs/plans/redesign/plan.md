@@ -94,12 +94,12 @@ Conn's own: the site's orange as the brand, near-black and warm off-white neutra
 
 | Token | Dark | Light | Use |
 | --- | --- | --- | --- |
-| ground | `#0b0b0c` | `#efefed` | window behind the sheet, rail |
-| sheet | `#141415` | `#ffffff` | the content sheet |
-| list | `#111112` | `#f7f7f6` | conversation list, settings nav |
-| raised | `#1c1c1e` | `#f3f3f2` | bubbles, cards, inputs |
-| hover | `#232326` | `#ececea` | hover and selected rows |
-| line | `#262629` | `#e6e6e3` | hairlines |
+| ground | `#0b0b0b` | `#efefed` | window behind the sheet, rail |
+| sheet | `#191919` | `#ffffff` | the content sheet |
+| list | `#151515` | `#f7f7f6` | conversation list, settings nav |
+| raised | `#232323` | `#f3f3f2` | bubbles, cards, inputs |
+| hover | fg at 7%, `#282828` on the sheet | `#ececea` | hover and selected rows |
+| line | fg at 3.5%, `#202020` on the sheet; line-2 at 7% where a divider carries structure | `#e6e6e3` | hairlines |
 | fg / fg-2 / fg-3 | `#ededed` / `#a1a1a6` / `#6e6e73` | `#18181a` / `#5f5f64` / `#8e8e93` | text levels |
 | brand | `#ff5a1f` | `#f04d12` | Conn mark, primary buttons, focus ring, links in project chats |
 | working | `#4cc38a` | `#16a34a` | live rings, running |
