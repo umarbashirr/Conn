@@ -30,6 +30,8 @@
 @theme static {
   --ease-snap: cubic-bezier(.32, .72, 0, 1);
   --ease-out: cubic-bezier(.165, .84, .44, 1);
+  /* A message landing: it runs a hair past its place and settles back. */
+  --ease-pop: cubic-bezier(.2, .9, .3, 1.15);
 }
 
 /* The app toggles themes with data-theme on <html>, not a .dark class. */
@@ -204,6 +206,11 @@
   to { opacity: 1; transform: none; }
 }
 
+@keyframes conn-pop {
+  from { opacity: 0; transform: translateY(var(--pop-y)) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+
 /* Steps, not a fade: a caret that eases in and out is a glow, and a glow does
    not read as a cursor. */
 @keyframes conn-caret {
@@ -224,6 +231,14 @@
   /* Something arriving from the edge it belongs to: the fleet strip off the
      composer, the scroll button off the floor. */
   .conn-rise { animation: conn-rise var(--dur-base) var(--ease-out) both; }
+
+  /* A message, as against a step: it grows out of the corner it hangs off,
+     yours from the bottom right under the bubble's tail, the agent's from the
+     bottom left under its name. The row around it then stays still, or the
+     two arrivals would stack into one long slide. */
+  .conn-pop-me { --pop-y: 10px; transform-origin: bottom right; animation: conn-pop var(--dur-base) var(--ease-pop) both; }
+  .conn-pop-bot { --pop-y: 8px; transform-origin: bottom left; animation: conn-pop var(--dur-sheet) var(--ease-pop) both; }
+  .conn-in:has(> .conn-pop-me, > .conn-pop-bot) { animation: none; }
 
   /* A row a teammate's line jumped to, picked out for a moment so the eye
      lands on it rather than hunting the screen. */
@@ -275,7 +290,9 @@
    alive, and holding perfectly still is the one message not to send. */
 @media (prefers-reduced-motion: reduce) {
   .conn-in,
-  .conn-rise { animation: none; }
+  .conn-rise,
+  .conn-pop-me,
+  .conn-pop-bot { animation: none; }
   .conn-fold { transition: none; }
 }
 

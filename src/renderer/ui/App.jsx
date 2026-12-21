@@ -1437,7 +1437,7 @@ function BotMessage({ item, steps, who, agent }) {
   if (isInternalAnswerArtifact(item.text)) return null;
   const did = (steps || []).some((it) => it.kind === 'tool' || it.kind === 'agent' || it.kind === 'reasoning' || it.kind === 'perm');
   return (
-    <div data-bot-message={item.id} className="relative flex flex-col gap-1" {...bind}>
+    <div data-bot-message={item.id} className="conn-pop-bot relative flex flex-col gap-1" {...bind}>
       {who && <TurnHead who={who} at={item.at} />}
       <Message from="assistant" className="relative w-full max-w-full">
         <MessageContent className="w-full max-w-full text-[15px] leading-[1.6]">
@@ -1998,7 +1998,7 @@ function TypedRow({ item, agent, split }) {
   return (
     <>
       {split.instructions && <InstructionsFold text={split.instructions} />}
-      <Message from="user" className="mt-2 max-w-full flex-row items-end" {...bind}>
+      <Message from="user" className="conn-pop-me mt-2 max-w-full flex-row items-end" {...bind}>
         {!editing && (
           <MessageActions className="relative ml-auto shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
             {offer && (
@@ -2461,7 +2461,7 @@ function AssistantRow({ item }) {
   const [hot, bind] = useMountOnHover();
   if (isInternalAnswerArtifact(item.text)) return null;
   return (
-    <Message from="assistant" aria-busy={item.streaming || undefined} className="relative w-full max-w-full" {...bind}>
+    <Message from="assistant" aria-busy={item.streaming || undefined} className="conn-pop-bot relative w-full max-w-full" {...bind}>
       {/* No bubble: a long answer with code in it reads better at the full
           measure, and the name above the turn already says who said it. */}
       <MessageContent className="w-full text-[15px] leading-[1.6]">
