@@ -51,7 +51,7 @@ import { dropDraft, ownedStorageKey, readDraft, storageKeyOfRow, writeDraft } fr
 import { inTerminal, matches } from '@/lib/keys';
 import { BROWSER_FOLD_AT_CALLS, FOLD_AT_CALLS, runs } from '@/lib/runs';
 import { linksOf, turnSources, withoutLinks } from '@/lib/sources';
-import { backgroundJobs, isLive } from '@/lib/subagents';
+import { backgroundJobs, isLive, isShell } from '@/lib/subagents';
 import { parseTestRun } from '@/lib/test-runs';
 import { historyTitle, imageSrc, threadReadTitle, toolImages, toolLabel, toolName, toolRecording, toolSummary, toolText } from '@/lib/tools';
 import { attachPerms, turnEdits } from '@/lib/turns';
@@ -910,7 +910,8 @@ export default function App() {
       dictation={dictation}
       float={!!float}
       peek={peeking}
-      peekLive={agent.busy || working.length > 0}
+      // The dot is the agent or a subagent at work; a background shell alone is not.
+      peekLive={agent.busy || working.some((j) => !isShell(j))}
       onPeek={() => { setPeekOpen((v) => !v); input.current?.focus(); }}
       messenger={messenger} />
   );

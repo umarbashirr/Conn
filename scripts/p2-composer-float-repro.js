@@ -53,7 +53,7 @@ async function main() {
     const inPage = (code) => inMain(`${PAGE}.executeJavaScript(${J(code)})`);
     const downs = async () => JSON.parse(await inPage('JSON.stringify(window.__downs || [])'));
     const transcript = () => evaluate(s, `document.querySelector('[role="log"]')?.innerText || ''`);
-    const fullWidth = async (label) => { await click(s, PANE_MENU); await click(s, label); await sleep(600); };
+    const fullWidth = async (label) => { await click(s, PANE_MENU); await click(s, 'More settings'); await click(s, label); await sleep(600); };
 
     // The shop page, served from Conn's own terminal and opened by hand.
     await key(s, 'Ctrl+Shift+T');
