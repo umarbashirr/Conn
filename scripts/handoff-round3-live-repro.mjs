@@ -66,7 +66,7 @@ const codexUsers = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim
   .map((r) => r.seen?.handed ?? ((r.body?.input || []).filter((m) => m.role === 'user').at(-1)?.content?.map((c) => c.text).join('\n') || ''));
 const conn = (f) => { try { return JSON.parse(fs.readFileSync(path.join(s.home, '.conn', f), 'utf8')); } catch { return {}; } };
 const stubStore = (name) => { try { return JSON.parse(fs.readFileSync(path.join(s.home, '.stub-acp', `${name}.json`), 'utf8')); } catch { return {}; } };
-const FIXED = ['New chat', 'Search', 'Board', 'Pipelines', 'Check for updates', 'Customize', 'Usage'];
+const FIXED = ['New chat', 'Search', 'Pipelines', 'Check for updates', 'Customize', 'Usage'];
 const rows = async () => {
   await page('window.connRail?.refresh()');
   await sleep(2500);
@@ -336,62 +336,6 @@ try {
 }
 
 try {
-  if (only('B')) {
-    // ---- B: the Board with a switched chat --------------------------------
-    await newChat();
-    await toClaude();
-    await send('brd ALPHA');
-    await until(() => has('heard: brd ALPHA'));
-    await idle();
-    await pick('codex');
-    await send('brd BRAVO');
-    await until(() => has('codex heard: brd BRAVO'));
-    await idle();
-    await sleep(2000);
-    await reload();
-    await click(s, 'Board');
-    await sleep(2500);
-    const cards = JSON.parse(await page("JSON.stringify([...document.querySelectorAll('[data-slot=board-card]')].map((b) => b.innerText.split('\\n')[0]))"));
-    note('Board cards', cards);
-    check('B: a saved switched chat is one Board card', cards.filter((c) => /brd /.test(c)).length === 1, cards);
-    await shot(s, path.join(SHOTS, 'B-board.png'), { preview: false });
-    const at = await page("(() => { const b = [...document.querySelectorAll('[data-slot=board-card]')].find((x) => /brd ALPHA/.test(x.innerText)); if (!b) return null; const r = b.getBoundingClientRect(); return Math.round(r.x + r.width / 2) + ',' + Math.round(r.y + r.height / 2); })()");
-    note('card at', at);
-    // The update toast sits over the top right, where the Recent lane's first card is.
-    await click(s, 'Later').catch(() => {});
-    await sleep(500);
-    await hover(s, `xy=${at}`);
-    await sleep(300);
-    await click(s, `xy=${at}`);
-    await sleep(1500);
-    note('toasts after the card click', await toasts());
-    await sleep(4500);
-    const text = await page("(document.querySelector('#agent-root') || document.body).innerText");
-    check('B: opening the saved switched chat from its card shows every stretch', text.includes('heard: brd ALPHA') && text.includes('codex heard: brd BRAVO') && /Claude → ChatGPT/.test(text), text.slice(0, 400));
-    await shot(s, path.join(SHOTS, 'B-opened-from-card.png'), { preview: false });
-    // Carry on in the chat the card opened, the way a person would: switch it.
-    const before = conn('chat-segments.json');
-    note('record before carrying on', before);
-    await pick('codex');
-    await send('brd CHARLIE after the card');
-    await until(() => has('codex heard: brd CHARLIE after the card'), 30000);
-    await idle();
-    await sleep(2500);
-    const after = conn('chat-segments.json');
-    note('record after carrying on', after);
-    const head = Object.keys(before).find((h) => before[h].length === 2);
-    const lostB = head && before[head][1] && !after[head]?.some((x) => x.session === before[head][1].session);
-    await reload();
-    const r = await rows();
-    note('rail after carrying on', r);
-    check('B: carrying on in a chat opened from its card keeps its earlier stretches on record', !lostB, { before: before[head], after: after[head] });
-    check('B: and the chat is still one row', r.filter((x) => /brd /.test(x)).length === 1, r);
-  }
-} catch (e) {
-  check('the B run finished', false, e.stack);
-}
-
-try {
   if (only('L')) {
     // ---- L: pipeline stages on a chat switched at its gate ---------------------
     // plan (gate) on Claude; switched to ChatGPT at the gate; "more" continues
@@ -422,7 +366,7 @@ try {
     await send('pl talk it over on chatgpt');
     await until(() => has('codex heard: pl talk it over on chatgpt'), 30000);
     await idle();
-    await key(s, 'Ctrl+Shift+M');
+    await page('window.connChat.pipelines(true), 1');
     await sleep(1000);
     await click(s, 'css=[data-slot="pipeline-run"] [data-action="continue"]');
     const failed = await until(async () => { const r = await runCard(); return r?.status === 'failed' && r; }, 60000);
@@ -444,7 +388,7 @@ try {
 
     await reload();
     await click(s, 'Later').catch(() => {});
-    await key(s, 'Ctrl+Shift+M');
+    await page('window.connChat.pipelines(true), 1');
     await sleep(1500);
     await click(s, 'css=[data-slot="pipeline-stage"][data-stage="more"]');
     await sleep(4000);
@@ -456,7 +400,7 @@ try {
     const beforeRec = conn('chat-segments.json')[head];
     await restart(s);
     await click(s, 'Later').catch(() => {});
-    await key(s, 'Ctrl+Shift+M');
+    await page('window.connChat.pipelines(true), 1');
     await sleep(2000);
     const afterRestart = await runCard();
     note('run after the restart', afterRestart);

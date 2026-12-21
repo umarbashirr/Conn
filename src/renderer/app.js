@@ -762,9 +762,9 @@ function hideRight() {
   requestAnimationFrame(resizeActive);
 }
 
-/* Home and the Board take the chat's place and the right column's room, and
-   leave the rail, which is how you get back to one folder. The column comes
-   back as it was when they close. Showing or hiding the rail meanwhile is
+/* Home takes the chat's place and the right column's room, and
+   leaves the rail, which is how you get back to one folder. The column comes
+   back as it was when it closes. Showing or hiding the rail meanwhile is
    yours, and naming railOpen ends its yield to the column (layout-store). */
 let beforeFullPage = null;
 
@@ -910,10 +910,6 @@ export function runCommand(name, arg) {
     case 'connSkills': return window.connChat?.skills?.();
     case 'newSkill': return window.connChat?.skills?.({ create: true });
     case 'reviewSkillSuggestions': return window.connChat?.skills?.({ review: true });
-    case 'board':
-      if (arg === true) return window.connChat?.board?.(true);
-      if (arg === false) return window.connChat?.board?.(false);
-      return window.connChat?.board?.();
     case 'previewFull':
       if (arg === true || arg === false) return setPreviewFull(arg);
       return setPreviewFull();

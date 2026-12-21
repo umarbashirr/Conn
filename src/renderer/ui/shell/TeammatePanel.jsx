@@ -388,7 +388,6 @@ function RecentRuns({ mate, cost }) {
     <section data-slot="recent-runs">
       <div className={SECTION_HEAD}>
         <span>Recent runs</span>
-        <button type="button" className={SECTION_LINK} onClick={() => runCommand('board', true)}>See all</button>
       </div>
       <div className={GROUP}>
         {!chats.length && (

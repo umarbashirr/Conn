@@ -65,8 +65,8 @@ export const TOURS = {
         id: 'work',
         target: 'spaces-work',
         placement: 'right',
-        title: 'Board, Pipelines and Schedule',
-        body: 'The Board shows every agent at once. Pipelines run work in steps, and Schedule holds jobs that run on their own.',
+        title: 'Pipelines and Schedule',
+        body: 'Pipelines run work in steps, and Schedule holds jobs that run on their own.',
         advance: 'next',
       },
       {

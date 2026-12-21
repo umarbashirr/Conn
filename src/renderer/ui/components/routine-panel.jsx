@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { TeammateAvatar } from '@/components/teammate-avatar';
 import { localZone, when, zoneOf } from '../../../shared/routine.js';
-import { setPage } from '../shell/board-store';
+import { setPage } from '../shell/page-store';
 import { openRun } from '../shell/team-jump';
 import { getTeammatesVersion, subscribeTeammates, teammateById } from '../shell/teammates-store';
 import {

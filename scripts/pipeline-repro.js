@@ -7,11 +7,11 @@
    in a new worktree and is stopped. Then the window reloads and the runs are
    still there. A file with a mistake is listed with its reason.
 
-   Runs live on the Pipelines page and the stage chats on the Board, so each
-   helper below puts up the page it reads before reading it.
+   Runs live on the Pipelines page and the stage chats in the rail, so each
+   helper below puts up what it reads before reading it.
 
-   Booted through handoff-harness.mjs on Xvfb, with claude a stub: the Board
-   lists Claude Code sessions, and no real one may be read. Needs a built
+   Booted through handoff-harness.mjs on Xvfb, with claude a stub, so no real
+   Claude Code session may be read. Needs a built
    renderer: `npx vite build` first. Screenshots go to PIPELINE_SHOTS
    (default the temp dir). */
 const fs = require('fs');
@@ -91,14 +91,13 @@ async function main() {
       return c && { status: c.dataset.status, text: c.innerText, stages: Object.fromEntries([...c.querySelectorAll('[data-slot="pipeline-stage"]')].map((b) => [b.dataset.stage, b.dataset.status])) };
     })()`);
     const runCard = async (name) => { await js('window.connChat.pipelines(true), 1'); return runOnPage(name); };
-    const boardCard = async (title) => {
-      await js('window.connChat.board(true), 1');
-      return js(`(() => {
-        const c = [...document.querySelectorAll('[data-slot="board-card"]')].find((x) => x.getAttribute('aria-label') === ${J(title)});
-        return c ? { lane: c.dataset.lane, text: c.innerText } : null;
-      })()`);
-    };
-    const laneOf = async (title) => (await until(() => boardCard(title)))?.lane || null;
+    // What the rail's row says about a stage chat: 'working', 'needs' or 'idle'.
+    const rowState = (title) => js(`(() => {
+      document.querySelector('[data-slot="projects-space"]')?.click();
+      const b = [...document.querySelectorAll('[data-sidebar="menu-button"]')].find((x) => x.getAttribute('title') === ${J(title)});
+      if (!b) return null;
+      return b.dataset.stateChip === 'wait' ? 'needs' : b.dataset.stateChip === 'busy' ? 'working' : 'idle';
+    })()`);
     const transcript = () => js(`document.querySelector('[role="log"]')?.innerText || ''`);
     const fail = () => evaluate(s, `globalThis.__agent.emit('message', { type: 'result', subtype: 'error_during_execution', is_error: true, duration_ms: 10 })`, { main: true });
 
@@ -141,8 +140,7 @@ async function main() {
     const started = await until(async () => { const r = await runOnPage('Feature'); return r?.stages.plan === 'running' && r; });
     check('start-opens-pipelines-with-the-run', !!started && await js(`!!document.querySelector('[data-slot="pipelines-page"]')`), J(started));
     check('the-rail-counts-the-run-going', (await until(() => js(`document.querySelector('[data-slot="pipelines-going"]')?.innerText`))) === '1', 'no count on the Pipelines row');
-    check('the-board-has-no-pipelines-on-it', await until(async () => { await js('window.connChat.board(true), 1'); return js(`!!document.querySelector('[data-slot="board-lanes"]') && !document.querySelector('[data-slot="board-page"] [data-slot="pipeline-run"]')`); }), 'runs on the Board');
-    check('the-first-stage-runs-in-its-own-chat', (await laneOf('Feature · Plan')) === 'working', J(await laneOf('Feature · Plan')));
+    check('the-first-stage-runs-in-its-own-chat', !!(await until(async () => (await rowState('Feature · Plan')) === 'working')), J(await rowState('Feature · Plan')));
     check('the-stage-chat-is-in-the-rail-by-name', await js(`[...document.querySelectorAll('[data-sidebar="menu-button"]')].some((b) => b.innerText.includes('Feature · Plan'))`), 'not in rail');
 
     // ---------------------------------------------------------- the gate
@@ -150,8 +148,7 @@ async function main() {
     await say(s, '1. Add a stack flag\n2. Apply coupons in order');
     const gated = await until(async () => { const r = await runCard('Feature'); return r?.status === 'waiting' && r; });
     check('a-gate-stops-the-run', !!gated && gated.stages.plan === 'gated' && gated.stages.build === 'pending', J(gated || await runCard('Feature')));
-    check('the-gated-chat-is-in-needs-you', !!(await until(async () => (await laneOf('Feature · Plan')) === 'needs')), J(await laneOf('Feature · Plan')));
-    check('the-rail-badge-counts-the-gate', (await js(`document.querySelector('[data-slot="board-needs"]')?.innerText`)) === '1', 'badge');
+    check('the-pipelines-button-counts-the-gate', (await js(`document.querySelector('[data-slot="pipelines-needs"]')?.innerText`)) === '1', 'badge');
     await shot(s, path.join(SHOTS, 'pipeline-gate.png'));
 
     // Talk the plan over before letting it go on.
@@ -162,7 +159,6 @@ async function main() {
     await type(s, 'Keep it to one step');
     await key(s, 'Enter');
     await say(s, '1. Apply coupons in order, one flag');
-    await key(s, 'Ctrl+Shift+M');
     await until(async () => (await runCard('Feature'))?.status === 'waiting');
     await click(s, 'css=[data-slot="pipeline-run"] [data-action="continue"]');
     const building = await until(async () => { const r = await runCard('Feature'); return r?.stages.build === 'running' && r; });
@@ -180,7 +176,6 @@ async function main() {
     check('no-new-chat-for-a-same-stage', !(await js(`[...document.querySelectorAll('[data-sidebar="menu-button"]')].some((b) => b.innerText.includes('Feature · Fix'))`)), 'a Fix chat appeared');
 
     await fail();
-    await key(s, 'Ctrl+Shift+M');
     const failed = await until(async () => { const r = await runCard('Feature'); return r?.status === 'failed' && r; });
     check('a-failed-turn-fails-the-run', !!failed && failed.stages.fix === 'failed' && /Failed/.test(failed.text), J(await runCard('Feature')));
     check('a-failed-run-offers-retry', /Retry/.test(failed?.text || ''), J(failed));
@@ -206,7 +201,6 @@ async function main() {
     check('a-worktree-pipeline-starts', !!spike, J(await runCard('Spike')));
     const trees = fs.existsSync(path.join(s.project, '.claude', 'worktrees')) ? fs.readdirSync(path.join(s.project, '.claude', 'worktrees')) : [];
     check('it-runs-in-a-new-worktree', trees.length === 1 && /^spike-[a-z0-9]{4}$/.test(trees[0]), J(trees));
-    check('its-card-names-the-worktree', ((await until(() => boardCard('Spike · Try')))?.text || '').includes(trees[0] || '?'), 'no worktree on the card');
     await until(async () => (await runCard('Spike'))?.status === 'running');
     await click(s, 'css=[data-slot="pipeline-run"][data-status="running"] [data-action="stop"]');
     const stopped = await until(async () => { const r = await runCard('Spike'); return r?.status === 'stopped' && r; });
@@ -262,7 +256,6 @@ async function main() {
     check('the-stage-chat-is-in-the-rail', menu, 'no Gatekeep · Ship row');
     await click(s, 'css=[role="menuitem"][data-variant="destructive"]');
     await click(s, 'css=[role="dialog"] [data-slot="dialog-footer"] button:last-child');
-    await key(s, 'Ctrl+Shift+M');
     const closedUnder = await until(async () => { const r = await runCard('Gatekeep'); return r?.status === 'failed' && r; });
     check('deleting-a-running-stages-chat-fails-the-run', !!closedUnder && /chat was closed/.test(closedUnder.text), J(await runCard('Gatekeep')));
 
@@ -278,7 +271,6 @@ async function main() {
     await evaluate(s, `electron.BrowserWindow.getAllWindows().find((w) => /index\\.html/.test(w.webContents.getURL())).webContents.reload()`, { main: true });
     await sleep(1500);
     await until(() => js('!!window.connChat && !!window.connPipelines').catch(() => false), 10000);
-    await key(s, 'Ctrl+Shift+M');
     const after = await until(async () => {
       const f = await runCard('Feature');
       const k = await runCard('Spike');

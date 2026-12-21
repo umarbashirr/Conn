@@ -6,8 +6,7 @@ import { isInternalAnswerArtifact } from '../../shared/assistant-output.js';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { chatActivity, pendingAsks } from '@/lib/activity';
-import { lastTurnFailed } from '@/lib/board';
-import { chatCovered, subscribeBoard } from './shell/board-store.js';
+import { chatCovered, subscribePages } from './shell/page-store.js';
 import { chatsGone, onTurnEnd, turnEnded } from '@/lib/turn-events';
 import { moveDraft, ownedStorageKey } from '@/lib/drafts';
 import { planOf, withPlan } from '@/lib/plan';
@@ -39,6 +38,18 @@ import { workNote } from '../../shared/work-tool';
 import { splitRoutine } from '../../shared/routine';
 import { routinesNote } from '../../shared/routine-tool';
 import { hireNote } from '../../shared/hire-tool';
+
+/* Whether a chat's last turn ended in an error. The turn's end is the note
+   useAgent pushes when the result arrives; a later message starts a new turn,
+   so only the newest ended note counts. */
+function lastTurnFailed(items) {
+  for (let i = (items || []).length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind === 'user') return false;
+    if (it.kind === 'note' && it.ended) return !!it.error;
+  }
+  return false;
+}
 
 const conn = () => window.conn;
 
@@ -392,7 +403,7 @@ export function useAgent() {
   // Read inside the IPC listeners, which are registered once and would
   // otherwise close over the first render's chats.
   const chatsRef = useRef(chats);
-  const covered = useSyncExternalStore(subscribeBoard, chatCovered, chatCovered);
+  const covered = useSyncExternalStore(subscribePages, chatCovered, chatCovered);
   const activeRef = useRef(activeKey);
   useEffect(() => { chatsRef.current = chats; }, [chats]);
   /* A teammate deleted while its chats are open leaves them as plain chats,
@@ -1230,7 +1241,7 @@ export function useAgent() {
   }, [chats, activeKey, covered]);
 
   // A chat is read once it is on screen, which it is not while a page covers
-  // it. Closing the page on it, or opening it in the Board's sheet, reads it.
+  // it. Closing the page on it reads it.
   useEffect(() => {
     if (covered) return;
     if (!chats.some((c) => c.key === activeKey && c.endedUnseen)) return;
@@ -1967,7 +1978,7 @@ export function useAgent() {
       conn().project.focus(s.project).catch(() => {});
     }
 
-    // A caller with only a session id (a Board card, a pipeline stage) may be
+    // A caller with only a session id (a pipeline stage, a routine run) may be
     // holding a chat that changed agent, or one of its later sessions. Main
     // knows which chat it belongs to, and the chat opens whole.
     if (!s.key && s.id && !(s.segments?.length > 1)) {

@@ -195,7 +195,7 @@ export function closeRoutineEditor(surface) {
 // ------------------------------------------------------------ actions
 
 export const routineById = (id) => state.data?.routines?.find((r) => r.id === id) || null;
-// The run going in a chat this window holds, if any: the Board's Routine chip.
+// The run going in a chat this window holds, if any.
 export const runOfChat = (key) => (key ? (state.data?.open || []).find((e) => e.chat === key) || null : null);
 export const teammateRoutines = (teammate) => (state.data?.routines || []).filter((r) => r.teammate === teammate);
 

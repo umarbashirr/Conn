@@ -61,14 +61,13 @@ import { useCatalog } from './useCatalog';
 import { useProject } from './useProject';
 import { useSettings, useUpdates } from './useSettings';
 import { enterFullPage, leaveFullPage, runCommand, toast } from '../app.js';
-import { BoardPage, ChatSheetHead } from '@/components/board-page';
 import { PipelinesDialog, pipelinesModal } from '@/components/pipelines-page';
 import { PipelineDialog } from '@/components/pipeline-dialog';
 import { ScheduleDialog, scheduleModal } from '@/components/schedule-page';
 import { HomePage } from '@/components/home-page';
 import { RoutineDialog } from '@/components/routine-dialog';
 import { SkillProposalCard } from '@/components/skill-proposal-card';
-import { boardState, getBoardVersion, lastSpace, rememberSpace, setPage, showPage, subscribeBoard } from './shell/board-store.js';
+import { getPageVersion, lastSpace, pageState, rememberSpace, setPage, showPage, subscribePages } from './shell/page-store.js';
 import { publish, showAgent } from './shell/agents-store.js';
 import { setLayout } from './shell/layout-store.js';
 import { ChatMenu, PanelToggle, SessionToggle, SidebarButton } from './shell/HeaderTools';
@@ -436,11 +435,11 @@ export default function App() {
     set({ notices: { whatsNew: whatsNew.version } });
     setWhatsNew(null);
   }, [whatsNew, set]);
-  // Home or the Board, in the chat's place, with the rail left up. Settings,
+  // Home, in the chat's place, with the rail left up. Settings,
   // the Marketplace, Pipelines, Schedule and Usage are modals over whichever
   // is up.
-  useSyncExternalStore(subscribeBoard, getBoardVersion, getBoardVersion);
-  const page = boardState().page;
+  useSyncExternalStore(subscribePages, getPageVersion, getPageVersion);
+  const page = pageState().page;
   useLayoutEffect(() => {
     if (page) enterFullPage();
     else leaveFullPage();
@@ -455,7 +454,7 @@ export default function App() {
     if (launched.current || !teammatesState().loaded) return;
     launched.current = true;
     const last = lastSpace();
-    if (teammatesState().list.length && last !== 'chats' && !boardState().page) setPage('home');
+    if (teammatesState().list.length && last !== 'chats' && !pageState().page) setPage('home');
   }, [teammatesVersion]);
   // Remembered from then on; the other pages are visits, not a space to
   // come back to.
@@ -598,9 +597,7 @@ export default function App() {
       ]);
     window.sendToAgent = (t) => agent.send(t);
     window.connChat = {
-      // `keepPage` is the Board's sheet: the chat opens beside the lanes and
-      // the Board stays. Everything else opening a chat wants it on screen.
-      open: (chat, { keepPage = false } = {}) => { if (!keepPage) showChat(); return agent.open(chat); },
+      open: (chat) => { showChat(); return agent.open(chat); },
       // The spaces rail's Chats: back from whichever page is up.
       home: showChat,
       newChat: (dir) => { showChat(); return agent.reset(dir); },
@@ -645,7 +642,6 @@ export default function App() {
       spawn: agent.spawn,
       sendTo: agent.sendTo,
       chatOf: agent.chatOf,
-      board: (show) => showPage('board', show),
       // Home: the whole team at a glance, the spaces rail's first item.
       // (`home` above is the rail's Chats, named before Home existed.)
       teamHome: (show) => showPage('home', show),
@@ -716,8 +712,7 @@ export default function App() {
   }, [agent.send, agent.sendTo, agent.spawn, agent.chatOf, agent.open, agent.reset, agent.startTeammate, agent.clear, agent.removeChat, agent.renameChat, agent.stopTeamMessages, agent.decide, showChat, dictation.toggle, exportChat, copyLastReply]);
 
   // Escape also stops the turn when focus is nowhere or in the transcript,
-  // wherever the transcript is drawn. On the Board, Escape closes the sheet
-  // and then the Board, so a turn in the sheet is stopped from its composer.
+  // wherever the transcript is drawn. With a page up, Escape is the page's.
   useEffect(() => {
     if (!agent.busy || page) return undefined;
     const onKey = (e) => {
@@ -965,9 +960,7 @@ export default function App() {
     </>
   );
 
-  // The chat under its header. It is drawn as the main view or in the Board's
-  // sheet, never both, so the transcript, the composer, its draft and the turn
-  // are the chat's own wherever it is.
+  // The chat under its header.
   const chat = (
     <>
       {!peeking && transcript}
@@ -1004,19 +997,6 @@ export default function App() {
 
   if (page === 'home') return <>{dialogs}<HomePage /></>;
 
-  if (page === 'board') {
-    const sheet = boardState().selected?.where === 'here' && (
-      <>
-        <ChatSheetHead title={agent.title} project={agent.project}>
-          {agent.busy && <TurnClock since={agent.startedAt} />}
-          {!empty && <SessionToggle />}
-        </ChatSheetHead>
-        {chat}
-        {!empty && <SessionPanel agent={agent} />}
-      </>
-    );
-    return <>{dialogs}<BoardPage chat={sheet || null} /></>;
-  }
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-background text-foreground">
@@ -2240,7 +2220,7 @@ function RoutineToolRow({ item }) {
         {r && !sending && (
           <>
             <button type="button" className="shrink-0 cursor-pointer text-fg-2 underline-offset-2 hover:underline" onClick={() => {
-              if (r.teammate === teammatesState().active && !boardState().page) {
+              if (r.teammate === teammatesState().active && !pageState().page) {
                 runCommand('teammate', true);
                 editRoutine(r.id, 'profile');
               } else {

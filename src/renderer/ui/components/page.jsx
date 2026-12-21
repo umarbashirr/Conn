@@ -1,13 +1,12 @@
-/* What the pages are built from: Home and the Board in the sheet, and
+/* What the pages are built from: Home in the sheet, and
    Settings, the Marketplace, Usage, Pipelines and Schedule in their modals.
    A strip along the top that drags the window and leaves the window buttons
    their corner, a title with one line under it and the page's own buttons at
    the right, and groups of rows in bordered cards. */
+import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
-/* One column for every page, so Home and the Board put their titles and
-   actions on the same lines. It is centred in the sheet and both pages share
-   the one max width, so a title sits at the same x on each. Left-aligned, a
+/* One column for every page, centred in the sheet. Left-aligned, a
    sheet wider than the column (the conversation list put away, a large
    window) left an empty band down the right. Settings is narrower, rows of
    text and a control, and starts at its own gutter. */
@@ -103,4 +102,30 @@ export function Seg({ value, onChange, options, label }) {
       ))}
     </div>
   );
+}
+
+/* What a page in the chat's place shares: toasts land below its header
+   rather than on its buttons, unless it places them itself (null), and Escape
+   is the page's unless focus is in a field, a dialog or a menu, which have
+   their own. */
+export function usePageEscape(onEscape, toastTop = '84px') {
+  const latest = useRef(onEscape);
+  latest.current = onEscape;
+  useEffect(() => {
+    if (!toastTop) return undefined;
+    const root = document.documentElement.style;
+    root.setProperty('--toast-top', toastTop);
+    return () => root.removeProperty('--toast-top');
+  }, [toastTop]);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const t = e.target;
+      if (t instanceof Element && t.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="menu"]')) return;
+      e.preventDefault();
+      latest.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 }

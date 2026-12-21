@@ -3,10 +3,9 @@
    Teammates are bots that work on their own, so the first thing to see is
    the team, not a chat: what waits on you, from every teammate, answerable
    here where the card allows it; one card per teammate saying what it is
-   doing; what runs next; and what the team finished lately. The Board stays
-   the power user's lane view of every chat; this is the team's.
+   doing; what runs next; and what the team finished lately.
 
-   It takes the chat's place the way the Board does, with the list left up,
+   It takes the chat's place with the list left up,
    and Escape goes back to the chats. Every number on it comes from the
    stores that already follow it (teammate-status.js reads them), so Home,
    the list and the Schedule page never disagree. */
@@ -24,7 +23,7 @@ import { TeammateCard } from '@/components/teammate-card';
 import { comingUp, countdown, recentlyDone } from '@/lib/home';
 import { cn } from '@/lib/utils';
 import { openTeammate } from '../shell/Rail.jsx';
-import { setPage } from '../shell/board-store';
+import { setPage } from '../shell/page-store';
 import { computerOf, getComputersVersion, loadComputer, subscribeComputers } from '../shell/computers-store.js';
 import { getRailVersion, relative, subscribeRail, teammateChats, teammateLatest } from '../shell/rail-store';
 import { getRecallVersion, loadToday, startRecall, subscribeRecall } from '../shell/recall-store.js';
@@ -41,7 +40,7 @@ import { MessageSquareIcon } from 'lucide-react';
 import { needsNow, teammateStatus } from '../shell/teammate-status.js';
 import { getTeammatesVersion, openEditor, subscribeTeammates, teammateById, teammatesState } from '../shell/teammates-store.js';
 import { soon, zoneOf } from '../../../shared/routine.js';
-import { usePageEscape } from './board-page';
+import { usePageEscape } from './page';
 
 // How often what it spent today is asked for again while Home is up.
 const SPEND_EVERY = 60 * 1000;

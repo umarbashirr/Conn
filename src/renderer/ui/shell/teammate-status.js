@@ -5,8 +5,7 @@
 
    Nothing is kept here. It reads the stores that already follow each part
    (the rail's chats with their live half, the teammates' messages, the
-   routines, the computers, the skills) every time it is asked, the way the
-   Board reads the rail. */
+   routines, the computers, the skills) every time it is asked. */
 'use strict';
 import { liveChats, teammateChats, latestTeammateChat, teammateState } from './rail-store';
 import { openCards } from './actions-store.js';

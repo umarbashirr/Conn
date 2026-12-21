@@ -6,7 +6,7 @@
    clock (`data.now`, which a test can move), never the window's, so the now
    line, Upcoming and the past marks agree with what main decided.
 
-   A run that needs the person is also amber in the list, the Board and Needs
+   A run that needs the person is also amber in the list and Needs
    you; this page is the record, the place a run is looked up afterwards. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {

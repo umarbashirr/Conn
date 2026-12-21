@@ -199,7 +199,7 @@ function readRun(id) {
 
 /* The runs this window may show and drive: its own, and any whose window has
    gone, which are this window's to pick up. A run another live window is
-   driving is that window's, and its chats are on the Board through it. */
+   driving is that window's. */
 function listRuns({ pid = process.pid } = {}) {
   const dir = runsDir();
   let names = [];

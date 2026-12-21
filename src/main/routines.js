@@ -492,8 +492,8 @@ function createRoutines({
       upcoming,
       week,
       runs,
-      // Every run still going, wherever its due time falls: the Board's
-      // Routine chip and the list's preview read these.
+      // Every run still going, wherever its due time falls: the list's
+      // preview reads these.
       open: ledger.filter((e) => OPEN_STATES.has(e.state) && (e.pid === process.pid || isAlive(e.pid))).map((e) => ({ ...e })),
       counts: counts(),
     };

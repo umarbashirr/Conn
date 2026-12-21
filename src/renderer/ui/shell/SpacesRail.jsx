@@ -1,8 +1,8 @@
 /* The spaces rail: the thin strip on the window's ground, left of the sheet.
 
    The Conn mark opens the app menu, which carries everything the menu bar
-   used to (File, Edit, View, Help). Below it the spaces: Home, Chats, the
-   Board, Pipelines and the Schedule. At the bottom whether routines run in
+   used to (File, Edit, View, Help). Below it the spaces: Home, Chats,
+   Pipelines and the Schedule. At the bottom whether routines run in
    the background (once there are routines), the Marketplace, Settings, the update
    button while there is one to act on, and Usage.
 
@@ -18,7 +18,6 @@ import {
   FolderOpenIcon,
   GaugeIcon,
   HouseIcon,
-  LayoutDashboardIcon,
   LoaderCircleIcon,
   FolderIcon,
   UsersRoundIcon,
@@ -48,7 +47,7 @@ import { formatChord, keyOf } from '@/lib/keys';
 import { runCommand, userZoom } from '../../app.js';
 import { onProject, openFolder, openRecent, project, shortPath } from '../../project.js';
 import { useSettings, useUpdates } from '../useSettings';
-import { boardState, getBoardVersion, needsHere, subscribeBoard } from './board-store';
+import { getPageVersion, pageState, subscribePages } from './page-store';
 import { chosenEditor, editors, getEditorsVersion, loadEditors, openEditor, subscribeEditors } from './editors-store';
 import { syncPaneCover } from './pane-cover';
 import { PlanMeters, usePlans } from './plan-meters';
@@ -482,13 +481,13 @@ function RoutinesBackground() {
 }
 
 export default function SpacesRail() {
-  useSyncExternalStore(subscribeBoard, getBoardVersion, getBoardVersion);
+  useSyncExternalStore(subscribePages, getPageVersion, getPageVersion);
   useSyncExternalStore(subscribeRail, getRailVersion, getRailVersion);
   useSyncExternalStore(subscribeRuns, getRunsVersion, getRunsVersion);
   useSyncExternalStore(subscribeRoutines, getRoutinesVersion, getRoutinesVersion);
   const { settings } = useSettings();
 
-  const page = boardState().page;
+  const page = pageState().page;
   const marketplaceOpen = marketplaceModal.use() !== null;
   const setting = settingsModal.use() !== null;
   const pipelinesOpen = pipelinesModal.use() !== null;
@@ -504,9 +503,9 @@ export default function SpacesRail() {
   const plans = usePlans();
   const usageOn = useUsageOpen();
   const showList = (which) => { setRailFilter(which); window.connChat?.home?.(); };
-  // The Board's Needs-you lane for this window.
-  const needs = needsHere();
   const going = runsState().runs.filter(isGoing).length;
+  // Runs stopped at a gate, waiting for your Continue.
+  const gated = runsState().runs.filter((r) => r.status === 'waiting').length;
   // Routine runs waiting on you (amber), going (quiet), and whether runs
   // were missed since the page was last opened (an info dot).
   const sched = scheduleCounts();
@@ -562,21 +561,15 @@ export default function SpacesRail() {
         </Space>
         </div>
         <div data-tour="spaces-work" className="flex flex-col items-center gap-1">
-        {/* Every agent in every window on one page, sorted by what each
-            wants from you. The count is this window's Needs-you lane. */}
-        <Space
-          label="Board: every agent at once (Ctrl+Shift+M)"
-          active={page === 'board'}
-          onClick={() => window.connChat?.board()}>
-          <LayoutDashboardIcon />
-          <Count n={needs} slot="board-needs" title={`${needs} ${needs === 1 ? 'chat needs' : 'chats need'} you`} />
-        </Space>
         <Space
           label="Pipelines: runs, and starting one"
+          title={gated ? `Pipelines: ${gated} ${gated === 1 ? 'run waits' : 'runs wait'} for you` : undefined}
           active={pipelinesOpen}
           onClick={() => window.connChat?.pipelines()}>
           <WorkflowIcon />
-          <Count n={going} slot="pipelines-going" tone="quiet" title={`${going} ${going === 1 ? 'run' : 'runs'} going`} />
+          {gated
+            ? <Count n={gated} slot="pipelines-needs" title={`${gated} ${gated === 1 ? 'run waits' : 'runs wait'} at a gate`} />
+            : <Count n={going} slot="pipelines-going" tone="quiet" title={`${going} ${going === 1 ? 'run' : 'runs'} going`} />}
         </Space>
         <Space
           label="Schedule: routines and their runs"

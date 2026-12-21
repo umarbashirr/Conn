@@ -139,7 +139,7 @@ export function watchNet(s, providers = new Map()) {
   return { stop: () => { clearInterval(timer); const all = [...seen.values()]; return { bad: all.filter((x) => x.bad), app: all.filter((x) => !x.bad) }; } };
 }
 
-/* A claude that knows only what the Board asks of it: `agents --json`,
+/* A claude that knows only `agents --json`,
    `logs <id>` and `stop <id>`, answered from a sessions file it rewrites on a
    stop. Every call is logged, one JSON line each. It replaces the real claude
    linked onto PATH above, so call it before boot for a run that needs no real

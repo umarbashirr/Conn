@@ -83,7 +83,7 @@ const { createMirror } = require('./recall/mirror');
 const { createRecall } = require('./recall/recall');
 const { createEmbedder } = require('./recall/embedder');
 const { readThread: replayThread } = require('../shared/replay');
-const { cleanSegments, collapseRows, foldHits, followers, persistable, recordOf, stitch } = require('../shared/chat-segments');
+const { collapseRows, foldHits, followers, persistable, recordOf, stitch } = require('../shared/chat-segments');
 const { mayApplyModel } = require('../shared/model-pick');
 const { carriesHandoff, unwrapHandoff, wrapMessage } = require('../shared/handoff');
 const { CANVAS_ID, CANVAS_DIR, boardDir } = require('../shared/canvas');
@@ -122,7 +122,7 @@ const { exportChat } = require('./chat-export');
 const { LANDS_WITHIN } = require('./history');
 const { createAgentSearch } = require('./search-handler');
 const planLimits = require('./plan-limits');
-const { createBoard } = require('./board');
+const { createPeers } = require('./peers');
 const pipelines = require('./pipelines');
 // What the CLI takes for --effort. Anything else is refused rather than passed on.
 const EFFORT = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -168,9 +168,9 @@ let paneSeq = 0;
 // chat that is working keeps working while you read another one, which is the
 // whole reason this is a map and not a single session.
 const sessions = new Map();
-// The Board's view past this window: other windows' chats and the CLI's own
-// sessions. This window's cards are whatever its renderer last published.
-const board = createBoard({ claudeBin: () => claudeBinary() });
+// The sessions other Conn windows have live, so a routine or a team message
+// never resumes a chat another window is driving.
+const peers = createPeers();
 let bridge = null;
 let registry = null;
 // Set once the vault opens, in registerIpc. OpenCode asks for the key at each
@@ -2806,8 +2806,7 @@ const teamMessages = createTeamMessages({
   modeOf: (chat) => modeOfChat(chat),
   // The sessions other windows are running, so a message does not resume a
   // second agent on the same transcript here.
-  elsewhere: async () => (await board.peers()).flatMap((p) => (p.cards || [])
-    .flatMap((c) => [c.session, ...(c.segments || []).map((x) => x.session)]).filter(Boolean)),
+  elsewhere: () => peers.sessions(),
   emit: (event, payload) => send(`team:${event}`, payload),
   // Work started while answering a request holds the reply (phase 6c).
   workOwedFor: (request) => delegations.owedFor(request),
@@ -2865,8 +2864,7 @@ const routineRelay = createRelay({
 // along, so a kept chat live elsewhere is not resumed here a second time.
 async function relayRun(payload) {
   const busyElsewhere = await Promise.race([
-    board.peers().then((peers) => peers.flatMap((p) => (p.cards || [])
-      .flatMap((c) => [c.session, ...(c.segments || []).map((x) => x.session)]).filter(Boolean))).catch(() => []),
+    peers.sessions().catch(() => []),
     new Promise((r) => setTimeout(() => r([]), 1500)),
   ]);
   return routineRelay.forward({ ...payload, elsewhere: busyElsewhere });
@@ -4742,16 +4740,6 @@ function registerIpc() {
   // Every open project, because the rail is one list of folders now rather than
   // one folder's list. Each transcript is read once and its title cached, so the
   // cost of a refresh is a readdir and a stat per project.
-  // The Board. This window's cards come from its own renderer and are kept
-  // here only so the other windows can read them over the bridge.
-  ipcMain.handle('board:publish', (_e, { cards } = {}) => ({ ok: true, count: board.publish(cards) }));
-  ipcMain.handle('board:peers', () => board.peers());
-  ipcMain.handle('board:openPeer', (_e, { pid, card } = {}) => board.openOn(Number(pid), card));
-  ipcMain.handle('board:outside', () => board.outside());
-  ipcMain.handle('board:logs', (_e, { id } = {}) => board.logs(id));
-  ipcMain.handle('board:stop', (_e, { id } = {}) => board.stop(id));
-  ipcMain.handle('board:remove', (_e, { id } = {}) => board.remove(id));
-
   // Pipelines. The files are read fresh on every list, so an edit shows on the
   // next open. A folder this window does not have open gets only yours.
   ipcMain.handle('pipelines:list', (_e, { dir } = {}) => {
@@ -5061,7 +5049,7 @@ function registerIpc() {
   // an id. Ownership is learned here too, so a session the rail has not listed
   // yet still reads through the right agent.
   // The chat a session id belongs to, for a caller that holds only an id: a
-  // Board card, a pipeline stage. A later session of a switched chat answers
+  // pipeline stage, a routine run. A later session of a switched chat answers
   // with the chat's first one, so it is never opened as a chat of its own.
   ipcMain.handle('agent:segmentsOf', (_e, { id } = {}) => recordOf(chatSegments.all(), id));
   ipcMain.handle('agent:setSegments', (_e, { head, segments } = {}) => {
@@ -5784,37 +5772,16 @@ app.whenReady().then(async () => {
       win.show();
       win.focus();
     },
-    board: {
-      cards: () => board.cards(),
-      // Another window's Board picked one of this window's chats. The window
-      // comes forward and the renderer opens the chat, the same as a click on
-      // its row in the rail.
-      open: (card) => {
-        if (!win || win.isDestroyed()) return { error: 'no window' };
-        // Only a chat this window holds, or a saved one in a folder it has
-        // open. A card can be a few seconds old, and a chat deleted since must
-        // not come back as an empty one under a folder nobody opened.
-        const key = typeof card?.key === 'string' ? card.key : null;
-        const dir = typeof card?.project === 'string' && card.project ? path.resolve(card.project) : null;
-        const held = !!key && chatProjects.has(key);
-        const saved = typeof card?.session === 'string' && !!card.session && !!dir && known(dir);
-        if (!held && !saved) return { error: 'That chat is not open in that window any more.' };
-        if (win.isMinimized()) win.restore();
-        win.show();
-        win.focus();
-        const text = (v, max = 500) => (typeof v === 'string' && v ? v.slice(0, max) : null);
-        // A chat that changed agent comes with its sessions, so it opens whole
-        // here even before this window's rail has listed it.
-        const segments = cleanSegments(card?.segments);
-        send('board:open', {
-          key: text(card?.key, 200),
-          session: text(card?.session, 200),
-          project: text(card?.project),
-          title: text(card?.title),
-          ...(segments && { segments: segments.map(({ provider: p, session }) => ({ provider: p, session })) }),
-        });
-        return { ok: true };
-      },
+    // The sessions this window is running, each chat's earlier agents'
+    // included, for another window about to resume one (peers.js).
+    sessions: () => {
+      const out = new Set();
+      for (const a of sessions.values()) {
+        if (a.closed || !a.sessionId) continue;
+        out.add(a.sessionId);
+        for (const seg of recordOf(chatSegments.all(), a.sessionId)?.segments || []) if (seg?.session) out.add(seg.session);
+      }
+      return [...out];
     },
     ...(bridgeDev ? {
       // The scheduler's clock, moved for a test (routines.js). Unpackaged

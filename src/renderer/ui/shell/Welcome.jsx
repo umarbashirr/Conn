@@ -9,15 +9,15 @@ import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { needsFolder, onProject, openFolder, openRecent, project, shortPath } from '../../project.js';
 import { subscribeRail } from './rail-store';
-import { boardState, subscribeBoard } from './board-store';
+import { pageState, subscribePages } from './page-store';
 
 export default function Welcome() {
   const [, bump] = useState(0);
   useEffect(() => onProject(() => bump((n) => n + 1)), []);
   useEffect(() => subscribeRail(() => bump((n) => n + 1)), []);
-  useEffect(() => subscribeBoard(() => bump((n) => n + 1)), []);
+  useEffect(() => subscribePages(() => bump((n) => n + 1)), []);
 
-  if (!needsFolder() || boardState().page === 'home') return null;
+  if (!needsFolder() || pageState().page === 'home') return null;
 
   const recents = project.recents.slice(0, 6);
 

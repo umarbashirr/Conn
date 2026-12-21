@@ -54,18 +54,6 @@ contextBridge.exposeInMainWorld('conn', {
     onState: on('win:state'),
   },
 
-  // The Board: every chat in every window, and Claude Code outside Conn.
-  board: {
-    publish: (cards) => ipcRenderer.invoke('board:publish', { cards }),
-    peers: () => ipcRenderer.invoke('board:peers'),
-    openPeer: (pid, card) => ipcRenderer.invoke('board:openPeer', { pid, card }),
-    outside: () => ipcRenderer.invoke('board:outside'),
-    logs: (id) => ipcRenderer.invoke('board:logs', { id }),
-    stop: (id) => ipcRenderer.invoke('board:stop', { id }),
-    remove: (id) => ipcRenderer.invoke('board:remove', { id }),
-    // Another window's Board asked this one to open a chat.
-    onOpen: on('board:open'),
-  },
 
   // Saved pipelines, and the runs of them this window may drive.
   pipelines: {

@@ -338,29 +338,6 @@ export function openStage(run, stage) {
   window.connChat?.open({ id: stage.session, project: run.project, title: `${nameOf(run)} · ${stage.title}` });
 }
 
-// ------------------------------------------------------------ for the Board
-
-/* The chat a run is waiting on you in, so the Board can put that chat in
-   Needs you even though its turn is over. Keyed by chat key. */
-export function gatedChats() {
-  const out = new Map();
-  for (const run of state.runs) {
-    if (run.status !== 'waiting') continue;
-    const st = run.stages.find((s) => s.status === 'gated');
-    if (st?.chat) out.set(st.chat, { run: run.id, name: nameOf(run), stage: st.title });
-  }
-  return out;
-}
-
-// Which run and stage a chat belongs to, for its card.
-export function stageOfChat(key) {
-  for (const run of state.runs) {
-    const st = run.stages.find((s) => s.chat === key);
-    if (st) return { run: run.id, name: nameOf(run), stage: st.title };
-  }
-  return null;
-}
-
 if (typeof window !== 'undefined' && window.conn?.pipelines) {
   window.connPipelines = { open: openRunDialog };
   onTurnEnd((e) => { ended(e).catch((err) => console.error(err)); });

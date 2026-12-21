@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   BookmarkIcon, CalendarClockIcon, ClipboardIcon, CopyIcon, DownloadIcon, FileDownIcon, FileIcon, FolderIcon, FolderPlusIcon, FolderTreeIcon,
-  GaugeIcon, GitCompareIcon, GitForkIcon, GlobeIcon, InfoIcon, HouseIcon, LayoutDashboardIcon, MaximizeIcon, WorkflowIcon, MessageSquareIcon, PaletteIcon,
+  GaugeIcon, GitCompareIcon, GitForkIcon, GlobeIcon, InfoIcon, HouseIcon, MaximizeIcon, WorkflowIcon, MessageSquareIcon, PaletteIcon,
   MessageSquareOffIcon, PauseIcon, PlusIcon, RepeatIcon, RotateCwIcon, SettingsIcon, SquarePenIcon, SquareTerminalIcon, SunMoonIcon, TerminalIcon, ZapIcon,
   SparklesIcon,
   SignpostIcon,
@@ -52,7 +52,6 @@ const COMMANDS = [
   { name: 'home', bind: 'home', label: 'Open home', icon: HouseIcon },
   { name: 'setup', label: 'Set up Conn', icon: SparklesIcon },
   { name: 'tours', label: 'Take a tour', icon: SignpostIcon },
-  { name: 'board', bind: 'board', label: 'Board', icon: LayoutDashboardIcon },
   { name: 'pipelines', label: 'Pipelines', icon: WorkflowIcon },
   { name: 'runPipeline', label: 'Run pipeline', icon: WorkflowIcon },
   { name: 'schedule', bind: 'schedule', label: 'Open schedule', icon: CalendarClockIcon },

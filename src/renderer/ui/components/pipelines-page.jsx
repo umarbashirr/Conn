@@ -4,7 +4,7 @@
    put away a finished one. A stage opens its chat.
 
    It opens as a modal over whatever is on screen. A run stopped at a gate is
-   also on the Board, in Needs you, because that is where you look for what is
+   also in Needs you, because that is where you look for what is
    waiting on you.
 
    Until the person has run a pipeline once (main's ranOnce: the runs folder

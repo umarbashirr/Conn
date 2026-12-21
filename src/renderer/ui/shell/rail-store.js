@@ -260,7 +260,7 @@ const newest = (list) => list.reduce((max, s) => (s.at > max ? s.at : max), 0);
 
 /* The folders in the order they are drawn, each with its chats, newest first.
    Search runs across all of them at once. Every chat is in it, a teammate's
-   included, because the Board, the palette and the pipelines all read it;
+   included, because the palette and the pipelines read it;
    the rail alone asks for the folders without them, since it draws those
    under the teammate. */
 export function grouped(filter = '', { teammates = true } = {}) {
@@ -306,7 +306,7 @@ export function grouped(filter = '', { teammates = true } = {}) {
       dir: folder.dir,
       name: folder.name,
       folderless: folder.folderless,
-      // A teammate's own folder: its chats are here for the Board, the
+      // A teammate's own folder: its chats are here for the
       // palette and the pipelines, but the rail does not draw it as a project.
       own: folder.own,
       rows: open,

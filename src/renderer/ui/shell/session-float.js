@@ -1,7 +1,7 @@
 /* Whether Session details show. In the chat's main view they are a column
    docked on the chat's right, open by default and remembered, the way the
    conversation list is on the left. Where there is no room for a column (a
-   narrow pane, the Board's chat sheet) they float over the chat's right
+   narrow pane) they float over the chat's right
    corner instead, shut until asked for and put away by Escape or a click
    outside. The header's button, the `…` item, the palette and `conn`
    commands flip whichever of the two applies. */
