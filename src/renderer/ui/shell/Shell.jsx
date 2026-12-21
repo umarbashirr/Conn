@@ -105,15 +105,16 @@ const RAIL_DEFAULT = 280;
 const RAIL_MAX = 420;
 const PANE_FLOOR = 300;
 const HANDLE = 1;
-// What the window spends outside the sheet: the spaces rail, the inset on the
-// right and the sheet's two border pixels.
+// What the window spends outside the sheet before it mounts: the spaces rail,
+// the inset on the right and the sheet's two border pixels. Once it is up its
+// own width is read, since the inset differs between the themes.
 const SHEET_CHROME = 52 + 8 + 2;
 const WIDE_ENOUGH_FOR_RAIL_BESIDE_COLUMN = RAIL_MAX + HANDLE + PANE_FLOOR + HANDLE + PANE_FLOOR;
 
 // Zoomed in, a narrow window can have fewer CSS pixels than two full floors,
 // and the library keeps a column it cannot fit collapsed at 1 px.
 const paneFloorFor = (width) => Math.min(PANE_FLOOR, Math.floor((width - 2 * HANDLE) / 2));
-const sheetWidth = () => innerWidth - SHEET_CHROME;
+const sheetWidth = () => document.getElementById('sheet')?.clientWidth ?? innerWidth - SHEET_CHROME;
 
 // ----------------------------------------------------------------- the tabs
 

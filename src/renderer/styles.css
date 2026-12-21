@@ -266,6 +266,10 @@ kbd {
   overflow: hidden;
   -webkit-app-region: no-drag;
 }
+/* In dark the sheet sits closer to the window's right and bottom edges, a card
+   laid on the frame. Its hairline is nearly gone there, so the darker ground
+   showing round it is what draws the edge. */
+[data-theme="dark"] #sheet { margin: 8px 4px 4px 0; }
 #sheet [data-drag] { -webkit-app-region: drag; }
 #sheet [data-drag] :is(button, input, textarea, select, a, [role="button"], [role="tab"], [role="combobox"], [contenteditable]) { -webkit-app-region: no-drag; }
 
