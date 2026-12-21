@@ -1899,7 +1899,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   agent.githubAccess = githubAccess;
   agent.gmailAccess = gmailAccess;
   sessions.set(chat, agent);
-  const tracer = createTracer({ chat, provider: runs, model: runs === 'claude' && prefs.model === 'default' ? null : prefs.model, session: () => agent.sessionId });
+  const tracer = createTracer({ chat, provider: runs, model: () => agent.model, session: () => agent.sessionId });
 
   // A turn ending or the account saying its limits moved: the rail's plan
   // meters read again.

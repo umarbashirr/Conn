@@ -50,10 +50,13 @@ function errorOf(result, provider, failure) {
   return classify.stopped(provider, result.subtype);
 }
 
+/* `model` is the session's model now, or a function that says it: a picker
+   switch mid-session changes it without a new init message. */
 function createTracer({ chat, provider, model = null, session = () => null, now = Date.now, newId } = {}) {
   let turn = null;
   let base = { in: 0, out: 0, cache: 0 };
-  let current = model;
+  let started = null;
+  const modelNow = () => (typeof model === 'function' ? model() : model) || started;
   const id = newId || ((at) => `${dayOf(at)}-${crypto.randomBytes(4).toString('hex')}`);
 
   const begin = (at) => ({ first: at, mark: at, steps: [], open: new Map(), failure: {} });
@@ -80,7 +83,7 @@ function createTracer({ chat, provider, model = null, session = () => null, now 
       chat,
       session: session() || null,
       provider: provider || null,
-      model: current || answered || null,
+      model: modelNow() || answered || null,
       started: ms > 0 ? Math.min(t.first, at - ms) : t.first,
       ended: at,
       tokens,
@@ -121,7 +124,7 @@ function createTracer({ chat, provider, model = null, session = () => null, now 
   function feed(msg) {
     if (!msg || typeof msg !== 'object') return null;
     const at = now();
-    if (msg.type === 'system' && msg.subtype === 'init' && msg.model) current = msg.model;
+    if (msg.type === 'system' && msg.subtype === 'init' && msg.model) started = msg.model;
     turn ||= begin(at);
     if (msg.type === 'result') return end(msg, at);
     if (msg.type === 'assistant') assistant(msg, at);
@@ -130,7 +133,7 @@ function createTracer({ chat, provider, model = null, session = () => null, now 
     return null;
   }
 
-  return { feed, setModel: (m) => { current = m || current; } };
+  return { feed };
 }
 
 /* One file per day, appended to with one write, so windows never merge. */
