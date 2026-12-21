@@ -15,6 +15,7 @@ const { DEFAULT_ENGINE } = require('../shared/search-engines');
 const { ACCENTS, DEFAULT_ACCENT } = require('../shared/accents');
 const { ZOOM_BASE, nearestStep } = require('../shared/zoom');
 const { PER_HOUR_MAX } = require('../shared/team-message');
+const { isAccelerator } = require('../shared/accelerator');
 
 const FILE = path.join(DIR, 'settings.json');
 
@@ -180,6 +181,18 @@ const DEFAULTS = {
     reviewPauseAt: 90,
     indexPaused: false,
   },
+  // The Conn bar and the teammate rail (overlays.js): small always-on-top
+  // windows over the desktop. `idleVisible` keeps a small Conn mark up when
+  // nothing is happening; `display` is where they go; `hideShortcut` is an
+  // Electron accelerator that hides and shows both, empty for none.
+  desktop: {
+    bar: true,
+    rail: true,
+    idleVisible: false,
+    edge: 'right',
+    display: 'primary',
+    hideShortcut: 'CommandOrControl+Alt+O',
+  },
   // Which editor the toolbar button opens. Empty until someone picks one, and
   // ignored if that editor is no longer installed.
   editor: {
@@ -252,6 +265,7 @@ const DEFAULTS = {
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
+
 // The chat font's default before the UI face was Inter. Every write saves the
 // whole tree, so files carry it even for people who never picked a font.
 const OLD_CHAT_SANS = 'ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif';
@@ -299,6 +313,9 @@ function normalize(raw) {
   if (![50, 60, 70, 80, 90].includes(out.recall.shrinkAt)) out.recall.shrinkAt = DEFAULTS.recall.shrinkAt;
   if (!['auto', 'fresh', 'off'].includes(out.recall.shrink)) out.recall.shrink = DEFAULTS.recall.shrink;
   if (![0, 80, 90, 95].includes(out.recall.reviewPauseAt)) out.recall.reviewPauseAt = DEFAULTS.recall.reviewPauseAt;
+  if (!['left', 'right'].includes(out.desktop.edge)) out.desktop.edge = DEFAULTS.desktop.edge;
+  if (!['primary', 'cursor', 'all'].includes(out.desktop.display)) out.desktop.display = DEFAULTS.desktop.display;
+  if (out.desktop.hideShortcut && !isAccelerator(out.desktop.hideShortcut)) out.desktop.hideShortcut = DEFAULTS.desktop.hideShortcut;
   // Starting at login only means something while background mode is on.
   if (!out.routines.background) out.routines.openAtLogin = false;
   if (out.chat.fontFamily === OLD_CHAT_SANS) out.chat.fontFamily = DEFAULTS.chat.fontFamily;
@@ -369,4 +386,4 @@ function merge(base, partial) {
   return out;
 }
 
-module.exports = { Settings, DEFAULTS, FILE };
+module.exports = { Settings, DEFAULTS, FILE, normalize };
