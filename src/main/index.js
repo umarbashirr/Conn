@@ -2979,7 +2979,7 @@ const desktop = createOverlays({
       const res = await phoneTurn({ ...p, project, images: [], provider: p.teammate ? null : 'claude' });
       return res?.error ? res : { ...res, chat: p.chat };
     },
-    stop: ({ chat }) => interruptChat(chat),
+    stop: ({ chat }) => interruptChat(windowChatOf(chat)),
     run: ({ routine }) => {
       const res = routines.runNow(routine);
       return res.error ? res : { run: res.run };
@@ -2987,7 +2987,7 @@ const desktop = createOverlays({
     dismiss: ({ id }) => phoneTeam.dismiss(id),
     open: ({ chat }) => {
       showWindow();
-      if (chat) send('agent:reveal', { chat });
+      if (chat) send('agent:reveal', { chat: windowChatOf(chat) });
       return {};
     },
   },
@@ -3829,6 +3829,17 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
   }
 }
 
+/* The chat the phone or an overlay names by its first session
+   (h:<agent>:<session>), as the window knows it: a switched chat asks from
+   its newest session, not the one it is named by. Any other name is the
+   window's own. */
+function windowChatOf(chat) {
+  const named = typeof chat === 'string' && chat.startsWith('h:') && !sessions.has(chat)
+    ? chat.split(':').slice(2).join(':')
+    : null;
+  return (named && liveChatFor(chatSegments.get(named)?.at(-1).session || named)) || chat;
+}
+
 /* The person pressed Stop, in the window or on an overlay: a routine run in
    this chat is stopped, whether or not the agent still sends a result for
    the turn, and a project session's work turn reports the person stopped it. */
@@ -3846,19 +3857,15 @@ async function interruptChat(chat) {
    it names: only that chat's own cards can be answered by it, bridge cards
    included. Nothing an agent sends reaches here. */
 function deliverDecision({ chat, id, decision, input, from = null }) {
-  const named = typeof chat === 'string' && chat.startsWith('h:') && !sessions.has(chat)
-    ? chat.split(':').slice(2).join(':')
-    : null;
-  // A switched chat is asking from its newest session, not the one it is named by.
-  const held = named ? liveChatFor(chatSegments.get(named)?.at(-1).session || named) : null;
-  const owner = held || chat;
+  const owner = windowChatOf(chat);
   if (typeof owner !== 'string' || !owner) return false;
   if (settleBridge(id, decision, owner)) return true;
   const ok = sessions.get(owner)?.decide(id, decision, input) === true;
   if (ok) settleWaiting(owner);
   // The window draws its own answers; one from the phone or an overlay it
   // has to be told, or its copy of the card would wait for an answer already given.
-  if (ok && from) send('agent:decided', { chat: owner, id, decision });
+  // A question's answers ride along, so its settled card says what was picked.
+  if (ok && from) send('agent:decided', { chat: owner, id, decision, ...(input?.answers && { answers: input.answers }) });
   if (ok) phoneTeam?.dirty();
   // A project session's card answered anywhere: the relayed copy in its
   // teammate's chat goes, and the work line is no longer amber (phase 6c).
