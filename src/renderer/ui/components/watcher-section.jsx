@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { KINDS, KIND_IDS, LIMITS, problems } from '../../../shared/watcher.js';
 import { when } from '../../../shared/routine.js';
 import { openRun } from '../shell/team-jump';
+import { closeEditor } from '../shell/teammates-store.js';
 
 const api = () => window.conn?.watchers;
 
@@ -164,7 +165,7 @@ export function WatcherSection({ mate }) {
     load();
   };
   // The wake's chat, at its Watcher line (openRun finds it by the run id).
-  const open = (wake) => openRun({ id: wake.id, chat: wake.chat, teammate: mate.id, name: mate.name });
+  const open = (wake) => { closeEditor(); openRun({ id: wake.id, chat: wake.chat, teammate: mate.id, name: mate.name }); };
 
   return (
     <section data-slot="teammate-watchers" aria-labelledby="teammate-watchers-title" className="flex flex-col gap-2">
