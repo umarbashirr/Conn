@@ -16,7 +16,7 @@
        while the bundle loads, so the window is never blank. It is plain markup
        and CSS so it paints before any script runs; ui/main.jsx fades it out
        once the shell has drawn. The bots are teammate-bot.jsx's drawing, cut
-       into layers (feet, antenna, body, eyes, pupils) that move with
+       into layers (antenna, body, eyes, pupils) that move with
        transforms on HTML boxes: those run on the compositor, so the bots keep
        moving while the main thread is busy starting the app. Each layer is the
        bot's whole 92 by 92 frame, so a unit of the drawing is a pixel and a
@@ -43,7 +43,6 @@
     .bs-an { transform-origin: 46px 29px; }
     .bs-ey { transform-origin: 46px 47px; }
     .bs-bot i.bs-sh { inset: auto; left: 28px; top: 84.4px; width: 36px; height: 5.2px; border-radius: 50%; background: var(--bs-shadow); }
-    .bs-ft { fill: color-mix(in oklab, var(--c) 72%, black); }
     .bs-an path { stroke: color-mix(in oklab, var(--c) 72%, black); stroke-width: 2.6; stroke-linecap: round; fill: none; }
     .bs-an circle { fill: color-mix(in oklab, var(--c) 80%, white); }
     .bs-g0 { stop-color: color-mix(in oklab, var(--c) 66%, white); }
@@ -52,20 +51,18 @@
     .bs-rim { fill: none; stroke: rgb(255 255 255 / .16); stroke-width: 1.2; }
     .bs-cheek { fill: #ff7d9b; opacity: .4; }
     .bs-mouth { fill: none; stroke: #1c1c22; stroke-width: 2; stroke-linecap: round; }
-    .bs-word { position: absolute; left: -60px; width: 120px; top: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; font: 600 13px/1 "Inter Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: .01em; opacity: .5; animation: bs-fade .6s ease both; }
-    .bs-word svg { width: 16px; height: 16px; }
+    .bs-word { position: absolute; left: -60px; width: 120px; top: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; font: 600 13px/1 "Inter Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: .01em; animation: bs-fade .6s ease both; }
+    .bs-word svg { width: 18px; height: 18px; }
+    .bs-word span { opacity: .5; }
 
     /* Arriving: the two in the middle first, from either side, then the two
-       on the ends. Feet step and bodies lean into the walk, eyes ahead. */
+       on the ends. Bodies lean into the walk, eyes ahead. */
     .b1 .bs-in { animation: bs-in-l .95s cubic-bezier(.25,.7,.35,1) .06s both; }
     .b2 .bs-in { animation: bs-in-l .8s cubic-bezier(.25,.7,.35,1) both; }
     .b3 .bs-in { animation: bs-in-r .8s cubic-bezier(.25,.7,.35,1) both; }
     .b4 .bs-in { animation: bs-in-r .95s cubic-bezier(.25,.7,.35,1) .06s both; }
     @keyframes bs-in-l { from { translate: -36vw 0; } }
     @keyframes bs-in-r { from { translate: 36vw 0; } }
-    .bs-fl { animation: bs-step .14s ease-in-out 6 alternate; }
-    .bs-fr { animation: bs-step .14s ease-in-out .14s 5 alternate; }
-    @keyframes bs-step { to { translate: 0 -3px; } }
     .b1 .bs-tl, .b2 .bs-tl { animation: bs-lean-r 1s ease-out both; }
     .b3 .bs-tl, .b4 .bs-tl { animation: bs-lean-l 1s ease-out both; }
     @keyframes bs-lean-r { 0%, 70% { rotate: 7deg; } 85% { rotate: -3deg; } 100% { rotate: 0deg; } }
@@ -93,8 +90,6 @@
     .b2 .bs-an { animation: bs-b2-an var(--L) var(--D) infinite; }
     .b3 .bs-an { animation: bs-b3-an var(--L) var(--D) infinite; }
     .b4 .bs-an { animation: bs-b4-an var(--L) var(--D) infinite; }
-    .b1 .bs-fl { animation: bs-step .14s ease-in-out 6 alternate, bs-b1-fl var(--L) var(--D) infinite; }
-    .b1 .bs-fr { animation: bs-step .14s ease-in-out .14s 5 alternate, bs-b1-fr var(--L) var(--D) infinite; }
     .b1 .bs-pu { animation: bs-look-in-r 1.05s both, bs-b1-pu var(--L) var(--D) infinite; }
     .b2 .bs-pu { animation: bs-look-in-r .9s both, bs-b2-pu var(--L) var(--D) infinite; }
     .b3 .bs-pu { animation: bs-look-in-l .9s both, bs-b3-pu var(--L) var(--D) infinite; }
@@ -116,8 +111,6 @@
        knocked a step aside and wobbles back. */
     @keyframes bs-b1-mv { 0%, 34% { transform: none; animation-timing-function: ease-in; } 41% { transform: translateX(58px); animation-timing-function: ease-out; } 44.5% { transform: translateX(44px); } 53%, 100% { transform: none; } }
     @keyframes bs-b1-tl { 0%, 33%, 53%, 100% { transform: none; } 36% { transform: rotate(7deg); } 41% { transform: rotate(9deg); } 44% { transform: rotate(-6deg); } 48% { transform: rotate(2deg); } }
-    @keyframes bs-b1-fl { 0%, 34%, 41%, 100% { transform: none; } 35.75%, 39.25% { transform: translateY(-3px); } 37.5% { transform: none; } }
-    @keyframes bs-b1-fr { 0%, 34.9%, 41%, 100% { transform: none; } 36.6%, 40.1% { transform: translateY(-3px); } 38.4% { transform: none; } }
     @keyframes bs-b2-mv { 0%, 41% { transform: none; } 44.5% { transform: translateX(16px); } 48% { transform: translateX(10px); } 55%, 100% { transform: none; } }
     @keyframes bs-b2-tl { 0%, 41%, 53%, 100% { transform: none; } 43.5% { transform: rotate(11deg); } 46.5% { transform: rotate(-5deg); } 49.5% { transform: rotate(3deg); } }
 
@@ -158,7 +151,6 @@
     @media (prefers-reduced-motion: reduce) {
       #boot *, #boot *::before { animation: none !important; }
       #boot .bs-stage { animation: bs-fade .6s ease both !important; }
-      #boot .bs-word { opacity: .5; }
     }
   </style>
 </head>
@@ -169,8 +161,6 @@
       <div class="bs-bot b1" style="--c: #4f8cff"><div class="bs-in"><div class="bs-mv">
         <i class="bs-sh"></i>
         <div class="bs-hp"><div class="bs-tl">
-          <i class="bs-fl"><svg viewBox="-14 -17 92 92"><rect class="bs-ft" x="17" y="54" width="11" height="13" rx="5.5" /></svg></i>
-          <i class="bs-fr"><svg viewBox="-14 -17 92 92"><rect class="bs-ft" x="36" y="54" width="11" height="13" rx="5.5" /></svg></i>
           <i class="bs-an"><svg viewBox="-14 -17 92 92"><path d="M32 11V-6" /><circle cx="32" cy="-8" r="3.8" /></svg></i>
           <i><svg viewBox="-14 -17 92 92">
             <defs><linearGradient id="bs-g1" x1="0" y1="0" x2="1" y2="1"><stop class="bs-g0" offset="0" /><stop class="bs-g1" offset=".55" /><stop class="bs-g2" offset="1" /></linearGradient></defs>
@@ -187,8 +177,6 @@
       <div class="bs-bot b2" style="--c: hsl(var(--brand, 16 88.1% 50.6%))"><div class="bs-in"><div class="bs-mv">
         <i class="bs-sh"></i>
         <div class="bs-hp"><div class="bs-tl">
-          <i class="bs-fl"><svg viewBox="-14 -17 92 92"><rect class="bs-ft" x="17" y="54" width="11" height="13" rx="5.5" /></svg></i>
-          <i class="bs-fr"><svg viewBox="-14 -17 92 92"><rect class="bs-ft" x="36" y="54" width="11" height="13" rx="5.5" /></svg></i>
           <i class="bs-an"><svg viewBox="-14 -17 92 92"><path d="M32 12V-6" /><circle cx="32" cy="-8" r="3.8" /></svg></i>
           <i><svg viewBox="-14 -17 92 92">
             <defs><linearGradient id="bs-g2" x1="0" y1="0" x2="1" y2="1"><stop class="bs-g0" offset="0" /><stop class="bs-g1" offset=".55" /><stop class="bs-g2" offset="1" /></linearGradient></defs>
@@ -205,8 +193,6 @@
       <div class="bs-bot b3" style="--c: #f2b33d"><div class="bs-in"><div class="bs-mv">
         <i class="bs-sh"></i>
         <div class="bs-hp"><div class="bs-tl">
-          <i class="bs-fl"><svg viewBox="-14 -17 92 92"><rect class="bs-ft" x="17" y="54" width="11" height="13" rx="5.5" /></svg></i>
-          <i class="bs-fr"><svg viewBox="-14 -17 92 92"><rect class="bs-ft" x="36" y="54" width="11" height="13" rx="5.5" /></svg></i>
           <i class="bs-an"><svg viewBox="-14 -17 92 92"><path d="M32 9V-6" /><circle cx="32" cy="-8" r="3.8" /></svg></i>
           <i><svg viewBox="-14 -17 92 92">
             <defs><linearGradient id="bs-g3" x1="0" y1="0" x2="1" y2="1"><stop class="bs-g0" offset="0" /><stop class="bs-g1" offset=".55" /><stop class="bs-g2" offset="1" /></linearGradient></defs>
@@ -223,8 +209,6 @@
       <div class="bs-bot b4" style="--c: #34c779"><div class="bs-in"><div class="bs-mv">
         <i class="bs-sh"></i>
         <div class="bs-hp"><div class="bs-tl">
-          <i class="bs-fl"><svg viewBox="-14 -17 92 92"><rect class="bs-ft" x="17" y="54" width="11" height="13" rx="5.5" /></svg></i>
-          <i class="bs-fr"><svg viewBox="-14 -17 92 92"><rect class="bs-ft" x="36" y="54" width="11" height="13" rx="5.5" /></svg></i>
           <i class="bs-an"><svg viewBox="-14 -17 92 92"><path d="M32 12V-6" /><circle cx="32" cy="-8" r="3.8" /></svg></i>
           <i><svg viewBox="-14 -17 92 92">
             <defs><linearGradient id="bs-g4" x1="0" y1="0" x2="1" y2="1"><stop class="bs-g0" offset="0" /><stop class="bs-g1" offset=".55" /><stop class="bs-g2" offset="1" /></linearGradient></defs>
@@ -238,7 +222,7 @@
         </div></div>
       </div></div></div>
 
-      <div class="bs-word"><svg viewBox="0 0 24 24"><path d="M3.6 5.2 12.1 12 3.6 18.8" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" /><circle cx="19.05" cy="12" r="2.7" fill="#ff5a1f" /></svg>Conn</div>
+      <div class="bs-word"><svg viewBox="-5 -11 74 74" overflow="visible"><path d="M32 9V-4" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="-5.5" r="5" fill="#ff5a1f"/><path d="M16 8h32c6 0 10 4 10 10v26c0 6-4 10-10 10h-1c1 3 3 6 6 8-5 0-10-2-13-8H16c-6 0-10-4-10-10V18c0-6 4-10 10-10Z" fill="#ff5a1f"/><ellipse cx="23" cy="29" rx="7" ry="8.4" fill="#fff"/><circle cx="24" cy="30" r="4.2" fill="#15140f"/><circle cx="25.6" cy="28" r="1.4" fill="#fff"/><ellipse cx="41" cy="29" rx="7" ry="8.4" fill="#fff"/><circle cx="42" cy="30" r="4.2" fill="#15140f"/><circle cx="43.6" cy="28" r="1.4" fill="#fff"/><path d="M27.5 43q4.5 4 9 0" fill="none" stroke="#15140f" stroke-width="2.8" stroke-linecap="round"/></svg><span>Conn</span></div>
     </div>
   </div>
   <script type="module" src="./main.js"></script>
