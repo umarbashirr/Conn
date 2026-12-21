@@ -192,7 +192,9 @@ function TeammateMenu({ teammate, onDelete, pinFull }) {
    status line Home's card shows (teammate-status.js): what its chat is doing
    now, or the last thing it said, or what it runs next. What it runs on is a
    config fact, not a status, so it is only the line's tooltip. (The row's
-   own title stays the bare name: scripts read rows by it.) */
+   own title stays the bare name: scripts read rows by it.) The row does not
+   clip, so the face's antenna and a working face's thought bubble can draw
+   past its box. */
 function TeammateRow({ teammate, current, onDelete, pinFull }) {
   useSyncExternalStore(subscribeComputers, getComputersVersion, getComputersVersion);
   useSyncExternalStore(subscribeTeam, getTeamVersion, getTeamVersion);
@@ -214,9 +216,9 @@ function TeammateRow({ teammate, current, onDelete, pinFull }) {
             data-teammate={teammate.id}
             data-tour="teammate-row"
             data-activity={state}
-            className="h-auto gap-[11px] rounded-lg px-2.5 py-2 font-normal data-[active=true]:bg-hover data-[active=true]:font-normal"
+            className="h-auto gap-3 overflow-visible rounded-lg px-2.5 py-[9px] font-normal data-[active=true]:bg-hover data-[active=true]:font-normal"
             onClick={() => openTeammate(teammate)}>
-            <TeammateAvatar teammate={teammate} size={36} state={state} lead={!!teammate.lead} computer={teammate.computer && isRunning(teammate.id)} />
+            <TeammateAvatar teammate={teammate} size={44} state={state} lead={!!teammate.lead} computer={teammate.computer && isRunning(teammate.id)} />
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               <span className="flex min-w-0 items-center gap-1.5">
                 {/* The name is who this is, so it is the last thing to give
@@ -226,7 +228,7 @@ function TeammateRow({ teammate, current, onDelete, pinFull }) {
                     the name truncates only when it alone is wider than the
                     row. Lead is the crown on the face. */}
                 <span data-slot="teammate-head" className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden">
-                  <span className="max-w-full shrink-0 truncate text-[14px] font-medium tracking-[-0.005em]">{teammate.name}</span>
+                  <span className="max-w-full shrink-0 truncate text-[15px] font-medium tracking-[-0.01em]">{teammate.name}</span>
                   {teammate.lead && <span className="sr-only">, lead</span>}
                   {teammate.role && (
                     <span data-slot="role-chip" className="inline-flex h-[18px] min-w-0 max-w-fit grow basis-[4.5rem] items-center rounded-full border border-line px-1.5 text-[11px] text-fg-3">
@@ -235,7 +237,7 @@ function TeammateRow({ teammate, current, onDelete, pinFull }) {
                   )}
                 </span>
                 {latest?.at > 0 && (
-                  <span className="shrink-0 pl-1.5 text-[11.5px] text-fg-3 tabular-nums">{relative(latest.replyAt || latest.at)}</span>
+                  <span className="shrink-0 pl-1.5 text-[12px] text-fg-3 tabular-nums">{relative(latest.replyAt || latest.at)}</span>
                 )}
               </span>
               <span className="flex min-w-0 items-center gap-2">
@@ -243,7 +245,7 @@ function TeammateRow({ teammate, current, onDelete, pinFull }) {
                   data-slot="teammate-line"
                   data-team-line={status.team}
                   title={runsOn(teammate)}
-                  className={cn('min-w-0 flex-1 truncate text-[13px]', statusTone(status))}>
+                  className={cn('min-w-0 flex-1 truncate text-[14px]', statusTone(status))}>
                   {status.line}
                 </span>
                 <StatusMark state={state} />
@@ -286,7 +288,7 @@ function PinnedTeammate({ teammate, current }) {
             'relative flex w-16 shrink-0 cursor-pointer flex-col items-center gap-[7px] rounded-[10px] pt-2 pb-1.5 transition-colors hover:bg-hover',
             current && 'bg-hover',
           )}>
-          <TeammateAvatar teammate={teammate} size={44} state={state} lead={!!teammate.lead} computer={teammate.computer && isRunning(teammate.id)} />
+          <TeammateAvatar teammate={teammate} size={48} state={state} lead={!!teammate.lead} computer={teammate.computer && isRunning(teammate.id)} />
           {state === 'finished' && (
             <span aria-label="Unread" className="absolute top-1 right-2 size-[11px] rounded-full bg-info ring-2 ring-list" />
           )}
@@ -348,7 +350,7 @@ function TeamEmpty() {
   return (
     <div data-slot="teammates-empty" className="flex flex-col gap-3 px-1 pt-1 pb-2">
       <div className="flex items-end justify-center gap-2 pt-3" aria-hidden="true">
-        {STARTER_BOTS.slice(0, 3).map((t) => <TeammateBot key={t.id} mark={t.mark} hex={hexOf(t.color)} size={40} lively />)}
+        {STARTER_BOTS.slice(0, 3).map((t) => <TeammateBot key={t.id} mark={t.mark} hex={hexOf(t.color)} size={36} lively />)}
       </div>
       <div className="px-2 text-center">
         <div className="font-medium text-[13.5px] text-foreground">Build your team</div>
