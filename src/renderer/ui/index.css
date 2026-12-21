@@ -30,6 +30,8 @@
 @theme static {
   --ease-snap: cubic-bezier(.32, .72, 0, 1);
   --ease-out: cubic-bezier(.165, .84, .44, 1);
+  /* A message landing: it runs a hair past its place and settles back. */
+  --ease-pop: cubic-bezier(.2, .9, .3, 1.15);
 }
 
 /* The app toggles themes with data-theme on <html>, not a .dark class. */
@@ -189,6 +191,15 @@
   }
 }
 
+/* The composer's box: the ring's colour at the hover step, and its height
+   as a draft grows (useGrow in composer.jsx sets the heights). */
+.conn-composer [data-slot="input-group"] {
+  transition: border-color var(--dur-fast) var(--ease-out), height var(--dur-base) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .conn-composer [data-slot="input-group"] { transition: border-color var(--dur-fast) var(--ease-out); }
+}
+
 /* Motion in the transcript is not decoration. A turn is minutes of waiting
    broken up by rows landing, and every one of these exists to answer the same
    question the person is asking the whole time: is it still going. Transform
@@ -201,6 +212,11 @@
 
 @keyframes conn-rise {
   from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes conn-pop {
+  from { opacity: 0; transform: translateY(var(--pop-y)) scale(.97); }
   to { opacity: 1; transform: none; }
 }
 
@@ -224,6 +240,14 @@
   /* Something arriving from the edge it belongs to: the fleet strip off the
      composer, the scroll button off the floor. */
   .conn-rise { animation: conn-rise var(--dur-base) var(--ease-out) both; }
+
+  /* A message, as against a step: it grows out of the corner it hangs off,
+     yours from the bottom right under the bubble's tail, the agent's from the
+     bottom left under its name. The row around it then stays still, or the
+     two arrivals would stack into one long slide. */
+  .conn-pop-me { --pop-y: 10px; transform-origin: bottom right; animation: conn-pop var(--dur-base) var(--ease-pop) both; }
+  .conn-pop-bot { --pop-y: 8px; transform-origin: bottom left; animation: conn-pop var(--dur-sheet) var(--ease-pop) both; }
+  .conn-in:has(> .conn-pop-me, > .conn-pop-bot) { animation: none; }
 
   /* A row a teammate's line jumped to, picked out for a moment so the eye
      lands on it rather than hunting the screen. */
@@ -275,9 +299,82 @@
    alive, and holding perfectly still is the one message not to send. */
 @media (prefers-reduced-motion: reduce) {
   .conn-in,
-  .conn-rise { animation: none; }
+  .conn-rise,
+  .conn-pop-me,
+  .conn-pop-bot { animation: none; }
   .conn-fold { transition: none; }
 }
+
+/* Everything that floats over the window, menus, popovers, selects and
+   tooltips, is frosted glass: the popover fill at 72% over a blur of what is
+   under it, and a 1px catch of light along the top edge. The fill sits in a
+   layer, so a panel that asks for another background still gets it. */
+@layer components {
+  .conn-glass {
+    --glass-hi: rgb(0 0 0 / .04);
+    background-color: hsl(var(--popover) / .72);
+    backdrop-filter: blur(24px) saturate(1.4);
+  }
+  [data-theme="dark"] .conn-glass { --glass-hi: rgb(255 255 255 / .06); }
+}
+/* Outside the layer and over styles.css's floating shadow, which it repeats. */
+[data-slot].conn-glass { box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow); }
+
+/* The conversation list fades its rows out over 16px at an edge with more
+   list past it (useEdgeFade in Rail.jsx sets the attributes). Registered,
+   so the fade comes in rather than snapping on. */
+@property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
+[data-edge-fade] {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  transition: --fade-top var(--dur-snap) var(--ease-out), --fade-bottom var(--dur-snap) var(--ease-out);
+}
+[data-edge-fade][data-fade-top] { --fade-top: 16px; }
+[data-edge-fade][data-fade-bottom] { --fade-bottom: 16px; }
+
+/* The spaces rail marks where you are with a bar at its left edge, 8px from
+   the button, the way a hovered space gets a short one. Foreground, not the
+   brand: the rail is navigation, and the brand is for what you act on. */
+[data-space]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -8px;
+  width: 3px;
+  height: 0;
+  border-radius: 0 3px 3px 0;
+  background: hsl(var(--foreground));
+  translate: 0 -50%;
+  transition: height var(--dur-base) var(--ease-snap);
+}
+[data-space]:hover::before { height: 8px; }
+[data-space][data-active]::before { height: 20px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-space]::before,
+  [data-edge-fade] { transition: none; }
+}
+
+/* A finished turn's "done in 1.2s · Trace" is detail: it fades in while the
+   reply above it or the line itself is hovered or holds focus, and the
+   latest turn's always shows. The child fades, not the row, since the row's
+   arrival animation holds the row's own opacity. Where nothing hovers, all
+   of them show. */
+[data-turn-foot] > * { transition: opacity var(--dur-snap) var(--ease-out); }
+@media (hover: hover) {
+  :where([data-turn-foot]:not(:nth-last-child(1 of [data-turn-foot]))) > * { opacity: 0; }
+  :hover + [data-turn-foot] > *,
+  [data-turn-foot]:is(:hover, :focus-within) > * { opacity: 1; }
+}
+
+/* A run of the person's messages reads as one block: the corners where two
+   bubbles meet close up, the outer ones keep the bubble's round. Outside any
+   layer, so it wins over the bubble's rounded-* utility. */
+/* A messenger row whose content drew nothing, most often a turn's Memory
+   row with nothing saved, takes no gap in the column either. */
+[data-row-id]:empty { display: none; }
+.conn-bubble[data-run="first"] { border-end-end-radius: 6px; }
+.conn-bubble[data-run="middle"] { border-start-end-radius: 6px; border-end-end-radius: 6px; }
+.conn-bubble[data-run="last"] { border-start-end-radius: 6px; }
 
 /* The sidebar tokens the CLI appends ship their own zinc palette and a `.dark`
    selector this app does not use. Point them at the triples in styles.css so
