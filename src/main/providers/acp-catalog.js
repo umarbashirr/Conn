@@ -495,4 +495,4 @@ class AcpCatalog extends EventEmitter {
   runtimeName(_dir, name) { return name; }
 }
 
-module.exports = { AcpCatalog, run, copilotSkills, copilotServers, grokEntry, cursorEntry, opencodeEntry, opencodeServers, opencodeMcp, grokStatus, cursorStatus };
+module.exports = { AcpCatalog, run, readJson, readJsonc, copilotSkills, copilotServers, grokEntry, cursorEntry, opencodeEntry, opencodeServers, opencodeMcp, grokStatus, cursorStatus };

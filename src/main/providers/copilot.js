@@ -1,9 +1,11 @@
 'use strict';
+const os = require('os');
+const path = require('path');
 const { makeLocator } = require('./find-binary');
 const { AcpDriver, probeVersion } = require('./acp-driver');
 const { AcpSession } = require('./acp-session');
 const { createAcpHistory } = require('./acp-history');
-const { AcpCatalog, run } = require('./acp-catalog');
+const { AcpCatalog, run, readJson } = require('./acp-catalog');
 const { modelName } = require('./acp-models');
 const { everyMode } = require('../modes');
 
@@ -47,11 +49,19 @@ const mcpArgv = (servers) => (!servers.length ? [] : ['--additional-mcp-config',
   }])),
 })]);
 
+/* The MCP servers Copilot would load from the person's config and the
+   folder's, which bot mode switches off by name (spec 17). */
+function ownSetup(cwd) {
+  const files = [path.join(os.homedir(), '.copilot', 'mcp-config.json'), ...(cwd ? [path.join(cwd, '.mcp.json'), path.join(cwd, '.github', 'mcp.json')] : [])];
+  return { servers: [...new Set(files.flatMap((file) => Object.keys(readJson(file)?.mcpServers || {})))] };
+}
+
 const spec = {
   id: 'copilot',
   cli: 'copilot',
   argv: ['--acp', '--stdio'],
   mcpArgv,
+  ownSetup,
   modes: MODES,
   login: 'copilot login',
   missing: 'No GitHub Copilot CLI on your PATH. Install it with npm install -g @github/copilot, run copilot login, then restart Conn.',
@@ -88,4 +98,4 @@ function create({ cacheDir, settings }) {
   };
 }
 
-module.exports = { create, copilotBinary: () => locate.current(), preferBinary: (p) => locate.prefer(p), probeVersion, modelsFromHelp, CATALOG };
+module.exports = { ownSetup, create, copilotBinary: () => locate.current(), preferBinary: (p) => locate.prefer(p), probeVersion, modelsFromHelp, CATALOG };

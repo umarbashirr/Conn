@@ -25,6 +25,7 @@ const { EventEmitter } = require('events');
 const { AppServer } = require('./codex-rpc');
 const { codexBinary, CLIENT } = require('./codex-driver');
 const { configuredServers } = require('./codex-catalog');
+const botMode = require('../shared/bot-mode');
 const { INSTRUCTIONS, TOOL_PREFIX } = require('../shared/browser-tools');
 const { CODEX_MODE, isMode, normalizeMode, decideCodex } = require('./modes');
 const { refusal: guardRefusal, within } = require('../shared/project-guard');
@@ -154,7 +155,7 @@ class CodexSession extends EventEmitter {
   // Tests shorten it; see scripts/handoff-inject-repro.mjs.
   static injectMs = INJECT_MS;
 
-  constructor({ cwd, resume, model, mode, effort, bridgeEnv, previews, shared, server, instructions, pane, guard, cwdOf }) {
+  constructor({ cwd, resume, model, mode, effort, bridgeEnv, previews, shared, server, instructions, pane, guard, cwdOf, bot }) {
     super();
     // How a server is made, which a plain-node check swaps for a fake one.
     this.server = server || ((o) => new AppServer(o));
@@ -177,6 +178,9 @@ class CodexSession extends EventEmitter {
     // A teammate's standing instructions, handed over as developer
     // instructions beside Conn's own. See #boot.
     this.instructions = typeof instructions === 'string' ? instructions.trim() : '';
+    // Bot mode (spec 17): the person's own servers, skills, plugins and apps
+    // are switched off for this process, never in their config.toml.
+    this.bot = bot === true;
 
     this.closed = false;
     this.busy = false;
@@ -310,6 +314,7 @@ class CodexSession extends EventEmitter {
       out.push(`mcp_servers.${s.name}.args=${JSON.stringify(s.args)}`);
       for (const [k, v] of Object.entries(s.env)) out.push(`mcp_servers.${s.name}.env.${k}=${JSON.stringify(String(v))}`);
     }
+    if (this.bot) out.push(...botMode.codexConfig([...own.keys()].filter((name) => name !== 'conn')));
     return out;
   }
 

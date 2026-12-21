@@ -1850,6 +1850,9 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     cwd,
     settings: row.catalogKind === 'claude' ? { ...row.catalog.sessionSettings(cwd), ...(light && { disableClaudeAiConnectors: true }) } : undefined,
     light,
+    // Bot mode (spec 17): none of the CLI's own MCP servers, skills, plugins
+    // or commands, where the CLI has a switch for them.
+    bot: !!mate?.bot,
     mcpOff: row.catalogKind === 'claude' ? row.catalog.offAtRuntime(cwd) : undefined,
     // The chat rides into the conn MCP server's environment, so its calls come
     // back naming this chat instead of being guessed from the folder.

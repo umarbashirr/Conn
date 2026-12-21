@@ -72,4 +72,15 @@ function buildPluginView({ teammatesRoot, skillsDir, teammate, names = [], log =
   return { type: 'local', path: root, skipMcpDiscovery: true };
 }
 
-module.exports = { buildPluginView, PLUGIN };
+/* The skills a view holds, by the name Claude runs them under
+   (conn-skills:<name>): bot mode lists only these (spec 17). */
+function viewSkills(view) {
+  if (!view?.path) return [];
+  try {
+    return fs.readdirSync(path.join(view.path, 'skills')).filter(S.validName).map((n) => `${PLUGIN}:${n}`);
+  } catch {
+    return [];
+  }
+}
+
+module.exports = { buildPluginView, viewSkills, PLUGIN };

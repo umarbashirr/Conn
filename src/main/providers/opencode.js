@@ -6,7 +6,7 @@ const { makeLocator } = require('./find-binary');
 const { AcpDriver, probeVersion } = require('./acp-driver');
 const { AcpSession } = require('./acp-session');
 const { createAcpHistory } = require('./acp-history');
-const { AcpCatalog, run } = require('./acp-catalog');
+const { AcpCatalog, run, readJsonc } = require('./acp-catalog');
 const { everyMode } = require('../modes');
 
 const locate = makeLocator(['opencode']);
@@ -110,6 +110,16 @@ function annotate(models, snapshot) {
   return [...rows.filter((m) => !last(m)), ...rows.filter(last)];
 }
 
+/* The MCP servers in the person's global config, which bot mode switches off
+   (spec 17). 1.x keeps them under `mcp`, 2.x under `mcp.servers`, and the
+   override has to name them the same way. */
+function ownSetup() {
+  const base = path.join(os.homedir(), '.config', 'opencode');
+  const mcp = (readJsonc(path.join(base, 'opencode.jsonc')) || readJsonc(path.join(base, 'opencode.json')))?.mcp || {};
+  const nested = !!(mcp.servers && typeof mcp.servers === 'object');
+  return { servers: Object.keys(nested ? mcp.servers : mcp), nested };
+}
+
 const spec = {
   id: 'opencode',
   cli: 'opencode',
@@ -119,6 +129,7 @@ const spec = {
   missing: 'No opencode on your PATH. Install it from opencode.ai, run opencode auth login, then restart Conn.',
   catalog: CATALOG,
   extras,
+  ownSetup,
   binary: () => locate.current(),
   updatesProbe: (bin) => probeVersion(bin),
 };
@@ -153,4 +164,4 @@ function create({ cacheDir, settings, openrouterEnv }) {
   };
 }
 
-module.exports = { annotate, zenFrom, create, opencodeBinary: () => locate.current(), preferBinary: (p) => locate.prefer(p), probeVersion, CATALOG };
+module.exports = { annotate, zenFrom, ownSetup, create, opencodeBinary: () => locate.current(), preferBinary: (p) => locate.prefer(p), probeVersion, CATALOG };
