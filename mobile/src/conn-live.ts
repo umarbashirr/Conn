@@ -3,6 +3,7 @@ import type { CatalogChat, CatalogExtra, CatalogFolder, LiveEvent, SessionId } f
 import type { Photo } from './photos';
 import { decodeTicket } from '../../src/shared/phone-ticket.js';
 import { MAX_FRAME_BYTES } from '../../src/shared/phone-wire.js';
+import { answerHello, isSealed } from '../../src/shared/phone-seal.js';
 import { imageHead } from '../../src/shared/attachments.js';
 import { questionsOf } from '../../src/shared/ask-answers.js';
 
@@ -111,6 +112,13 @@ let wasDown = false;
 let delayMs = 1000;
 let retry: ReturnType<typeof setTimeout> | null = null;
 let socket: WebSocket | null = null;
+// The open socket's seal (docs/plans/phone/protocol.md, "Sealing"). Nothing
+// is written to a socket before its hello is answered.
+type Seal = NonNullable<ReturnType<typeof answerHello>>['link'];
+let seal: Seal | null = null;
+// A desktop before the sealed link sends no hello.
+const HELLO_MS = 5000;
+let desktopOld = false;
 let apply: ((event: LiveEvent) => void) | null = null;
 let lastChat: SessionId | null = null;
 
@@ -201,8 +209,39 @@ function encodeFrame(frame: Record<string, unknown>): MeasuredFrame | null {
   return text as MeasuredFrame;
 }
 
+// The one place anything is written to the socket.
+function put(ws: WebSocket, wire: Record<string, unknown>): void {
+  ws.send(JSON.stringify(wire));
+}
+
 function writeFrame(ws: WebSocket, frame: MeasuredFrame): void {
-  ws.send(frame);
+  if (!seal || ws !== socket) return;
+  put(ws, seal.sealText(frame));
+}
+
+// The first frame on a socket is the desktop's clear hello; the phone
+// answers it with its sealed auth. After that only sealed frames count,
+// and one that does not open drops the socket. A clear reject is the
+// desktop refusing this phone's token.
+function onWire(ws: WebSocket, ticket: Ticket, wire: unknown): void {
+  if (!isRecord(wire)) return;
+  if (isSealed(wire)) {
+    const frame = seal ? seal.open(wire) : null;
+    if (frame) onFrame(frame);
+    else ws.close();
+    return;
+  }
+  if (wire.op === 'hello' && !seal) {
+    const answer = answerHello(ticket.token, wire);
+    if (!answer) {
+      ws.close();
+      return;
+    }
+    seal = answer.link;
+    put(ws, answer.auth);
+    return;
+  }
+  if (wire.op === 'reject') onFrame(wire);
 }
 
 function promptOf(turn: Turn): string {
@@ -1177,29 +1216,44 @@ function openSocket(): void {
   const ws = new WebSocket(ticket.url);
   socket = ws;
   authed = false;
+  seal = null;
+  desktopOld = false;
   markUnsent();
+  let helloTimer: ReturnType<typeof setTimeout> | null = null;
   ws.onopen = () => {
     if (socket !== ws) return;
-    const frame = encodeFrame({ op: 'auth', token: ticket.token });
-    if (frame) writeFrame(ws, frame);
+    helloTimer = setTimeout(() => {
+      if (socket !== ws || seal) return;
+      desktopOld = true;
+      ws.close();
+    }, HELLO_MS);
   };
   ws.onmessage = (event: MessageEvent) => {
     if (socket !== ws || typeof event.data !== 'string') return;
+    let wire: unknown;
     try {
-      onFrame(JSON.parse(event.data));
+      wire = JSON.parse(event.data);
     } catch {
       return;
     }
+    onWire(ws, ticket, wire);
   };
   ws.onerror = () => {
     if (socket === ws) ws.close();
   };
   ws.onclose = (event: CloseEvent) => {
+    if (helloTimer) clearTimeout(helloTimer);
     if (socket !== ws) return;
     socket = null;
     authed = false;
+    seal = null;
     dropWaiters();
     if (authFailed) return;
+    if (desktopOld) {
+      setLink(false, 'Update Conn on your computer to use this phone.');
+      scheduleReconnect();
+      return;
+    }
     if (event.code === 4000 && event.reason === 'replaced') {
       setLink(false, 'Another phone is connected to Conn.');
       return;
