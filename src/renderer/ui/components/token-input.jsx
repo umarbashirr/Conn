@@ -72,23 +72,26 @@ function render(root, text) {
 // positions. Measured by serializing everything in front of it, which costs a
 // clone but means one definition of length rather than two that drift.
 function caretOffset(root) {
+  return selectionSpan(root)?.start ?? null;
+}
+
+// The selection as a stretch of the string, or null when it is not in the
+// box. Both ends are measured the same way as the caret, so a token counts
+// as its raw text and a selection over one is as long as what it stands for.
+function selectionSpan(root) {
   const sel = root.ownerDocument.getSelection();
   if (!sel?.rangeCount) return null;
   const range = sel.getRangeAt(0);
   if (!root.contains(range.startContainer)) return null;
-  const before = range.cloneRange();
-  before.selectNodeContents(root);
-  before.setEnd(range.startContainer, range.startOffset);
-  return valueOf(before.cloneContents()).length;
-}
-
-// The stretch of the string that pasted or dictated text replaces: the
-// selection if there is one, else the caret, else the end of the box.
-function selectionSpan(root, text) {
-  const start = caretOffset(root);
-  if (start == null) return { start: text.length, end: text.length };
-  const sel = root.ownerDocument.getSelection();
-  return { start, end: sel && !sel.isCollapsed ? start + String(sel).length : start };
+  const upTo = (node, offset) => {
+    const before = range.cloneRange();
+    before.selectNodeContents(root);
+    before.setEnd(node, offset);
+    return valueOf(before.cloneContents()).length;
+  };
+  const start = upTo(range.startContainer, range.startOffset);
+  const end = range.collapsed || !root.contains(range.endContainer) ? start : upTo(range.endContainer, range.endOffset);
+  return { start, end };
 }
 
 function placeCaret(root, offset) {
@@ -183,7 +186,10 @@ export const TokenInput = forwardRef(function TokenInput({
   const history = useRef({ stack: [{ text: value || '', caret: (value || '').length }], at: 0 });
   const pending = useRef(null);
 
-  const markEmpty = (box, text) => box.classList.toggle('is-empty', !text);
+  // An attribute, not a class: the composer restyles the box when it stacks
+  // or unstacks, and React rewriting className then would drop a class set
+  // here, so a box emptied out of a multi-line draft lost its placeholder.
+  const markEmpty = (box, text) => box.toggleAttribute('data-empty', !text);
 
   const emit = useCallback((text) => {
     mine.current = text;
@@ -285,7 +291,7 @@ export const TokenInput = forwardRef(function TokenInput({
       const box = boxRef.current;
       if (!box || !str) return;
       const text = valueOf(box);
-      const { start, end } = selectionSpan(box, text);
+      const { start, end } = selectionSpan(box) ?? { start: text.length, end: text.length };
       const before = text.slice(0, start);
       const after = text.slice(end);
       const body = (before && !/\s$/.test(before) ? ' ' : '') + str + (after && !/^\s/.test(after) ? ' ' : '');
@@ -341,6 +347,18 @@ export const TokenInput = forwardRef(function TokenInput({
     const back = e.inputType === 'deleteContentBackward';
     const forward = e.inputType === 'deleteContentForward';
 
+    // A deletion over a selection is a structural edit like any other. Left
+    // to Chromium, clearing the whole box (Ctrl+A, Backspace) leaves its
+    // placeholder <br> behind with a newline in front of it, so the box keeps
+    // a line nobody typed, stays stacked and loses its placeholder.
+    const span = e.inputType.startsWith('delete') ? selectionSpan(box) : null;
+    if (span && span.end > span.start) {
+      e.preventDefault();
+      const text = valueOf(box);
+      apply(text.slice(0, span.start) + text.slice(span.end), span.start);
+      return;
+    }
+
     if (back || forward) {
       // Left alone, Chromium deletes the badge and then patches the line it
       // thinks it broke with a stray <br>, which shows up as a line break
@@ -372,7 +390,7 @@ export const TokenInput = forwardRef(function TokenInput({
     if (e.data?.includes('\n')) {
       e.preventDefault();
       const text = valueOf(box);
-      const { start, end } = selectionSpan(box, text);
+      const { start, end } = selectionSpan(box) ?? { start: text.length, end: text.length };
       apply(text.slice(0, start) + e.data + text.slice(end), start + e.data.length);
     }
   }, [apply]);
