@@ -24,6 +24,7 @@ const { AppServer } = require('./codex-rpc');
 const { AcpRpc } = require('./providers/acp-rpc');
 const { Settings } = require('./settings');
 const { createVault, registerVaultIpc } = require('./vault');
+const { createRedactor } = require('./redact');
 const { createOpenRouter, registerOpenRouterIpc } = require('./openrouter');
 const { createGitHubApp, registerGitHubIpc, capabilityMatches, DENIED: GITHUB_DENIED } = require('./github-app');
 const githubTool = require('../shared/github-tool');
@@ -176,6 +177,11 @@ let registry = null;
 // Set once the vault opens, in registerIpc. OpenCode asks for the key at each
 // probe and session, the first of which waits for the shell anyway.
 let openrouter = null;
+// The vault itself, for the secrets each session and terminal is started
+// with, and the redactor that keeps their values out of everything Conn shows,
+// sends to the phone or writes down. Both wait for registerIpc too.
+let vault = null;
+const redact = createRedactor(() => vault?.values() || []);
 const rowOf = (p) => registry?.get(p) || registry?.get('claude');
 const cat = () => rowOf(provider)?.catalog;
 const claudeCatalog = () => rowOf(provider)?.catalogKind === 'claude';
@@ -828,6 +834,7 @@ function stopProject(dir) {
 }
 
 function send(channel, payload) {
+  payload = redact(payload);
   // Before the window hears it, so the rail it refreshes on this finds the tag.
   tagPhoneChat(channel, payload);
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -1773,6 +1780,17 @@ function teammateLatest() {
   return out;
 }
 
+// What a session is told about the vault secrets in its environment. Only
+// the names: the values are in the environment and nowhere else.
+function vaultNote(names) {
+  if (!names.length) return '';
+  return [
+    'These secrets from the Conn vault are set as environment variables for your shell commands:',
+    ...names.map(({ env, name }) => `- $${env} (${name})`),
+    'Use them by name in commands, such as "$' + names[0].env + '". Never print, echo, log or write their values, never put them in a file, a commit or a message, and never ask the person to paste a secret into the chat.',
+  ].join('\n');
+}
+
 // `chat` is the panel's name for one conversation and outlives the session
 // under it: a chat the panel parked is resumed on the next message, under the
 // same key. Every event carries the key back so the panel knows which chat it
@@ -1843,6 +1861,8 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   // A Claude teammate without Full Claude setup starts light: none of the
   // person's own settings, MCP servers or connectors, and a few reading tools.
   const light = runs === 'claude' && !!mate && !mate.fullSetup;
+  // The vault's secrets this chat may use, as environment variables.
+  const secrets = vault ? vault.envFor(mate?.id) : { env: {}, names: [] };
   const agent = row.createSession({
     resume: resume || null,
     // A teammate's standing instructions, read when the session starts so an
@@ -1852,9 +1872,10 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // the same way; Claude's in-process session adds it itself, and the ACP
     // agents read it off the conn MCP server.
     instructions: takesInstructions(runs)
-      ? [runs === 'codex' && computer ? computerInstructions('mcp__conn__') : '', teamNote, routinesNote, hireNote, skillsNote, messengerNote, workNote, memoryNote, teammateInstructions(chat, resume), memoryParts.blocks].filter(Boolean).join('\n\n')
+      ? [runs === 'codex' && computer ? computerInstructions('mcp__conn__') : '', teamNote, routinesNote, hireNote, skillsNote, messengerNote, workNote, memoryNote, teammateInstructions(chat, resume), memoryParts.blocks, vaultNote(secrets.names)].filter(Boolean).join('\n\n')
       : '',
     computer,
+    env: secrets.env,
     // A teammate with a computer browses there, never in the person's pane.
     pane: !ownComputer,
     // Its projects' folders, where its writes are refused: a change there
@@ -1938,6 +1959,8 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   // meters read again.
   agent.on('limits', soonPlans);
   agent.on('message', (m) => {
+    // Before the trace, the teammate's mirror and delegations write it down.
+    m = redact(m);
     // The run trace (spec 16): a result carries its record's id to the window.
     const trace = tracer.feed(m);
     // Backup models (spec 16): an unreachable model hands the turn on.
@@ -4101,6 +4124,8 @@ function registerIpc() {
       shell: run?.cmd.file || (inside ? inside.file : sh), args: run?.cmd.args || inside?.args,
       env: {
         ...run?.cmd.env,
+        // A shell is the person's own, so it has the secrets shared with everyone.
+        ...(inside ? {} : vault?.envFor(null).env),
         ...bridge.env(),
         // What `conn ask` typed in here reads to find its way back to the
         // right project's chat.
@@ -4489,7 +4514,7 @@ function registerIpc() {
   // wrong theme. This is the one blocking read in the app.
   ipcMain.on('settings:sync', (e) => { e.returnValue = settings.all(); });
   ipcMain.handle('settings:get', () => settings.all());
-  const vault = createVault(path.join(app.getPath('userData'), 'vault'), safeStorage);
+  vault = createVault(path.join(app.getPath('userData'), 'vault'), safeStorage);
   const contents = () => win?.webContents;
   const rendererUrl = pathToFileURL(RENDERER_FILE).href;
   registerVaultIpc(ipcMain, vault, contents, rendererUrl);

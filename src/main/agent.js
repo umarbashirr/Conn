@@ -49,10 +49,11 @@ const FULL_TOOLS = [
 ];
 
 class AgentSession extends EventEmitter {
-  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, pane, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot }) {
+  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, env, pane, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot }) {
     super();
     this.cwd = cwd;
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
+    this.env = env || {};              // vault secrets for this chat
     this.resume = resume || null;      // session id to continue, from history.js
     this.queue = [];
     this.waiting = null;
@@ -201,7 +202,7 @@ class AgentSession extends EventEmitter {
         // key exported in an rc file is nowhere to be found. See shell-env.js.
         // CLAUDE_CODE_ENABLE_TASKS=0 makes the plan tool TodoWrite rather than
         // TaskCreate and the rest, since TodoWrite is what Conn's plan list reads.
-        env: { ...shellEnv.env(), CLAUDE_CODE_ENABLE_TASKS: '0', ...bot.env },
+        env: { ...shellEnv.env(), ...this.env, CLAUDE_CODE_ENABLE_TASKS: '0', ...bot.env },
         mcpServers: this.#servers(),
         mcpServersDelivery: mcpServersDelivery(this.cliVersion),
         systemPrompt: { type: 'preset', preset: 'claude_code', ...(this.#appended() ? { append: this.#appended() } : {}) },

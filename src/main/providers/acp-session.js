@@ -258,7 +258,7 @@ function optionFor(options, decision) {
 }
 
 class AcpSession extends EventEmitter {
-  constructor({ spec, cwd, resume, model, mode, effort, bridgeEnv, mcp, shared, pane, guard, bot }) {
+  constructor({ spec, cwd, resume, model, mode, effort, bridgeEnv, env, mcp, shared, pane, guard, bot }) {
     super();
     this.spec = spec;
     this.cwd = cwd;
@@ -267,6 +267,8 @@ class AcpSession extends EventEmitter {
     this.mode = normalizeMode(mode);
     this.effort = effort || null;
     this.bridgeEnv = bridgeEnv || {};
+    // Vault secrets for this chat, in the agent's own environment.
+    this.env = env || {};
     this.mcp = mcp || null;
     this.pane = pane;
     // A teammate's projects' folders, where it may not write (project-guard.js).
@@ -690,7 +692,7 @@ class AcpSession extends EventEmitter {
   // reads as stale and the next turn starts a process that has it.
   #launch() {
     const mode = this.spec.modes[this.guard.length && this.mode === 'bypass' && this.spec.modes.ask ? 'ask' : this.mode];
-    const extra = this.spec.env?.();
+    const extra = { ...this.env, ...this.spec.env?.() };
     const launch = extra && Object.keys(extra).length ? { ...mode, env: { ...(mode?.env || {}), ...extra } } : mode;
     return this.bot ? botMode.acpLaunch(this.spec.id, launch, this.#ownSetup()) : launch;
   }

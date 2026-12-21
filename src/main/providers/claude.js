@@ -33,6 +33,7 @@ function create({ cacheDir, settings }) {
       shared: opts.shared,
       instructions: opts.instructions,
       computer: opts.computer,
+      env: opts.env,
       team: opts.team,
       routines: opts.routines,
       hire: opts.hire,

@@ -23,9 +23,10 @@ const HANDSHAKE_MS = 20000;
 const unclosedServers = new Set();
 
 class AppServer extends EventEmitter {
-  constructor({ bin, cwd, config = [] }) {
+  constructor({ bin, cwd, config = [], env = {} }) {
     super();
     this.bin = bin;
+    this.env = env;
     this.cwd = cwd;
     this.config = config;
     this.seq = 0;
@@ -51,7 +52,7 @@ class AppServer extends EventEmitter {
       // Same reason as the claude side: launched from a desktop entry the app
       // has almost no environment, and codex reads CODEX_HOME and the login
       // out of it. See shell-env.js.
-      env: shellEnv.env(),
+      env: { ...shellEnv.env(), ...this.env },
       stdio: ['pipe', 'pipe', 'pipe'],
       // The codex on PATH is a node wrapper that passes a signal on to the
       // native binary alone, and that binary starts a `git fetch` at startup.

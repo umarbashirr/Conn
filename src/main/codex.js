@@ -155,7 +155,7 @@ class CodexSession extends EventEmitter {
   // Tests shorten it; see scripts/handoff-inject-repro.mjs.
   static injectMs = INJECT_MS;
 
-  constructor({ cwd, resume, model, mode, effort, bridgeEnv, previews, shared, server, instructions, pane, guard, cwdOf, bot }) {
+  constructor({ cwd, resume, model, mode, effort, bridgeEnv, env, previews, shared, server, instructions, pane, guard, cwdOf, bot }) {
     super();
     // How a server is made, which a plain-node check swaps for a fake one.
     this.server = server || ((o) => new AppServer(o));
@@ -167,6 +167,9 @@ class CodexSession extends EventEmitter {
     this.model = model || null;
     this.effort = effort || null;
     this.bridgeEnv = bridgeEnv || {};
+    // Vault secrets, in the app-server's own environment so its shell
+    // commands have them. Never as -c overrides, which land on its command line.
+    this.env = env || {};
     this.previews = previews;
     // A teammate with a computer has no pane tools, so no pane instructions.
     this.pane = pane !== false;
@@ -227,7 +230,7 @@ class CodexSession extends EventEmitter {
   async #boot(resume) {
     const { sandbox, approvalPolicy } = this.#mode();
 
-    const rpc = this.server({ bin: this.bin, cwd: this.cwd, config: this.#config() });
+    const rpc = this.server({ bin: this.bin, cwd: this.cwd, config: this.#config(), env: this.env });
     this.rpc = rpc;
     this.connStatus = null;
     rpc.on('stderr', (d) => this.emit('stderr', d));
