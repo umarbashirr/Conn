@@ -12,3 +12,16 @@ body { margin: 0; user-select: none; }
   --dock-field: #1c1c1e;
   --dock-hover: #212121;
 }
+
+/* Seats that overflow the strip fade out at its ends instead of being cut. */
+.dock-strip[data-overflow] {
+  mask-image: linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+}
+
+/* A face on the strip grows a little under the pointer, more while its chat
+   is open, and gives on press. */
+.dock-seat { transition: transform 160ms var(--ease-out), color 160ms var(--ease-out); }
+.dock-seat:hover { transform: scale(1.06); }
+.dock-seat[aria-pressed="true"] { transform: scale(1.12); }
+.dock-seat:active { transform: scale(.92); }
+@media (prefers-reduced-motion: reduce) { .dock-seat { transition: none; } }

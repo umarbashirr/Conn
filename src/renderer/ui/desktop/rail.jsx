@@ -60,11 +60,7 @@ export function TeammateRail() {
       data-keep-focus
       tabIndex={-1}
       className={cn('relative flex h-screen w-screen items-center outline-none', left ? 'justify-start' : 'justify-end')}>
-      <nav
-        data-shape
-        data-slot="teammate-rail"
-        aria-label="Teammates"
-        className="flex max-h-full flex-col items-center gap-1 overflow-y-auto rounded-[24px] border border-line bg-sheet/95 p-1.5 shadow-[0_8px_30px_rgb(0_0_0/.22)] [scrollbar-width:none]">
+      <Strip left={left}>
         {mates.map((t) => (
           <Face
             key={t.id}
@@ -79,12 +75,72 @@ export function TeammateRail() {
           title="New teammate"
           aria-label="New teammate"
           onClick={() => act('open', { designer: true })}
-          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-fg-2 transition-colors hover:bg-raised hover:text-fg">
-          <PlusIcon className="size-5" />
+          className={cn(SEAT, 'text-fg-3 hover:text-white')}>
+          <PlusIcon className="size-4" />
         </button>
-      </nav>
+      </Strip>
       {tip && <HoverCard teammate={tip} y={hover.y} left={left} />}
       {shown && <FloatingChat key={shown.id} teammate={shown} y={open.y} left={left} onClose={close} />}
+    </div>
+  );
+}
+
+/* The strip is fused to the screen edge: one path, rounded on the inner
+   side, with a concave ear at the top and bottom where it meets the edge.
+   It is drawn for the right edge and mirrored for the left. The ears hang
+   EAR px outside the seats, so the box main cuts the window to holds them. */
+const STRIP_W = 64;
+const EAR = 16;
+const stripPath = (h) => {
+  const w = STRIP_W;
+  const r = w / 2;
+  const b = h + EAR; // where the body ends, below the top ear
+  return [
+    `M ${w} 0`,
+    `A ${EAR} ${EAR} 0 0 1 ${w - EAR} ${EAR}`,
+    `L ${r} ${EAR}`,
+    `A ${r} ${r} 0 0 0 0 ${EAR + r}`,
+    `L 0 ${b - r}`,
+    `A ${r} ${r} 0 0 0 ${r} ${b}`,
+    `L ${w - EAR} ${b}`,
+    `A ${EAR} ${EAR} 0 0 1 ${w} ${b + EAR}`,
+    'Z',
+  ].join(' ');
+};
+
+// A seat on the strip; how it grows and shrinks is .dock-seat in desktop.css.
+const SEAT = 'dock-seat relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full';
+
+function Strip({ left, children }) {
+  const seats = useRef(null);
+  const [h, setH] = useState(0);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const el = seats.current;
+    const fit = () => { setH(el.offsetHeight); setOver(el.scrollHeight > el.clientHeight + 1); };
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, []);
+  return (
+    <div data-shape className="relative flex max-h-full shrink-0 flex-col" style={{ width: STRIP_W, paddingBlock: EAR }}>
+      {h > 0 && (
+        <svg
+          aria-hidden
+          width={STRIP_W}
+          height={h + 2 * EAR}
+          className={cn('pointer-events-none absolute inset-0', left && '-scale-x-100')}>
+          <path d={stripPath(h)} fill="var(--dock)" />
+        </svg>
+      )}
+      <nav
+        ref={seats}
+        data-slot="teammate-rail"
+        data-overflow={over || undefined}
+        aria-label="Teammates"
+        className="dock-strip relative flex min-h-0 flex-col items-center gap-2.5 overflow-y-auto p-2.5 [scrollbar-width:none]">
+        {children}
+      </nav>
     </div>
   );
 }
@@ -105,13 +161,13 @@ function Face({ teammate: t, current, onOpen, onHover }) {
           onClick={() => onOpen(ref.current)}
           onMouseEnter={() => onHover(ref.current)}
           onMouseLeave={() => onHover(null)}
-          className={cn('relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-colors hover:bg-raised', current && 'bg-raised')}>
+          className={SEAT}>
           <TeammateAvatar teammate={t} size={FACE} state={AVATAR_STATE[t.state] || 'idle'} />
           {dot && (
             <span
               data-slot="rail-dot"
               data-dot={t.state}
-              className={cn('absolute top-0.5 right-0.5 size-2.5 rounded-full ring-2 ring-sheet', dot)} />
+              className={cn('absolute top-0.5 right-0.5 size-2.5 rounded-full ring-2 ring-(--dock)', dot)} />
           )}
         </button>
       </ContextMenuTrigger>
@@ -127,16 +183,15 @@ function Face({ teammate: t, current, onOpen, onHover }) {
   );
 }
 
-// Beside the rail, on the screen side, level with the face.
-const RAIL_W = 58;
-const besideRail = (left) => (left ? { left: RAIL_W + GAP } : { right: RAIL_W + GAP });
+// Beside the strip, on the screen side, level with the face.
+const besideRail = (left) => (left ? { left: STRIP_W + GAP } : { right: STRIP_W + GAP });
 
 function HoverCard({ teammate: t, y, left }) {
   return (
     <div
       data-shape
       data-slot="rail-hover"
-      className="absolute w-60 -translate-y-1/2 rounded-[14px] border border-line bg-sheet px-3 py-2 shadow-lg"
+      className="absolute w-60 -translate-y-1/2 rounded-[14px] bg-(--dock) px-3 py-2 shadow-[0_8px_24px_rgb(0_0_0/.3)]"
       style={{ top: y, ...besideRail(left) }}>
       <div className="flex items-center gap-1.5 text-[13px]">
         <span className="truncate font-medium text-fg">{t.name}</span>
