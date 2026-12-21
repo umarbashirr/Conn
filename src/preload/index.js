@@ -290,6 +290,8 @@ contextBridge.exposeInMainWorld('conn', {
     recheck: (force) => ipcRenderer.invoke('agent:recheck', { force: !!force }),
     reset: (chat, opts = {}) => ipcRenderer.invoke('agent:reset', { chat, idleOnly: !!opts.idleOnly }),
     usage: (chat) => ipcRenderer.invoke('agent:usage', { chat }),
+    // One turn's run trace, by the id its result carried (spec 16).
+    trace: (id) => ipcRenderer.invoke('trace:get', { id }),
     // One chat's per-model totals, replaced whole, and every chat's summed.
     recordUsage: (chat, provider, models) => ipcRenderer.invoke('usage:record', { chat, provider, models }),
     allUsage: () => ipcRenderer.invoke('usage:all'),
