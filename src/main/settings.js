@@ -185,6 +185,7 @@ const DEFAULTS = {
   // windows over the desktop. `idleVisible` keeps a small Conn mark up when
   // nothing is happening; `display` is where they go; `hideShortcut` is an
   // Electron accelerator that hides and shows both, empty for none.
+  // `railHidden` is the teammates the person took off the rail, by id.
   desktop: {
     bar: true,
     rail: true,
@@ -192,6 +193,7 @@ const DEFAULTS = {
     edge: 'right',
     display: 'primary',
     hideShortcut: 'CommandOrControl+Alt+O',
+    railHidden: [],
   },
   // Which editor the toolbar button opens. Empty until someone picks one, and
   // ignored if that editor is no longer installed.
@@ -316,6 +318,8 @@ function normalize(raw) {
   if (!['left', 'right'].includes(out.desktop.edge)) out.desktop.edge = DEFAULTS.desktop.edge;
   if (!['primary', 'cursor', 'all'].includes(out.desktop.display)) out.desktop.display = DEFAULTS.desktop.display;
   if (out.desktop.hideShortcut && !isAccelerator(out.desktop.hideShortcut)) out.desktop.hideShortcut = DEFAULTS.desktop.hideShortcut;
+  const railHidden = out.desktop.railHidden;
+  out.desktop.railHidden = Array.isArray(railHidden) ? [...new Set(railHidden.filter((v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v)))] : [];
   // Starting at login only means something while background mode is on.
   if (!out.routines.background) out.routines.openAtLogin = false;
   if (out.chat.fontFamily === OLD_CHAT_SANS) out.chat.fontFamily = DEFAULTS.chat.fontFamily;

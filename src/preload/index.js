@@ -405,6 +405,8 @@ contextBridge.exposeInMainWorld('conn', {
     pickFolder: (dir) => ipcRenderer.invoke('teammates:pickFolder', { dir }),
     tag: (session, teammate, reply, dir, at) => ipcRenderer.invoke('teammates:tag', { session, teammate, reply, dir, at }),
     onChange: on('teammates:changed'),
+    // A desktop overlay asked for the bot designer (a new teammate).
+    onDesign: on('teammates:design'),
   },
 
   // Teammates messaging each other (main/team-messages.js). Main hands a

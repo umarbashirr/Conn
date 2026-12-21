@@ -25,6 +25,18 @@ const KINDS = {
     size: { width: 360, height: 160 },
     place: (area, size) => ({ x: area.x + area.width - size.width - MARGIN, y: area.y + MARGIN }),
   },
+  /* The teammate rail: a column of faces on the edge the settings name,
+     centred down it, on a canvas wide enough for the floating chat a face
+     opens beside it. Focusable from the start, for the chat's text field. */
+  rail: {
+    on: (prefs) => prefs.rail === true,
+    size: { width: 448, height: 720 },
+    focusable: true,
+    place: (area, size, prefs) => ({
+      x: prefs?.edge === 'left' ? area.x + MARGIN : area.x + area.width - size.width - MARGIN,
+      y: area.y + Math.round((area.height - size.height) / 2),
+    }),
+  },
 };
 
 /* Why the overlays cannot open here, or null. Native Wayland gives a client
@@ -45,6 +57,7 @@ const text = (v, max = 4000) => typeof v === 'string' && v.trim() !== '' && v.le
 const ID = /^[A-Za-z0-9_:.@-]{1,200}$/;
 const id = (v) => typeof v === 'string' && ID.test(v);
 const LABELS_MAX = 20;
+const mate = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v);
 
 const ACTIONS = {
   // An action card (ask_person) answered.
@@ -94,8 +107,29 @@ const ACTIONS = {
   run: { keys: ['routine'], parse: (a) => (id(a.routine) ? { routine: a.routine } : null) },
   // Put a failed routine run away.
   dismiss: { keys: ['id'], parse: (a) => (text(a.id, 200) && a.id.startsWith('failed:') ? { id: a.id } : null) },
-  // Show Conn's window, at a chat if one is named.
-  open: { keys: ['chat'], parse: (a) => (a.chat === undefined || text(a.chat, 400) ? { chat: a.chat || null } : null) },
+  // Show Conn's window, at a chat if one is named, or on the bot designer
+  // (a new teammate) with `designer: true`.
+  open: {
+    keys: ['chat', 'designer'],
+    parse: (a) => {
+      if (a.chat !== undefined && !text(a.chat, 400)) return null;
+      if (a.designer !== undefined && a.designer !== true) return null;
+      if (a.designer && a.chat) return null;
+      return { chat: a.chat || null, ...(a.designer && { designer: true }) };
+    },
+  },
+  // A teammate's latest conversation as the phone reads it (transcript), or
+  // the one `session` names: { chat, session, state, messages }.
+  history: {
+    keys: ['teammate', 'session'],
+    parse: (a) => {
+      if (!mate(a.teammate)) return null;
+      if (a.session !== undefined && a.session !== null && !id(a.session)) return null;
+      return { teammate: a.teammate, session: a.session || null };
+    },
+  },
+  // Take a teammate off the rail (Settings > Desktop puts it back).
+  hideTeammate: { keys: ['teammate'], parse: (a) => (mate(a.teammate) ? { teammate: a.teammate } : null) },
 };
 
 /* Parse, then run. Anything unknown or malformed is refused before a handler

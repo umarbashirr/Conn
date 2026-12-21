@@ -2985,9 +2985,25 @@ const desktop = createOverlays({
       return res.error ? res : { run: res.run };
     },
     dismiss: ({ id }) => phoneTeam.dismiss(id),
-    open: ({ chat }) => {
+    open: ({ chat, designer }) => {
       showWindow();
-      if (chat) send('agent:reveal', { chat });
+      // Only the window hears this one; the phone has no designer.
+      if (designer && win && !win.isDestroyed()) win.webContents.send('teammates:design');
+      else if (chat) send('agent:reveal', { chat });
+      return {};
+    },
+    // The rail's floating chat reads a conversation the way the phone does.
+    history: async ({ teammate, session }) => {
+      const list = await conversationsForPhone(teammate);
+      if (list.error) return list;
+      const c = (session && list.chats.find((x) => x.id === session)) || list.chats[0];
+      if (!c) return { chat: null, session: null, state: 'idle', messages: [] };
+      const read = c.id ? await transcriptForPhone(c.project, c.id, c.provider) : null;
+      return { chat: c.chat, session: c.id || null, state: c.state, messages: read?.messages || [] };
+    },
+    hideTeammate: ({ teammate }) => {
+      const hidden = settings.get('desktop').railHidden || [];
+      if (!hidden.includes(teammate)) settings.patch({ desktop: { railHidden: [...hidden, teammate] } });
       return {};
     },
   },
