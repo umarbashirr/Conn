@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 import { KINDS, KIND_IDS, LIMITS, problems } from '../../../shared/watcher.js';
 import { when } from '../../../shared/routine.js';
@@ -26,19 +27,19 @@ import { closeEditor } from '../shell/teammates-store.js';
 const api = () => window.conn?.watchers;
 
 function blankForm(kind = 'folder') {
-  return { name: '', kind, path: '', ref: '', url: '', selector: '', every: String(KINDS[kind].every), prompt: '' };
+  return { name: '', kind, path: '', ref: '', url: '', selector: '', every: String(KINDS[kind].every), prompt: '', chat: 'keep' };
 }
 
 function formOf(w) {
   const s = w.source;
-  return { name: w.name, kind: s.kind, path: s.path || '', ref: s.kind === 'git' ? s.ref : '', url: s.url || '', selector: s.selector || '', every: String(w.every), prompt: w.prompt };
+  return { name: w.name, kind: s.kind, path: s.path || '', ref: s.kind === 'git' ? s.ref : '', url: s.url || '', selector: s.selector || '', every: String(w.every), prompt: w.prompt, chat: w.chat?.kind === 'new' ? 'new' : 'keep' };
 }
 
 function inputOf(form) {
   const k = KINDS[form.kind];
   const source = { kind: form.kind };
   for (const f of k.fields) if (form[f].trim()) source[f] = form[f].trim();
-  return { name: form.name, source, every: Number(form.every), prompt: form.prompt };
+  return { name: form.name, source, every: Number(form.every), prompt: form.prompt, chat: { kind: form.chat } };
 }
 
 // What a row says under its source: the error, else the last change, else the last check.
@@ -46,8 +47,9 @@ function status(w, mateName) {
   const s = w.state;
   if (!s?.checked) return { text: w.paused ? 'Off' : 'Not checked yet' };
   if (s.error) return { text: `Could not check: ${s.error}`, failed: true };
+  if (s.held) return { text: `Changed again while ${mateName} was on the last change. Wakes ${mateName} once that turn ends.`, wake: s.wake?.chat ? s.wake : null };
   if (s.wake?.error) return { text: `Changed ${when(s.changed, { short: true })}, but ${mateName} could not be woken: ${s.wake.error}`, failed: true };
-  if (s.changed) return { text: `Changed ${when(s.changed, { short: true })}, woke ${mateName}`, wake: s.wake?.chat ? s.wake : null };
+  if (s.changed) return { text: `Changed ${when(s.changed, { short: true })}, woke ${mateName}${s.running ? ', still working on it' : ''}`, wake: s.wake?.chat ? s.wake : null };
   return { text: `Checked ${when(s.checked, { short: true })}, no change since it started` };
 }
 
@@ -135,6 +137,13 @@ function WatcherForm({ mate, source, others, onDone }) {
       <Field className="gap-1.5">
         <FieldLabel htmlFor="watcher-prompt">When it changes</FieldLabel>
         <Textarea id="watcher-prompt" value={form.prompt} rows={3} placeholder="Sort the new files into folders and tell me what came in." className="resize-none text-[13px]" onChange={(e) => set('prompt')(e.target.value)} />
+      </Field>
+      <Field className="gap-1.5">
+        <FieldLabel>Each wake</FieldLabel>
+        <ToggleGroup type="single" variant="outline" size="sm" value={form.chat} className="w-fit" aria-label="Each wake" data-slot="watcher-chat" onValueChange={(v) => { if (v) set('chat')(v); }}>
+          <ToggleGroupItem value="keep" className="px-2.5 text-[12px]">Keep one chat</ToggleGroupItem>
+          <ToggleGroupItem value="new" className="px-2.5 text-[12px]">New chat each time</ToggleGroupItem>
+        </ToggleGroup>
       </Field>
       {(wrong[0] || error) && <FieldError data-slot="watcher-error" className="text-[12px]">{`Not saved: ${wrong[0] || error}`}</FieldError>}
       <div className="flex justify-end gap-2">
