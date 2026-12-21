@@ -25,3 +25,45 @@ body { margin: 0; user-select: none; }
 .dock-seat[aria-pressed="true"] { transform: scale(1.12); }
 .dock-seat:active { transform: scale(.92); }
 @media (prefers-reduced-motion: reduce) { .dock-seat { transition: none; } }
+
+/* The chat card grows out of the face that opened it, a touch past its size
+   and back. */
+.dock-card { animation: dock-card-in 260ms cubic-bezier(.2, .9, .3, 1.15) both; }
+@keyframes dock-card-in {
+  from { opacity: 0; transform: scale(.92); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+/* A teammate's bubble: dark, with its colour mixed in. */
+.dock-bot { background: color-mix(in oklab, hsl(var(--tm)) 22%, var(--dock-raised)); }
+.dock-bot a {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline 1px hsl(var(--fg-3));
+  text-underline-offset: 2px;
+}
+
+/* Messages fade under the header and the composer as they scroll. */
+.dock-messages {
+  mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+/* Three dots while the teammate works, each a beat after the last. */
+.dock-typing { display: flex; gap: 4px; }
+.dock-typing > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: hsl(var(--fg-2));
+  animation: dock-typing 1s var(--ease-out) infinite;
+}
+.dock-typing > span:nth-child(2) { animation-delay: 150ms; }
+.dock-typing > span:nth-child(3) { animation-delay: 300ms; }
+@keyframes dock-typing {
+  0%, 60%, 100% { transform: none; }
+  30% { transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-card, .dock-typing > span { animation: none; }
+}
