@@ -14,7 +14,7 @@ import { clock, useTick } from '@/lib/clock';
 
 import { useProject } from '../useProject';
 import { runCommand } from '../../app.js';
-import { openSheet } from '../shell/agents-store.js';
+import { showAgent } from '../shell/agents-store.js';
 import { useFocusedDir, useLayout, VIEW_KINDS } from '../shell/Shell';
 import { activeKind, getTabsVersion, revealTab, subscribeTabs, tabsOf } from '../shell/tabs-store';
 import { changesState, getChangesVersion, MARK, primeChanges, selectFile, subscribeChanges } from '../shell/changes-store';
@@ -199,11 +199,7 @@ export function Prs({ prs, repos, onAct }) {
 export function Background({ tasks, onAct }) {
   useTick(tasks.some((t) => t.at));
   const show = (task) => {
-    if (task.kind === 'agent') openSheet(task.id);
-    else {
-      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      document.getElementById(`row-${task.id}`)?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
-    }
+    showAgent(task.id);
     onAct();
   };
   return (

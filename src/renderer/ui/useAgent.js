@@ -736,6 +736,7 @@ export function useAgent() {
         patch(chat, id, {
           status: msg.status === 'completed' ? 'done' : msg.status,
           summary: msg.summary || null,
+          ...(msg.output_file && { outputFile: msg.output_file }),
           tools: msg.usage?.tool_uses ?? undefined,
           ms: msg.usage?.duration_ms ?? undefined,
         });

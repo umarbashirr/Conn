@@ -23,7 +23,7 @@ function useElapsed(item) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-// Stop and background, for the row here and the header in the Agents tab.
+// Stop and background, for the row here and the header in the Background tab.
 // Spans rather than buttons, because both sit inside a button.
 export function AgentActions({ item, onStop, onBackground }) {
   const running = isLive(item);

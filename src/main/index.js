@@ -4207,6 +4207,28 @@ function registerIpc() {
     return sessions.get(chat)?.stopTask(id) ?? { error: 'that chat is not running' };
   });
   // Hand a blocking agent to the background so the turn carries on without it.
+  // The end of a background shell's output, for the Background tab. Only a
+  // file Claude Code writes for a task, `<tmp>/claude-<uid>/…/tasks/<id>.output`,
+  // read and never written, so the page cannot name any other file.
+  ipcMain.handle('agent:taskOutput', async (_e, { file } = {}) => {
+    if (typeof file !== 'string' || !path.isAbsolute(file)) return { error: 'not a task output' };
+    let real;
+    try { real = fs.realpathSync(file); } catch { return { text: '', missing: true }; }
+    const tmp = fs.realpathSync(require('os').tmpdir());
+    const rel = path.relative(tmp, real);
+    if (rel.startsWith('..') || path.isAbsolute(rel) || !/^claude-\d+[\\/]/.test(rel) || path.basename(path.dirname(real)) !== 'tasks' || !real.endsWith('.output')) {
+      return { error: 'not a task output' };
+    }
+    const TAIL = 64 * 1024;
+    const fd = fs.openSync(real, 'r');
+    try {
+      const size = fs.fstatSync(fd).size;
+      const from = Math.max(0, size - TAIL);
+      const buf = Buffer.alloc(size - from);
+      fs.readSync(fd, buf, 0, buf.length, from);
+      return { text: buf.toString('utf8'), cut: from > 0, size };
+    } finally { fs.closeSync(fd); }
+  });
   ipcMain.handle('agent:background', async (_e, { chat, toolUseId } = {}) =>
     sessions.get(chat)?.background(toolUseId) ?? { error: 'that chat is not running' });
   // The human taking the preview back off whichever agent is driving it, from

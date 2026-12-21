@@ -1,14 +1,14 @@
 'use strict';
 /* Subagents in the chat, driven in the real app. A reply starts three agents,
    one of them an explorer, each with steps of its own. A Working pill above the
-   composer counts them; it opens a panel listing each with a live line; a row
-   opens the agent in a sheet over the chat with what the parent sent and its
-   own stream; back returns to the chat; a finished explorer shows a funnel;
-   Stop All stops every running one; and the pill goes once nothing runs.
+   composer counts them and opens the Background tab beside the chat, which
+   lists each; the chosen one shows what the parent sent and its own stream; a
+   chat row opens its agent there too; a finished explorer shows a funnel; the
+   tab's Stop all stops every running one; and the pill goes once nothing runs.
 
    The agent and stopTask are answered from the main process over the Node
    inspector with Claude-shaped messages, so no agent runs. Screenshots of the
-   panel and the sheet land in the temp directory. Runs on a throwaway HOME.
+   Background tab land in the temp directory. Runs on a throwaway HOME.
    Needs a built renderer: `npx vite build` first. */
 const fs = require('fs');
 const os = require('os');
@@ -17,8 +17,7 @@ const { launch } = require('./lib/launch');
 
 const ROOT = path.join(__dirname, '..');
 const SHOTS = {
-  panel: path.join(os.tmpdir(), 'conn-working-panel.png'),
-  sheet: path.join(os.tmpdir(), 'conn-subagent-sheet.png'),
+  tab: path.join(os.tmpdir(), 'conn-background-tab.png'),
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -128,26 +127,32 @@ const AGAIN_DONE = [
 
 function pill() {
   const p = document.querySelector('[data-slot="working-pill"]');
-  return p && { text: p.textContent.trim(), expanded: p.getAttribute('aria-expanded') };
+  return p && { text: p.textContent.trim() };
 }
 
-function panelRows() {
-  const panel = document.querySelector('[data-slot="working-panel"]');
-  if (!panel) return null;
-  return [...panel.querySelectorAll('[data-subagent]')].map((r) => ({
-    id: r.dataset.subagent, text: r.textContent.replace(/\s+/g, ' ').trim(), spinning: !!r.querySelector('.conn-braille'),
-  }));
+// The Background tab's rows, the selected one marked. With `n`, only once
+// there are that many.
+function tabRows(n) {
+  const view = document.querySelector('[data-slot="background-view"]');
+  if (!view || view.hidden) return null;
+  return [...view.querySelectorAll('[data-background-job]')].map((r) => ({
+    id: r.dataset.backgroundJob, kind: r.dataset.jobKind, state: r.dataset.state,
+    text: r.textContent.replace(/\s+/g, ' ').trim(), selected: r.classList.contains('bg-secondary'),
+  })).filter((_r, _i, all) => n == null || all.length === n);
 }
 
-function sheetState() {
-  const s = document.querySelector('[data-slot="subagent-sheet"]');
-  if (!s) return null;
+// What the tab shows of the chosen agent. With `want`, only once that one is
+// chosen and its stream is drawn.
+function detail(want) {
+  const view = document.querySelector('[data-slot="background-view"]');
+  if (!view || view.hidden) return null;
+  const chosen = view.querySelector('[data-background-job].bg-secondary')?.dataset.backgroundJob || null;
+  if (want && (chosen !== want || !view.querySelector('[data-slot="sent-by-parent"]'))) return null;
   return {
-    label: s.getAttribute('aria-label'),
-    full: s.dataset.full,
-    sent: s.querySelector('[data-slot="sent-by-parent"]')?.textContent.replace(/\s+/g, ' ').trim() || '',
-    body: s.textContent.replace(/\s+/g, ' '),
-    activity: s.querySelector('[data-slot="subagent-activity"]')?.textContent.trim() || null,
+    selected: view.querySelector('[data-background-job].bg-secondary')?.dataset.backgroundJob || null,
+    sent: view.querySelector('[data-slot="sent-by-parent"]')?.textContent.replace(/\s+/g, ' ').trim() || '',
+    body: view.textContent.replace(/\s+/g, ' '),
+    activity: view.querySelector('[data-slot="subagent-activity"]')?.textContent.trim() || null,
   };
 }
 
@@ -157,6 +162,8 @@ async function main() {
   const proj = path.join(base, 'shop');
   for (const d of [path.join(home, '.conn'), proj]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(home, '.conn', 'open-projects.json'), JSON.stringify([proj]));
+  // Past first-run setup, with tours off, so neither covers the chat.
+  fs.writeFileSync(path.join(home, '.conn', 'settings.json'), JSON.stringify({ onboarding: { done: true, step: 0, version: 1 }, tours: { off: true } }));
 
   const { app, inspector, cdp } = await launch(ROOT, { userData: path.join(base, 'userdata'), env: { ...process.env, HOME: home, CONN_CWD: proj } });
 
@@ -221,41 +228,21 @@ async function main() {
     check('spinner-animates', frames > 2, `${frames} frames`);
 
     await click(page, '[data-slot="working-pill"]');
-    const rows = await until(page, panelRows, null, 3000);
+    const rows = await until(page, tabRows, 3, 3000);
     const row = (id) => rows?.find((r) => r.id === id)?.text || '';
-    check('panel-opens-from-pill', (await page.evaluate(pill))?.expanded === 'true' && rows?.length === 3, JSON.stringify(rows));
-    check('panel-row-live-read', /Handover design GPT/.test(row('toolu_design')) && /Reading architect\/SKILL\.md/.test(row('toolu_design')), row('toolu_design'));
-    check('panel-row-live-search', /Audit the booking API/.test(row('toolu_audit')) && /db\.insert/.test(row('toolu_audit')), row('toolu_audit'));
-    check('panel-row-planning', /Explore the repo layout/.test(row('toolu_explore')) && /Planning next moves/.test(row('toolu_explore')), row('toolu_explore'));
-    check('panel-rows-spin', rows?.every((r) => r.spinning), JSON.stringify(rows));
-    await shoot(page, SHOTS.panel);
+    check('pill-opens-background-tab', rows?.length === 3 && rows.every((r) => r.kind === 'agent' && r.state === 'running'), JSON.stringify(rows));
+    check('tab-lists-each-agent', /Handover design GPT/.test(row('toolu_design')) && /Audit the booking API/.test(row('toolu_audit')) && /Explore the repo layout/.test(row('toolu_explore')), JSON.stringify(rows));
+    check('no-sheet-over-chat', await page.evaluate(() => !document.querySelector('[data-slot="subagent-sheet"]')), 'a sheet opened');
 
-    await click(page, '[data-slot="working-panel"] [data-subagent="toolu_design"]');
-    const opened = await until(page, sheetState, null, 3000);
-    check('row-opens-sheet', opened?.label === 'Handover design GPT', JSON.stringify(opened?.label));
-    check('panel-closes-on-open', (await page.evaluate(panelRows)) === null, 'panel still open');
-    check('sheet-shows-parent-prompt', /Sent by parent/.test(opened?.sent) && opened.sent.includes('Design the handover flow'), opened?.sent);
-    check('sheet-shows-child-stream', /Starting with the architect skill/.test(opened?.body) && /SKILL\.md/.test(opened?.body), opened?.body.slice(0, 300));
-    check('sheet-shows-live-line', opened?.activity === 'Reading architect/SKILL.md', opened?.activity);
-    const clamp = () => page.evaluate(() => {
-      const b = document.querySelector('[data-slot="sent-by-parent"]');
-      return { expanded: b.getAttribute('aria-expanded'), clamped: !!b.querySelector('.line-clamp-3') };
-    });
-    check('prompt-clamped', JSON.stringify(await clamp()) === JSON.stringify({ expanded: 'false', clamped: true }), JSON.stringify(await clamp()));
-    await shoot(page, SHOTS.sheet);
-    await click(page, '[data-slot="sent-by-parent"]');
-    check('prompt-expands', JSON.stringify(await clamp()) === JSON.stringify({ expanded: 'true', clamped: false }), JSON.stringify(await clamp()));
-
-    await click(page, '[data-slot="subagent-sheet"] [aria-label="Expand"]');
-    check('expand-fills-column', (await page.evaluate(sheetState))?.full === 'true', JSON.stringify((await page.evaluate(sheetState))?.full));
-    await click(page, '[data-slot="subagent-sheet"] [aria-label="Back to the chat"]');
-    check('back-returns-to-chat', (await page.evaluate(sheetState)) === null && await page.evaluate(() => /Splitting this three ways/.test(document.querySelector('#agent-root').textContent)), 'sheet still open');
+    await click(page, '[data-background-job="toolu_design"]');
+    const opened = await until(page, detail, 'toolu_design', 3000);
+    check('tab-shows-parent-prompt', /Sent by parent/.test(opened?.sent) && opened.sent.includes('Design the handover flow'), opened?.sent);
+    check('tab-shows-child-stream', /Starting with the architect skill/.test(opened?.body) && /SKILL\.md/.test(opened?.body), opened?.body.slice(0, 300));
+    check('tab-shows-live-line', opened?.activity === 'Reading architect/SKILL.md', opened?.activity);
+    await shoot(page, SHOTS.tab);
 
     await click(page, '#agent-root [data-subagent="toolu_audit"]');
-    check('inline-link-opens-sheet', (await until(page, sheetState, null, 3000))?.label === 'Audit the booking API', JSON.stringify((await page.evaluate(sheetState))?.label));
-    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    check('escape-closes-sheet', (await until(page, (x) => !document.querySelector('[data-slot="subagent-sheet"]') || null, null, 2000)) === true, 'sheet still open');
+    check('chat-row-opens-in-tab', (await until(page, detail, 'toolu_audit', 3000))?.selected === 'toolu_audit', JSON.stringify((await page.evaluate(detail))?.selected));
 
     await say([EXPLORED]);
     const two = await until(page, () => {
@@ -269,17 +256,13 @@ async function main() {
     });
     check('finished-explorer-shows-funnel', funnel?.funnel && !funnel.spinning, JSON.stringify(funnel));
 
-    await click(page, '[data-slot="working-pill"]');
-    check('panel-lists-remaining', (await until(page, panelRows, null, 3000))?.length === 2, JSON.stringify(await page.evaluate(panelRows)));
-    await page.evaluate(() => {
-      const b = [...document.querySelectorAll('[data-slot="working-panel"] button')].find((x) => /Stop All/.test(x.textContent));
-      b.dataset.probe = 'stop-all';
-    });
-    await click(page, '[data-probe="stop-all"]');
+    const live = (await page.evaluate(tabRows))?.filter((r) => r.state === 'running').map((r) => r.id);
+    check('tab-lists-remaining-first', JSON.stringify(live) === JSON.stringify(['toolu_design', 'toolu_audit']), JSON.stringify(live));
+    await click(page, '[data-slot="background-stop-all"]');
     const stopped = await until(page, () => !document.querySelector('[data-slot="working-pill"]') || null, null, 3000);
     const calls = await main.run('globalThis.__stopped');
     check('stop-all-stops-each', JSON.stringify([...calls].sort()) === JSON.stringify(['task_audit', 'task_design']), JSON.stringify(calls));
-    check('pill-gone-after-stop-all', stopped === true && (await page.evaluate(panelRows)) === null, JSON.stringify(await page.evaluate(pill)));
+    check('pill-gone-after-stop-all', stopped === true, JSON.stringify(await page.evaluate(pill)));
 
     await say([{ type: 'result', subtype: 'success', result: 'stopped' }]);
     await sleep(300);
@@ -303,7 +286,7 @@ async function main() {
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
   }
 
-  console.log(`\npanel ${SHOTS.panel}\nsheet ${SHOTS.sheet}`);
+  console.log(`\ntab ${SHOTS.tab}`);
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
   process.exit(failures.length ? 1 : 0);
 }

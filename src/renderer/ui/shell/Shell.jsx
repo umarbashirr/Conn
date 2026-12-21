@@ -19,7 +19,7 @@
    means percent, so "18" is 18% of the window. */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
-import { BotIcon, CheckIcon, CircleUserRoundIcon, CopyIcon, FolderTreeIcon, GitCompareIcon, GitForkIcon, GlobeIcon, Maximize2Icon, Minimize2Icon, MinusIcon, MonitorIcon, PaletteIcon, PanelRightCloseIcon, PlusIcon, SquareIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
+import { CheckIcon, CircleUserRoundIcon, CopyIcon, FolderTreeIcon, GitCompareIcon, GitForkIcon, GlobeIcon, LayersIcon, Maximize2Icon, Minimize2Icon, MinusIcon, MonitorIcon, PaletteIcon, PanelRightCloseIcon, PlusIcon, SquareIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -136,7 +136,9 @@ export const VIEW_KINDS = {
   files: { icon: FolderTreeIcon, label: 'Files', command: 'files', bind: 'files', title: 'Project files' },
   changes: { icon: GitCompareIcon, label: 'Changes', command: 'changes', bind: 'changes', title: 'Uncommitted changes' },
   terminal: { icon: SquareTerminalIcon, label: 'Terminal', command: 'terminal', adds: 'newTerminal', bind: 'terminal', title: 'Terminal' },
-  agents: { icon: BotIcon, label: 'Agents', command: 'agents', title: "This chat's subagents" },
+  // Subagents and background shells, one list (AgentsView). The kind keeps
+  // its old name so open tabs, the command and saved layouts carry over.
+  agents: { icon: LayersIcon, label: 'Background', command: 'agents', title: 'Subagents and background shells' },
   canvas: { icon: PaletteIcon, label: 'Canvas', command: 'canvas', bind: 'canvas', title: 'Design canvas' },
   worktrees: { icon: GitForkIcon, label: 'Worktrees', command: 'worktrees', title: "This repository's worktrees" },
 };

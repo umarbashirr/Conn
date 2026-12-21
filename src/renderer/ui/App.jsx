@@ -13,9 +13,7 @@ import { browserSentence, browserShots, isBrowser } from '@/lib/browser-steps';
 import { AgentRow } from '@/components/agent-row';
 import { PlanRow } from '@/components/plan-row';
 import { ReasoningRow } from '@/components/reasoning-row';
-import { FleetStrip } from '@/components/fleet-strip';
 import { CARRY_ON, HandBackStrip } from '@/components/hand-back-strip';
-import { SubagentSheet } from '@/components/subagent-sheet';
 import { ChatFloor } from '@/components/working-panel';
 import SessionPanel from './shell/SessionView';
 import { ChatOutline, SHOW_TURN } from '@/components/chat-outline';
@@ -53,7 +51,7 @@ import { dropDraft, ownedStorageKey, readDraft, storageKeyOfRow, writeDraft } fr
 import { inTerminal, matches } from '@/lib/keys';
 import { BROWSER_FOLD_AT_CALLS, FOLD_AT_CALLS, runs } from '@/lib/runs';
 import { linksOf, turnSources, withoutLinks } from '@/lib/sources';
-import { isLive, subagentsIn } from '@/lib/subagents';
+import { backgroundJobs, isLive } from '@/lib/subagents';
 import { parseTestRun } from '@/lib/test-runs';
 import { historyTitle, imageSrc, threadReadTitle, toolImages, toolLabel, toolName, toolRecording, toolSummary, toolText } from '@/lib/tools';
 import { attachPerms, turnEdits } from '@/lib/turns';
@@ -71,7 +69,7 @@ import { HomePage } from '@/components/home-page';
 import { RoutineDialog } from '@/components/routine-dialog';
 import { SkillProposalCard } from '@/components/skill-proposal-card';
 import { boardState, getBoardVersion, lastSpace, rememberSpace, setPage, showPage, subscribeBoard } from './shell/board-store.js';
-import { closeSheet, getSheet, openSheet, publish, subscribeAgents, toggleSheetFull } from './shell/agents-store.js';
+import { publish, showAgent } from './shell/agents-store.js';
 import { setLayout } from './shell/layout-store.js';
 import { ChatMenu, PanelToggle, SessionToggle, SidebarButton } from './shell/HeaderTools';
 import { ComposerFloat, focusFloat } from './shell/composer-float.js';
@@ -391,7 +389,7 @@ export default function App() {
   const chatDoc = peeking ? float.ownerDocument : document;
   const chatDocRef = useRef(chatDoc);
   chatDocRef.current = chatDoc;
-  // The Agents tab draws from this chat's state but mounts in the right column.
+  // The Background tab draws from this chat's state but mounts in the right column.
   useEffect(() => publish(agent));
   // Which teammate the chat on screen is with, for the rail's highlight and
   // the right column's label.
@@ -413,10 +411,8 @@ export default function App() {
   useEffect(() => { setStepsOf(null); }, [agent.activeKey]);
   // The Canvas shows the chat on screen's board, in the folder that chat runs in.
   useEffect(() => { setBoard(agent.project, agent.canvas); }, [agent.project, agent.canvas]);
-  const sheet = useSyncExternalStore(subscribeAgents, getSheet, getSheet);
-  const subagents = useMemo(() => subagentsIn(agent.items), [agent.items]);
-  const working = useMemo(() => subagents.filter(isLive), [subagents]);
-  const sheetItem = sheet ? subagents.find((a) => a.id === sheet.id) || null : null;
+  // Subagents and background shells still running, for the Working pill.
+  const working = useMemo(() => backgroundJobs(agent.items).filter(isLive), [agent.items]);
   const catalog = useCatalog();
   const project = useProject();
   const { settings, set, reset } = useSettings();
@@ -948,27 +944,10 @@ export default function App() {
         <ChatFloor
           agents={working}
           streaming={agent.busy}
-          onOpen={(a) => openSheet(a.id)}
-          onStopAll={() => working.filter((a) => a.taskId).forEach(agent.stopAgent)} />
+          onOpen={() => showAgent(working[0]?.id)} />
       )}
       {stepsOf && <StepsSheet title={stepsOf.title} items={stepsOf.items} agent={agent} Items={Items} onClose={() => setStepsOf(null)} />}
-      {sheetItem && (
-        <SubagentSheet
-          key={sheetItem.id}
-          item={sheetItem}
-          agent={agent}
-          Items={Items}
-          full={sheet.full}
-          onToggleFull={toggleSheetFull}
-          onClose={closeSheet} />
-      )}
     </Conversation>
-  );
-  const fleet = (
-    <FleetStrip
-      shells={agent.running.filter((a) => a.kind !== 'agent')}
-      onShow={(a) => chatDoc.getElementById(`row-${a.id}`)
-        ?.scrollIntoView({ block: 'center', behavior: 'smooth' })} />
   );
 
   const dialogs = (
@@ -993,8 +972,6 @@ export default function App() {
     <>
       {!peeking && transcript}
 
-      {!peeking && fleet}
-
       <HandBackStrip
         items={agent.chats.find((c) => c.key === agent.activeKey)?.items}
         busy={agent.busy}
@@ -1004,7 +981,7 @@ export default function App() {
 
       {float ? createPortal(
         <PortalHost.Provider value={float.ownerDocument.body}>
-          {peeking && <AgentPeek>{transcript}{fleet}</AgentPeek>}
+          {peeking && <AgentPeek>{transcript}</AgentPeek>}
           {composer}
         </PortalHost.Provider>,
         float,
@@ -2541,7 +2518,7 @@ function Item({ item, agent, mark, calls, who }) {
   // Who the card says is waiting. A subagent's sheet passes no speaker.
   const asker = who?.name || providerLabel(agent.provider);
 
-  // An agent owns whatever it did, and that opens in a sheet over the chat. Here
+  // An agent owns whatever it did, and that opens in the Background tab. Here
   // it is one row, so three at once cost three lines of the chat and not three logs.
   if (item.kind === 'agent') {
     return (
@@ -2550,7 +2527,7 @@ function Item({ item, agent, mark, calls, who }) {
           item={item}
           onStop={agent.stopAgent}
           onBackground={agent.backgroundAgent}
-          onShow={(it) => openSheet(it.id)} />
+          onShow={(it) => showAgent(it.id)} />
       </div>
     );
   }

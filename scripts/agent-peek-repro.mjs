@@ -217,9 +217,9 @@ try {
   const rows = await inFloat(`(() => { const p = document.querySelector('[data-slot=agent-peek]'); return {
     reasoning: !!p.querySelector('svg.lucide-brain'),
     read: !!p.querySelector('#row-toolu_read1'), agent: !!p.querySelector('#row-toolu_agent1'), shell: !!p.querySelector('#row-toolu_dev'),
-    pill: !!p.querySelector('[data-slot=working-pill]'), fleet: /in the background/.test(p.innerText), thinking: /Thinking/.test(p.innerText) }; })()`);
-  check('the peek holds the thought, the tools, the subagent and the shell', Object.values(rows).every(Boolean), J(rows));
-  // The Agents tab in the right column draws a subagent's rows of its own.
+    pill: /Working\s*2/.test(p.querySelector('[data-slot=working-pill]')?.innerText || ''), thinking: /Thinking/.test(p.innerText) }; })()`);
+  check('the peek holds the thought, the tools, the subagent and the shell (the pill counts both)', Object.values(rows).every(Boolean), J(rows));
+  // The Background tab in the right column draws a subagent's rows of its own.
   const where = await evaluate(s, `document.querySelectorAll('#agent-root [id^="row-"]').length`);
   check('the transcript moved rather than copied', where === 0, `${where} rows still in the chat`);
   const fbox = await inMain('globalThis.__floatBox()');
@@ -243,13 +243,18 @@ try {
   check('the peek follows the stream to its end', last !== null && last <= 2, `${last}px from the end; along the way ${gaps.join(' ')}`);
   await snap('b2-peek-autoscrolled');
 
-  // The subagent's sheet, opened from the floor in the peek.
+  // The pill in the peek opens the Background tab, with the agent and the
+  // background shell in it; the browser comes back after.
   await click(s, 'css=[data-slot=working-pill]');
-  await click(s, 'css=[data-slot=working-panel] [data-subagent="toolu_agent1"]');
-  check('the subagent sheet opens in the peek', !!(await until(() => inFloat(`/Survey the styles/.test(document.querySelector('[data-slot=agent-peek]')?.innerText) && !!document.querySelector('[data-slot=agent-peek] .z-20')`))), 'no sheet');
-  await snap('b3-subagent-sheet-in-peek');
-  await key(s, 'Escape');
-  if (await inFloat(`!!document.querySelector('[data-slot=agent-peek] .z-20')`)) await click(s, 'css=[data-slot=agent-peek] .z-20 [aria-label="Close"]');
+  const tab = await until(() => evaluate(s, `(() => { const v = document.querySelector('[data-slot=background-view]'); if (!v || v.hidden) return null;
+    const jobs = [...v.querySelectorAll('[data-background-job]')].map((r) => r.dataset.jobKind + ':' + r.dataset.backgroundJob);
+    return jobs.length === 2 ? jobs : null; })()`));
+  check('the pill opens the Background tab with the agent and the shell', J(tab) === J(['agent:toolu_agent1', 'shell:toolu_dev']), J(tab));
+  await snap('b3-background-tab-from-peek');
+  await key(s, 'Ctrl+Shift+B');
+  await sleep(500);
+  if (!(await peekRect())) await click(s, 'Show the chat');
+  await until(peekRect);
 
   // The reply and the subagent done, the thinking line has the floor to itself.
   await emit([

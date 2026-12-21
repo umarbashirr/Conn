@@ -1,5 +1,5 @@
 // A subagent as every surface sees it: the row in the chat, the Working pill
-// and panel, the sheet, and the Agents tab. Each asks here what state one is
+// and the Background tab. Each asks here what state one is
 // in and what it is doing, so no two of them can disagree.
 import { DOING, toolLabel, toolName, toolSummary } from './tools.js';
 
@@ -23,7 +23,10 @@ export function statusOf(item) {
 
 export const isLive = (item) => statusOf(item) === 'running';
 
-export const nameOf = (item) => item.description || item.input?.description || 'Agent';
+export const nameOf = (item) => item.description || item.input?.description || (isShell(item) ? item.input?.command : null) || 'Agent';
+
+// A shell started with run_in_background: a Bash row with a task id.
+export const isShell = (item) => item.kind !== 'agent' && !!item.taskId && !!item.background;
 
 export const isExplore = (item) => /explore/i.test(item.agentType || '');
 
@@ -88,4 +91,27 @@ export function activityOf(item) {
     default:
       throw new Error(`unhandled subagent status ${status}`);
   }
+}
+
+/* What the Background tab lists: every subagent and every background shell,
+   at any depth, the ones still running first and each group oldest first. */
+export function backgroundJobs(items) {
+  const out = [];
+  const walk = (list) => {
+    for (const it of list) {
+      if (it.kind === 'agent' || isShell(it)) out.push(it);
+      if (it.children) walk(it.children);
+    }
+  };
+  walk(items);
+  return [...out.filter(isLive), ...out.filter((it) => !isLive(it))];
+}
+
+// Where Claude Code writes a background shell's output, from what the shell
+// first answered ("Output is being written to: <path>").
+export function shellOutputFile(item) {
+  if (item.outputFile) return item.outputFile;
+  const said = typeof item.output === 'string' ? item.output
+    : Array.isArray(item.output) ? item.output.map((b) => b?.text || '').join('\n') : '';
+  return /Output is being written to: (\S+?\.output)\b/.exec(said)?.[1] || null;
 }

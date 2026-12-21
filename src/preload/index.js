@@ -270,6 +270,7 @@ contextBridge.exposeInMainWorld('conn', {
     // One subagent, by the id task_started gave it.
     stopTask: (chat, id) => ipcRenderer.invoke('agent:stopTask', { chat, id }),
     background: (chat, toolUseId) => ipcRenderer.invoke('agent:background', { chat, toolUseId }),
+    taskOutput: (file) => ipcRenderer.invoke('agent:taskOutput', { file }),
     subagent: (session, agentId, project) => ipcRenderer.invoke('agent:subagent', { session, agentId, project }),
     mode: (chat, mode) => ipcRenderer.invoke('agent:mode', { chat, mode }),
     prefs: (chat, prefs) => ipcRenderer.invoke('agent:prefs', { chat, ...prefs }),
