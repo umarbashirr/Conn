@@ -142,7 +142,7 @@ Conn's own: the site's orange as the brand, near-black and warm off-white neutra
 - The user's message: a bubble on the right in the teammate colour (raised neutral in project chats).
 - The agent: no bubble. A header (avatar and name) once per run of messages, prose at full measure,
   tool rows as today's quiet grouped lines. Bubbles hurt long code answers; Conn keeps them
-  unboxed.
+  unboxed. Teammate chats now put replies in a tinted bubble (docs/plans/main-restyle/plan.md, M2).
 - Centred meta lines for system events: model switched, chat handed back, "Messaged Dex" (phase 3),
   "Memory: 3 saved" (phase 5). Date separators the same way.
 - "Needs you": permission and question cards become one decision-card style: question on top, the
