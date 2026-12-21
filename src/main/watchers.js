@@ -27,6 +27,7 @@ const { execFile } = require('child_process');
 
 const W = require('../shared/watcher');
 const R = require('../shared/routine');
+const { alive } = require('./file-lock');
 
 const TICK_MS = 30 * 1000;
 const FOLDER_MAX = 5000;
@@ -362,10 +363,14 @@ function createWatchers({
   now = Date.now,
   kinds = KINDS,
   home = os.homedir(),
+  // The agent session a chat runs, saved as a kept chat's session.
+  sessionOf = () => null,
+  isAlive = alive,
 } = {}) {
   let { list: watchers, corrupt: watchersCorrupt } = readWatchers(file);
   let { list: states, corrupt: statesCorrupt } = readStates(stateFile);
   const checking = new Set();
+  const chatWake = new Map(); // chat -> the wake id whose turn runs in it
   let timer = null;
 
   const live = () => watchers.filter((w) => !w.deleted);
@@ -431,14 +436,18 @@ function createWatchers({
         const cur = byId(w.id);
         // Edited or deleted while it was read: this reading is of the old source.
         if (!cur || JSON.stringify(cur.source) !== JSON.stringify(w.source)) return;
-        steps.push({ w: cur, result: results[i], ...W.step(stateOf(w.id) || { id: w.id }, results[i], t) });
+        const s = stateOf(w.id) || { id: w.id };
+        // Whether the last wake is still going, as of now: a turn that ended
+        // while the source was read lets this change wake.
+        const busy = W.running(s, now(), isAlive);
+        steps.push({ w: cur, result: results[i], ...W.step(s, results[i], t, { busy }) });
       });
       putStates(steps.map((x) => x.state));
       if (steps.length) emit('changed', { checked: steps.map((x) => x.w.id) });
       const woke = await Promise.all(steps.filter((x) => x.wake).map((x) => wakeUp(x.w, x.result.summary)));
       putStates(woke.map(({ w, wake }) => ({ ...stateOf(w.id), wake })));
       if (woke.length) emit('changed', { woke: woke.map((x) => x.id) });
-      return steps.map((x) => ({ id: x.w.id, error: x.result.error || '', woke: woke.find((k) => k.w.id === x.w.id) || null }));
+      return steps.map((x) => ({ id: x.w.id, error: x.result.error || '', held: !!x.state.held, woke: woke.find((k) => k.w.id === x.w.id) || null }));
     } finally {
       for (const w of mine) checking.delete(w.id);
     }
@@ -456,7 +465,8 @@ function createWatchers({
         res = await start({
           run: id,
           teammate: mate.id,
-          routine: { id: w.id, name: w.name, chat: { kind: 'new' } },
+          // Where it lands is the routines' rule: the kept chat, else a new one.
+          routine: { id: w.id, name: w.name, chat: { ...w.chat } },
           title: R.routineTitle(R.splitRoutine(text).routine),
           text,
         });
@@ -466,12 +476,51 @@ function createWatchers({
     }
     const wake = res?.error
       ? { at, id, error: String(res.error).slice(0, 300) }
-      : { at, id, ...(typeof res?.chat === 'string' && { chat: res.chat }) };
+      : { at, id, pid: process.pid, ...(typeof res?.chat === 'string' && { chat: res.chat }) };
     return { id, w, wake };
   }
 
-  /* Every watcher that is due, in one pass. Only the process holding the
-     routines lock checks on the timer. */
+  // ------------------------------------------------------------ the turn
+
+  /* The window sent a wake's message in `chat`: the turn that ends it is
+     that chat's next. A wake queued behind the person's turn is not ended by
+     that turn. */
+  function started({ chat, run } = {}) {
+    if (typeof chat !== 'string' || typeof run !== 'string' || !W.WAKE_ID.test(run)) return;
+    chatWake.set(chat, run);
+  }
+
+  /* A wake's turn ended in `chat` (or, with `run`, its message was taken
+     out of the queue before it went). The wake is over: a kept chat saves
+     its session, as a routine's does, and a change held while it ran is
+     checked at once, so it wakes once with everything since the last wake. */
+  async function turnEnded({ chat, run } = {}) {
+    const id = run || chatWake.get(chat);
+    if (chat) chatWake.delete(chat);
+    if (!id) return null;
+    reload();
+    const s = states.find((x) => x.wake?.id === id);
+    if (!s || s.wake.ended) return null;
+    const t = now();
+    putStates([{ ...s, wake: { ...s.wake, ended: t } }]);
+    const w = byId(s.id);
+    const where = chat || s.wake.chat;
+    const session = where ? sessionOf(where) : null;
+    if (w && w.chat.kind === 'keep' && (session || where) && (w.chat.session !== (session || w.chat.session) || w.chat.chat !== where)) {
+      mutate(() => {
+        watchers = watchers.map((x) => (x.id === w.id && !x.deleted && x.chat?.kind === 'keep'
+          ? { ...x, chat: { kind: 'keep', ...((session || x.chat.session) && { session: session || x.chat.session }), ...(where && { chat: where }) } }
+          : x));
+      });
+    } else emit('changed', { ended: s.id });
+    if (!s.held || !w || w.paused) return null;
+    const [res] = await pass([w]);
+    return res || null;
+  }
+
+  /* Every watcher that is due. Only the process holding the routines lock
+     checks on the timer. Local sources and those on the network are read
+     in two passes side by side, so a slow server never holds up a folder. */
   async function tick() {
     const out = { checked: [], woke: [], failed: [] };
     if (!owns()) return out;
@@ -479,7 +528,9 @@ function createWatchers({
     const t = now();
     // A second of slack: a timer that fires a hair early still checks a
     // watcher due on this look, rather than one look later.
-    const done = await pass(live().filter((w) => !w.paused && W.dueAt(w, stateOf(w.id)) <= t + 1000));
+    const due = live().filter((w) => !w.paused && W.dueAt(w, stateOf(w.id)) <= t + 1000);
+    const net = (w) => !!W.KINDS[w.source.kind]?.net;
+    const done = (await Promise.all([pass(due.filter((w) => !net(w))), pass(due.filter(net))])).flat();
     for (const x of done) {
       out.checked.push(x.id);
       if (x.error) out.failed.push(x.id);
@@ -508,7 +559,7 @@ function createWatchers({
     const [res] = await pass([w]);
     if (!res) return { error: 'The watcher changed while it was checked. Try again.' };
     const s = stateOf(id);
-    return { ok: !res.error, ...(res.error && { error: res.error }), woke: res.woke ? res.woke.wake : null, baseline: !res.woke && !res.error && s?.changed === null };
+    return { ok: !res.error, ...(res.error && { error: res.error }), woke: res.woke ? res.woke.wake : null, held: res.held, baseline: !res.woke && !res.error && !res.held && s?.changed === null };
   }
 
   // ------------------------------------------------------------ views
@@ -518,7 +569,7 @@ function createWatchers({
     return {
       ...w,
       sentence: `${W.sourceWords(w.source, home)}, ${W.everyWords(w.every)}`,
-      state: s && { checked: s.checked, changed: s.changed, error: s.error, fails: s.fails, wake: s.wake, baseline: !!s.print },
+      state: s && { checked: s.checked, changed: s.changed, error: s.error, fails: s.fails, wake: s.wake, baseline: !!s.print, held: s.held, running: W.running(s, now(), isAlive) },
       next: w.paused ? null : W.dueAt(w, s),
     };
   }
@@ -538,7 +589,8 @@ function createWatchers({
     const wrong = W.problems({ ...raw, ...w }, live());
     if (wrong.length) return { error: wrong[0], problems: wrong };
     const t = now();
-    Object.assign(w, { created: t, updated: t, since: t });
+    // The kept chat is the first wake's, never one the caller names.
+    Object.assign(w, { created: t, updated: t, since: t, chat: { kind: w.chat.kind } });
     mutate(() => { watchers.push(w); });
     return { watcher: view(w) };
   }
@@ -556,6 +608,9 @@ function createWatchers({
     // change made while it was paused is never reported.
     const moved = JSON.stringify(next.source) !== JSON.stringify(base.source);
     if (moved || (base.paused && !next.paused)) next.since = next.updated;
+    // The kept chat stays unless the choice moved: switched back to one
+    // chat, the next wake starts a fresh one, as a routine's does.
+    next.chat = patch.chat && next.chat.kind !== base.chat.kind ? { kind: next.chat.kind } : base.chat;
     mutate(() => { watchers = watchers.map((w) => (w.id === id ? next : w)); });
     return { watcher: view(next) };
   }
@@ -578,7 +633,7 @@ function createWatchers({
   }
 
   return {
-    list, create, update, remove, removeTeammate, checkNow, tick, begin, stop,
+    list, create, update, remove, removeTeammate, checkNow, tick, begin, stop, started, turnEnded,
     get: (id) => byId(id),
     state: (id) => stateOf(id),
   };

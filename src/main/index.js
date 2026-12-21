@@ -1945,6 +1945,8 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     if (m?.type === 'result') {
       const failed = m.is_error === true || (m.subtype && m.subtype !== 'success');
       routines.turnEnded({ chat, failed, error: failed ? (m.turnError?.message || (m.subtype === 'error_during_execution' ? 'The turn was stopped or broke off.' : 'The turn ended with an error.')) : '' });
+      // A watcher's wake ends with its turn too: a change held meanwhile wakes now.
+      watchers.turnEnded({ chat });
       // A project session's turn: its teammate gets the report (phase 6c).
       delegations.turnEnded({ chat, failed, error: failed ? (m.turnError?.message || (m.subtype === 'error_during_execution' ? 'The turn was stopped or broke off.' : 'The turn ended with an error.')) : '' });
       // A turn that finished counts toward the chat's next memory review.
@@ -2793,6 +2795,16 @@ const routineRelay = createRelay({
   timeoutMs: 20000,
   late: 'the window did not take the run within 20 s',
 });
+// A run or a wake for the window. The sessions other windows are running go
+// along, so a kept chat live elsewhere is not resumed here a second time.
+async function relayRun(payload) {
+  const busyElsewhere = await Promise.race([
+    board.peers().then((peers) => peers.flatMap((p) => (p.cards || [])
+      .flatMap((c) => [c.session, ...(c.segments || []).map((x) => x.session)]).filter(Boolean))).catch(() => []),
+    new Promise((r) => setTimeout(() => r([]), 1500)),
+  ]);
+  return routineRelay.forward({ ...payload, elsewhere: busyElsewhere });
+}
 const routines = createRoutines({
   teammates,
   settings: () => settings.get('routines'),
@@ -2800,16 +2812,7 @@ const routines = createRoutines({
   file: path.join(projects.DIR, ROUTINES_FILE),
   ledgerFile: path.join(projects.DIR, ROUTINE_RUNS_FILE),
   lockFile: path.join(projects.DIR, ROUTINES_LOCK),
-  // The sessions other windows are running go along, so a kept chat live
-  // elsewhere is not resumed here a second time.
-  start: async (payload) => {
-    const busyElsewhere = await Promise.race([
-      board.peers().then((peers) => peers.flatMap((p) => (p.cards || [])
-        .flatMap((c) => [c.session, ...(c.segments || []).map((x) => x.session)]).filter(Boolean))).catch(() => []),
-      new Promise((r) => setTimeout(() => r([]), 1500)),
-    ]);
-    return routineRelay.forward({ ...payload, elsewhere: busyElsewhere });
-  },
+  start: relayRun,
   notify: (title, body, opts) => notifyMain(title, body, opts),
   emit: (event, payload) => {
     toWindow(`routines:${event}`, payload);
@@ -2824,13 +2827,15 @@ const routines = createRoutines({
 });
 
 /* Watchers (watchers.js): checked by the process that runs the schedule, and
-   a change handed to the window over the routines' relay, in a new chat. */
+   a change handed to the window over the routines' relay, in the watcher's
+   kept chat or a new one. */
 const watchers = createWatchers({
   teammates,
   file: path.join(projects.DIR, WATCHERS_FILE),
   stateFile: path.join(projects.DIR, WATCHERS_STATE_FILE),
   owns: () => routines.ownsLock(),
-  start: (payload) => routineRelay.forward(payload),
+  start: relayRun,
+  sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
   emit: (event, payload) => toWindow(`watchers:${event}`, payload),
 });
 
@@ -3671,6 +3676,7 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
     if (runId) {
       teamMessages.started({ chat: target, team: null, routine: runId });
       routines.started({ chat: target, run: runId });
+      watchers.started({ chat: target, run: runId });
     } else if (reportId) {
       teamMessages.adopt(target, delegations.reportStarted(reportId));
     } else if (teamId || idle) teamMessages.started({ chat: target, team: teamId ? { id: teamId } : null });
@@ -4047,6 +4053,7 @@ function registerIpc() {
     // The person pressed Stop: a routine run in this chat is stopped, whether
     // or not the agent still sends a result for the turn.
     routines.turnEnded({ chat, stopped: true });
+    watchers.turnEnded({ chat });
     // A project session's work turn: its report says the person stopped it.
     delegations.stopping(chat);
     stopBridgeChat(chat);
@@ -5225,7 +5232,7 @@ function registerIpc() {
   ipcMain.on('routines:replied', (_e, { run, text } = {}) => {
     if (typeof run === 'string' && typeof text === 'string') routines.replied(run, text.slice(0, routineRules.LIMITS.reply));
   });
-  ipcMain.on('routines:unqueued', (_e, { run, why } = {}) => { if (typeof run === 'string') routines.unqueued(run, typeof why === 'string' ? why : ''); });
+  ipcMain.on('routines:unqueued', (_e, { run, why } = {}) => { if (typeof run === 'string') { routines.unqueued(run, typeof why === 'string' ? why : ''); watchers.turnEnded({ run }); } });
 
   // --- watchers (watchers.js) ---
   ipcMain.handle('watchers:list', (_e, q = {}) => watchers.list(q || {}));

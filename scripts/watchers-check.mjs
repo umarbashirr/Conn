@@ -217,6 +217,40 @@ await check('step-follows-the-table', () => {
   assert.equal(W.dueAt(w, { checked: t, fails: 0 }), t + 5 * MIN);
   assert.equal(W.dueAt(w, { checked: t, fails: 2 }), t + 20 * MIN);
   assert.equal(W.dueAt(w, { checked: t, fails: 9 }), t + 80 * MIN, 'backs off to sixteen intervals at most');
+  // A wake still going: a change is held, the print staying at what it saw.
+  const held = W.step(moved.state, { print: 'c', detail: { n: 3 } }, t + 4 * MIN, { busy: true });
+  assert.equal(held.wake, false);
+  assert.equal(held.state.print, 'b', 'a held change keeps the last wake\'s print');
+  assert.equal(held.state.held, t + 4 * MIN);
+  const again = W.step(held.state, { print: 'd' }, t + 5 * MIN, { busy: true });
+  assert.equal(again.state.held, t + 4 * MIN, 'held since the first change');
+  const after = W.step(again.state, { print: 'd' }, t + 6 * MIN);
+  assert.equal(after.wake, true, 'the wake over, the held change wakes');
+  assert.equal(after.state.held, null);
+  const back = W.step(held.state, { print: 'b' }, t + 6 * MIN);
+  assert.equal(back.wake, false, 'changed back to what the last wake saw is not a change');
+  assert.equal(back.state.held, null);
+});
+
+await check('a-wake-is-going-until-its-turn-ends-or-the-bound', () => {
+  const t = 1_000_000;
+  const s = { wake: { at: t, id: 'wr_0123456789', pid: 42 } };
+  assert.equal(W.running(s, t + MIN), true);
+  assert.equal(W.running({ wake: { ...s.wake, ended: t + MIN } }, t + 2 * MIN), false, 'its turn ended');
+  assert.equal(W.running({ wake: { ...s.wake, error: 'no window' } }, t), false, 'it never started');
+  assert.equal(W.running(s, t + MIN, (pid) => pid !== 42), false, 'the process that ran it is gone');
+  assert.equal(W.running(s, t + W.LIMITS.wakeMax - 1), true);
+  assert.equal(W.running(s, t + W.LIMITS.wakeMax), false, 'a wake that never ends stops holding at the bound');
+  assert.equal(W.running(null, t), false);
+});
+
+await check('a-watcher-without-a-chat-field-keeps-one-chat', () => {
+  assert.deepEqual(W.normalize({ id: 'wt_000000000000', name: 'Old' }).chat, { kind: 'keep' });
+  assert.deepEqual(W.normalize({ chat: { kind: 'keep', session: 's1', chat: 'c1' } }).chat, { kind: 'keep', session: 's1', chat: 'c1' });
+  assert.deepEqual(W.normalize({ chat: { kind: 'new', session: 's1' } }).chat, { kind: 'new' });
+  const files = dir('oldfile');
+  fs.writeFileSync(path.join(files, 'watchers.json'), JSON.stringify({ watchers: [{ id: 'wt_0123456789ab', teammate: 'tm_a', name: 'Old', source: { kind: 'folder', path: '/tmp' }, every: 5, prompt: 'p' }] }));
+  assert.deepEqual(readWatchers(path.join(files, 'watchers.json')).list[0].chat, { kind: 'keep' });
 });
 
 await check('wake-text-is-a-routine-block-with-watch', () => {
@@ -236,9 +270,13 @@ function team() {
   return { get: (id) => mates.get(id) || null, mates };
 }
 
-function harness({ files = dir('state'), owns = () => true, clock = { t: Date.now() } } = {}) {
+/* A stand-in window: a kept chat it still has takes the wake (the
+   routines' routineTarget), anything else is a new chat c1, c2, ... Each
+   chat's session is s-<chat>. */
+function harness({ files = dir('state'), owns = () => true, clock = { t: Date.now() }, kinds, isAlive } = {}) {
   const woken = [];
   const mates = team();
+  let chats = 0;
   const w = createWatchers({
     teammates: mates,
     file: path.join(files, 'watchers.json'),
@@ -246,7 +284,14 @@ function harness({ files = dir('state'), owns = () => true, clock = { t: Date.no
     owns,
     now: () => clock.t,
     home,
-    start: async (payload) => { woken.push(payload); return { ok: true, chat: `c${woken.length}` }; },
+    ...(kinds && { kinds }),
+    ...(isAlive && { isAlive }),
+    sessionOf: (chat) => `s-${chat}`,
+    start: async (payload) => {
+      woken.push(payload);
+      const kept = payload.routine.chat.kind === 'keep' && payload.routine.chat.chat;
+      return { ok: true, chat: kept || `c${++chats}` };
+    },
   });
   return { w, woken, clock, files, mates };
 }
@@ -268,17 +313,167 @@ await check('first-check-is-a-baseline-then-a-change-wakes-once', async () => {
   assert.equal(h.woken.length, 1);
   const p = h.woken[0];
   assert.equal(p.teammate, 'tm_a');
-  assert.deepEqual(p.routine, { id: watcher.id, name: 'Inbox', chat: { kind: 'new' } });
+  assert.deepEqual(p.routine, { id: watcher.id, name: 'Inbox', chat: { kind: 'keep' } }, 'one kept chat by default, not yet made');
   assert.ok(W.WAKE_ID.test(p.run));
   assert.match(p.text, /What changed:\n1 file added: new\.txt/);
   assert.match(p.title, /^Inbox · /);
-  assert.deepEqual(h.w.state(watcher.id).wake, { at: h.clock.t, id: p.run, chat: 'c1' });
+  assert.deepEqual(h.w.state(watcher.id).wake, { at: h.clock.t, id: p.run, pid: process.pid, chat: 'c1' });
   h.clock.t += MIN;
   await h.w.tick();
   assert.equal(h.woken.length, 1, 'no change, no second wake');
   const v = h.w.list({ teammate: 'tm_a' }).watchers[0];
   assert.equal(v.sentence, `the folder ~/${path.basename(d)}, every minute`);
   assert.equal(v.state.changed, h.clock.t - MIN);
+});
+
+await check('two-changes-during-one-wake-give-one-follow-up-in-the-same-chat', async () => {
+  const h = harness();
+  const d = dir('busy');
+  fs.writeFileSync(path.join(d, 'old.txt'), 'old');
+  const { watcher } = h.w.create({ teammate: 'tm_a', name: 'Busy', prompt: 'Sort them.', source: { kind: 'folder', path: d }, every: 1 });
+  await h.w.tick();
+  fs.writeFileSync(path.join(d, 'one.txt'), '1');
+  h.clock.t += MIN;
+  await h.w.tick();
+  assert.equal(h.woken.length, 1);
+  const first = h.woken[0];
+  // The window sends the wake's message in c1; its turn is now going.
+  h.w.started({ chat: 'c1', run: first.run });
+  fs.writeFileSync(path.join(d, 'two.txt'), '2');
+  h.clock.t += MIN;
+  let out = await h.w.tick();
+  assert.deepEqual(out.checked, [watcher.id]);
+  assert.equal(h.woken.length, 1, 'a change during the wake woke again');
+  const heldAt = h.clock.t;
+  assert.equal(h.w.state(watcher.id).held, heldAt);
+  fs.writeFileSync(path.join(d, 'three.txt'), '3');
+  fs.writeFileSync(path.join(d, 'one.txt'), 'one, edited');
+  h.clock.t += MIN;
+  await h.w.tick();
+  assert.equal(h.woken.length, 1, 'a second change during the wake woke again');
+  assert.equal(h.w.state(watcher.id).held, heldAt, 'held since the first change');
+  assert.equal(h.w.list().watchers[0].state.running, true);
+  // Another chat's turn ending is not the wake's.
+  assert.equal(await h.w.turnEnded({ chat: 'c9' }), null);
+  assert.equal(h.woken.length, 1);
+  // The wake's turn ends: one follow-up, at once, in the same chat, saying
+  // everything since the last wake.
+  h.clock.t += 10 * 1000;
+  const res = await h.w.turnEnded({ chat: 'c1' });
+  assert.ok(res?.woke, 'the turn ending did not wake for the held change');
+  assert.equal(h.woken.length, 2);
+  const second = h.woken[1];
+  assert.deepEqual(second.routine.chat, { kind: 'keep', session: 's-c1', chat: 'c1' }, 'the follow-up is not for the kept chat');
+  assert.equal(h.w.state(watcher.id).wake.chat, 'c1', 'the follow-up landed in another chat');
+  assert.match(second.text, /What changed:\n2 files added: three\.txt, two\.txt\n1 file changed: one\.txt/);
+  assert.doesNotMatch(second.text, /old\.txt/);
+  assert.equal(h.w.state(watcher.id).held, null);
+  assert.deepEqual(h.w.get(watcher.id).chat, { kind: 'keep', session: 's-c1', chat: 'c1' }, 'the kept chat is saved on the watcher');
+  // The follow-up's turn ends with nothing held: no third wake.
+  h.w.started({ chat: 'c1', run: second.run });
+  assert.equal(await h.w.turnEnded({ chat: 'c1' }), null);
+  h.clock.t += MIN;
+  await h.w.tick();
+  assert.equal(h.woken.length, 2);
+  // A change after the turn ended wakes straight away, in the same chat.
+  fs.writeFileSync(path.join(d, 'four.txt'), '4');
+  h.clock.t += MIN;
+  await h.w.tick();
+  assert.equal(h.woken.length, 3);
+  assert.equal(h.woken[2].routine.chat.chat, 'c1');
+  // Saving the form leaves the kept chat; switching to new and back drops it.
+  h.w.update(watcher.id, { name: 'Busy', chat: { kind: 'keep' } });
+  assert.deepEqual(h.w.get(watcher.id).chat, { kind: 'keep', session: 's-c1', chat: 'c1' });
+  h.w.update(watcher.id, { chat: { kind: 'new' } });
+  assert.deepEqual(h.w.get(watcher.id).chat, { kind: 'new' });
+  h.w.update(watcher.id, { chat: { kind: 'keep' } });
+  assert.deepEqual(h.w.get(watcher.id).chat, { kind: 'keep' });
+});
+
+await check('new-chat-each-time-is-a-new-chat-and-still-waits-for-the-wake', async () => {
+  const h = harness();
+  const d = dir('fresh');
+  const { watcher } = h.w.create({ teammate: 'tm_a', name: 'Fresh', prompt: 'Look.', source: { kind: 'folder', path: d }, every: 1, chat: { kind: 'new', chat: 'sneaky' } });
+  assert.deepEqual(watcher.chat, { kind: 'new' });
+  await h.w.tick();
+  fs.writeFileSync(path.join(d, 'a'), '1');
+  h.clock.t += MIN;
+  await h.w.tick();
+  h.w.started({ chat: 'c1', run: h.woken[0].run });
+  fs.writeFileSync(path.join(d, 'b'), '2');
+  h.clock.t += MIN;
+  await h.w.tick();
+  assert.equal(h.woken.length, 1);
+  await h.w.turnEnded({ chat: 'c1' });
+  assert.equal(h.woken.length, 2);
+  assert.deepEqual(h.woken[1].routine.chat, { kind: 'new' });
+  assert.equal(h.w.state(watcher.id).wake.chat, 'c2');
+  assert.deepEqual(h.w.get(watcher.id).chat, { kind: 'new' }, 'a new-chat watcher kept a chat');
+});
+
+await check('a-wake-that-never-ends-holds-only-until-the-bound', async () => {
+  const h = harness();
+  const d = dir('stuck');
+  const { watcher } = h.w.create({ teammate: 'tm_a', name: 'Stuck', prompt: 'Look.', source: { kind: 'folder', path: d }, every: 5 });
+  await h.w.tick();
+  fs.writeFileSync(path.join(d, 'a'), '1');
+  h.clock.t += 5 * MIN;
+  await h.w.tick();
+  h.w.started({ chat: 'c1', run: h.woken[0].run });
+  // Its window closes: the turn never reports an end.
+  fs.writeFileSync(path.join(d, 'b'), '2');
+  h.clock.t += 5 * MIN;
+  await h.w.tick();
+  assert.equal(h.woken.length, 1);
+  assert.ok(h.w.state(watcher.id).held);
+  while (h.clock.t < h.w.state(watcher.id).wake.at + W.LIMITS.wakeMax - 5 * MIN) { h.clock.t += 5 * MIN; await h.w.tick(); }
+  assert.equal(h.woken.length, 1, 'woke before the bound');
+  h.clock.t += 5 * MIN;
+  await h.w.tick();
+  assert.equal(h.woken.length, 2, 'still held past the bound');
+  assert.match(h.woken[1].text, /1 file added: b/);
+});
+
+await check('a-wake-from-a-process-that-is-gone-does-not-hold', async () => {
+  const files = dir('crash');
+  const clock = { t: Date.now() };
+  const a = harness({ files, clock });
+  const d = dir('crashsrc');
+  const { watcher } = a.w.create({ teammate: 'tm_a', name: 'Crash', prompt: 'Look.', source: { kind: 'folder', path: d }, every: 1 });
+  await a.w.tick();
+  fs.writeFileSync(path.join(d, 'a'), '1');
+  clock.t += MIN;
+  await a.w.tick();
+  assert.equal(a.woken.length, 1);
+  // Conn crashed mid-turn; a new process reads the files, its own pid is not the wake's.
+  const b = harness({ files, clock, isAlive: (pid) => pid !== process.pid });
+  fs.writeFileSync(path.join(d, 'b'), '2');
+  clock.t += MIN;
+  await b.w.tick();
+  assert.equal(b.woken.length, 1, 'a dead process\'s wake held the change');
+  assert.equal(b.w.state(watcher.id).held, null);
+});
+
+await check('a-slow-feed-does-not-hold-up-a-folder', async () => {
+  let release;
+  const slow = new Promise((r) => { release = r; });
+  const kinds = { ...KINDS, feed: { fingerprint: async (src, prev) => { if (prev?.print) await slow; return { print: prev?.print ? 'f2' : 'f1', summary: 'new item', detail: null }; } } };
+  const h = harness({ kinds });
+  const d = dir('fast');
+  const folder = h.w.create({ teammate: 'tm_a', name: 'Fast', prompt: 'Look.', source: { kind: 'folder', path: d }, every: 5 }).watcher;
+  const feed = h.w.create({ teammate: 'tm_a', name: 'Slow', prompt: 'Read.', source: { kind: 'feed', url: 'http://127.0.0.1:1/feed' }, every: 5 }).watcher;
+  await h.w.tick();
+  fs.writeFileSync(path.join(d, 'a'), '1');
+  h.clock.t += 5 * MIN;
+  const ticking = h.w.tick();
+  // The feed is still being fetched; the folder's wake has gone already.
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(h.woken.map((p) => p.routine.id), [folder.id], 'the folder waited on the feed');
+  assert.ok(h.w.state(folder.id).checked === h.clock.t, 'the folder state was not saved before the feed came back');
+  release();
+  const out = await ticking;
+  assert.deepEqual(out.checked.sort(), [folder.id, feed.id].sort());
+  assert.deepEqual(h.woken.map((p) => p.routine.id), [folder.id, feed.id]);
 });
 
 await check('a-failing-source-records-the-error-and-backs-off', async () => {

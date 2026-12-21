@@ -24,17 +24,23 @@ const LIMITS = Object.freeze({
   // A failing source is checked at most this many intervals apart (2^4).
   backoff: 4,
   everyMax: 7 * 24 * 60,
+  // A wake still going holds the next change back, but only this long after
+  // it started: a wake whose turn never ends (its window closed under it)
+  // must not hold the watcher forever. Two hours is longer than an
+  // unattended turn runs, and shorter than a person waits to hear back.
+  wakeMax: 2 * 60 * MINUTE,
 });
 
 /* Each kind: what the form calls it, the fields it takes, and how often it
    may be checked (minutes). Local kinds are cheap to read; a page or a feed
-   is someone else's server, so it is asked less often. */
+   is someone else's server, so it is asked less often, and read apart
+   from the local kinds (`net`) so a slow server does not hold them up. */
 const KINDS = Object.freeze({
   folder: { label: 'Folder', fields: ['path'], minEvery: 1, every: 5 },
   file: { label: 'File', fields: ['path'], minEvery: 1, every: 5 },
   git: { label: 'Git branch', fields: ['path', 'ref'], minEvery: 1, every: 5 },
-  url: { label: 'Web page', fields: ['url', 'selector'], minEvery: 5, every: 30 },
-  feed: { label: 'Feed', fields: ['url'], minEvery: 5, every: 30 },
+  url: { label: 'Web page', fields: ['url', 'selector'], minEvery: 5, every: 30, net: true },
+  feed: { label: 'Feed', fields: ['url'], minEvery: 5, every: 30, net: true },
 });
 const KIND_IDS = Object.keys(KINDS);
 
@@ -72,6 +78,15 @@ function normalizeSource(raw) {
   return { kind, path: str(s.path) };
 }
 
+/* Where wakes land, in the routines' shape (shared/routine.js): one kept
+   chat, which the first wake's chat becomes, or a new chat each time. A
+   watcher saved before this field was there keeps one chat. */
+function normalizeChat(raw) {
+  const c = raw && typeof raw === 'object' ? raw : { kind: raw };
+  if (c.kind === 'new') return { kind: 'new' };
+  return { kind: 'keep', ...(typeof c.session === 'string' && c.session && { session: c.session }), ...(typeof c.chat === 'string' && c.chat && { chat: c.chat }) };
+}
+
 /* A watcher as main keeps it, each field checked for shape. Judging is
    problems(). */
 function normalize(raw) {
@@ -85,6 +100,7 @@ function normalize(raw) {
     source,
     every: Number.isFinite(every) && every > 0 ? Math.round(every) : KINDS[source.kind].every,
     prompt: typeof w.prompt === 'string' ? w.prompt : '',
+    chat: normalizeChat(w.chat),
     paused: w.paused === true,
     created: Number.isFinite(w.created) ? w.created : 0,
     updated: Number.isFinite(w.updated) ? w.updated : 0,
@@ -150,8 +166,16 @@ function merge(a = [], b = [], now = Date.now()) {
 
 function normalizeState(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
-  const wake = s.wake && typeof s.wake === 'object' && Number.isFinite(s.wake.at)
-    ? { at: s.wake.at, ...(typeof s.wake.id === 'string' && { id: s.wake.id }), ...(typeof s.wake.chat === 'string' && { chat: s.wake.chat }), ...(typeof s.wake.error === 'string' && s.wake.error && { error: s.wake.error }) }
+  const k = s.wake;
+  const wake = k && typeof k === 'object' && Number.isFinite(k.at)
+    ? {
+      at: k.at,
+      ...(typeof k.id === 'string' && { id: k.id }),
+      ...(typeof k.chat === 'string' && { chat: k.chat }),
+      ...(typeof k.error === 'string' && k.error && { error: k.error }),
+      ...(Number.isInteger(k.pid) && { pid: k.pid }),
+      ...(Number.isFinite(k.ended) && { ended: k.ended }),
+    }
     : null;
   return {
     id: typeof s.id === 'string' ? s.id : '',
@@ -162,18 +186,31 @@ function normalizeState(raw) {
     fails: Number.isInteger(s.fails) && s.fails > 0 ? s.fails : 0,
     detail: s.detail && typeof s.detail === 'object' ? s.detail : null,
     wake,
+    held: Number.isFinite(s.held) ? s.held : null,
   };
 }
 
-// Two copies of watchers-state.json: the later check wins.
+/* Two copies of watchers-state.json: the later word wins, a check or a
+   wake's turn ending, which may be written by the window that ran it. */
+const stamp = (s) => Math.max(s.checked || 0, s.wake?.ended || 0);
 function mergeStates(a = [], b = []) {
   const by = new Map();
   for (const s of [...a, ...b]) {
     if (!s || typeof s.id !== 'string') continue;
     const had = by.get(s.id);
-    if (!had || (s.checked || 0) >= (had.checked || 0)) by.set(s.id, s);
+    if (!had || stamp(s) >= stamp(had)) by.set(s.id, s);
   }
   return [...by.values()];
+}
+
+/* Whether the last wake is still going: handed to a chat, its turn not
+   ended, the process that ran it still there, and started less than
+   LIMITS.wakeMax ago. */
+function running(state, now, isAlive = () => true) {
+  const k = state?.wake;
+  if (!k || k.error || k.ended) return false;
+  if (k.pid && !isAlive(k.pid)) return false;
+  return now - k.at < LIMITS.wakeMax;
 }
 
 /* When a watcher is next checked: its interval after the last check, twice
@@ -185,16 +222,20 @@ function dueAt(w, state) {
 }
 
 /* What one check does to the state (spec section 3): the table, as a pure
-   step. `result` is { print, summary, detail } or { error }. Returns the new
-   state and whether the teammate is woken. */
-function step(state, result, now) {
+   step. `result` is { print, summary, detail } or { error }. `busy` is
+   whether the last wake is still going: then a change is held, the print
+   staying at what the last wake saw, so the wake after it says everything
+   that changed since. Returns the new state and whether the teammate is
+   woken. */
+function step(state, result, now, { busy = false } = {}) {
   const s = normalizeState(state);
   if (result.error) {
     return { state: { ...s, checked: now, error: String(result.error).slice(0, 500), fails: s.fails + 1 }, wake: false };
   }
-  const base = { ...s, checked: now, error: '', fails: 0, print: result.print, detail: result.detail ?? null };
+  const base = { ...s, checked: now, error: '', fails: 0, print: result.print, detail: result.detail ?? null, held: null };
   if (s.print === null) return { state: base, wake: false };
   if (s.print === result.print) return { state: base, wake: false };
+  if (busy) return { state: { ...s, checked: now, error: '', fails: 0, held: s.held ?? now }, wake: false };
   return { state: { ...base, changed: now }, wake: true };
 }
 
@@ -233,6 +274,6 @@ function wakeText({ id, watcher, at, summary }) {
 module.exports = {
   ID, WAKE_ID, LIMITS, KINDS, KIND_IDS,
   parseSelector, normalizeSource, normalize, problems, merge,
-  normalizeState, mergeStates, dueAt, step,
+  normalizeChat, normalizeState, mergeStates, running, dueAt, step,
   everyWords, sourceWords, wakeText,
 };
