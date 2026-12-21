@@ -113,6 +113,7 @@ const { reuseLive } = require('../shared/run-choice');
 const { accentHex } = require('../shared/accents');
 const { ensurePrivateDir } = require('./private-dir');
 const { createUsageLedger } = require('./usage-ledger');
+const { createTracer, createTraceStore } = require('./run-trace');
 const { createUsageHistory } = require('./usage-history');
 const { accountFor } = require('./provider-accounts');
 const { recentRepos, ownFolder, ownRoot } = require('./onboarding');
@@ -242,6 +243,8 @@ settings.on('changed', () => {
 });
 let ledger = null;
 const usageLedger = () => (ledger ||= createUsageLedger(app.getPath('userData')));
+let traces = null;
+const traceStore = () => (traces ||= createTraceStore(app.getPath('userData')));
 let history = null;
 const usageHistory = () => (history ||= createUsageHistory(app.getPath('userData')));
 let driverReady = null;
@@ -1896,11 +1899,15 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   agent.githubAccess = githubAccess;
   agent.gmailAccess = gmailAccess;
   sessions.set(chat, agent);
+  const tracer = createTracer({ chat, provider: runs, model: () => agent.model, session: () => agent.sessionId });
 
   // A turn ending or the account saying its limits moved: the rail's plan
   // meters read again.
   agent.on('limits', soonPlans);
   agent.on('message', (m) => {
+    // The run trace (spec 16): a result carries its record's id to the window.
+    const trace = tracer.feed(m);
+    if (trace && traceStore().append(trace)) m = { ...m, traceId: trace.turn };
     if (m?.type === 'result' || m?.type === 'rate_limit_event') soonPlans();
     wrote(agent.sessionId);
     // How full the chat is, for Conn's session size (phase 5b).
@@ -4262,6 +4269,7 @@ function registerIpc() {
   // The two reports the meter opens onto. Both come off the live session, and
   // both are asked for only when someone opens the panel: the running totals it
   // draws first come from the message stream and cost nothing.
+  ipcMain.handle('trace:get', (_e, { id } = {}) => traceStore().get(id));
   ipcMain.handle('agent:usage', async (_e, { chat } = {}) => {
     const a = sessions.get(chat);
     if (!a) return { context: null, plan: null };

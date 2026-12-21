@@ -130,6 +130,7 @@ import { openWork, openWorkLine } from './shell/team-jump.js';
 import { actionTool, idOf as actionIdOf, isRefusal as actionRefused, problems as actionProblems, splitAnswer } from '../../shared/action-tool.js';
 import { splitReport, splitTask, workTool } from '../../shared/work-tool.js';
 import { tourSignal } from './tours/tour-store.js';
+import { RunTraceButton } from '@/components/run-trace';
 
 // Everything clipped to a message becomes a preamble above what was typed. An
 // element picked out of the preview is described in full; a picture travels as
@@ -2444,6 +2445,7 @@ function TurnErrorRow({ item, agent }) {
         {message.split('`').map((part, i) => (i % 2 ? <code key={i} className="rounded bg-muted px-1 font-mono text-foreground text-xs">{part}</code> : part))}
       </div>
       {detail && <div className="text-muted-foreground text-xs">{detail}</div>}
+      {item.trace && <div className="-ml-1 text-xs"><RunTraceButton id={item.trace} /></div>}
       {latest && (
         <Button size="xs" variant="outline" disabled={agent.busy || left > 0} onClick={() => agent.retryTurn(item.id)}>
           {left > 0 ? `Retry in ${clock(Math.ceil(left / 1000) * 1000)}` : 'Retry'}
@@ -2776,6 +2778,7 @@ function Item({ item, agent, mark, calls, who }) {
   return (
     <div className={cn('font-mono text-[11px]', item.error ? 'text-destructive' : 'text-fg-3')}>
       {item.text}
+      <RunTraceButton id={item.trace} />
     </div>
   );
 }
