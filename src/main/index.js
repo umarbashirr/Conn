@@ -60,6 +60,7 @@ const actionTools = require('../shared/action-tool');
 const workTools = require('../shared/work-tool');
 const { teamInstructions } = require('../shared/team-message');
 const { createRoutines, FILE_NAME: ROUTINES_FILE, LEDGER_NAME: ROUTINE_RUNS_FILE, LOCK_NAME: ROUTINES_LOCK } = require('./routines');
+const { createWatchers, FILE_NAME: WATCHERS_FILE, STATE_NAME: WATCHERS_STATE_FILE } = require('./watchers');
 const { createBackground } = require('./background');
 const routineTools = require('../shared/routine-tool');
 // The lead adds teammates (create_teammate). See hire.js.
@@ -2822,6 +2823,17 @@ const routines = createRoutines({
   lockInfo: () => ({ url: bridge?.url || null, token: bridge?.token || null, background: !!settings.get('routines').background }),
 });
 
+/* Watchers (watchers.js): checked by the process that runs the schedule, and
+   a change handed to the window over the routines' relay, in a new chat. */
+const watchers = createWatchers({
+  teammates,
+  file: path.join(projects.DIR, WATCHERS_FILE),
+  stateFile: path.join(projects.DIR, WATCHERS_STATE_FILE),
+  owns: () => routines.ownsLock(),
+  start: (payload) => routineRelay.forward(payload),
+  emit: (event, payload) => toWindow(`watchers:${event}`, payload),
+});
+
 /* The messenger (teammates phase 6c). A card's answer and a piece of project
    work are handed to the window the way a teammate's message is: the window
    owns the queues. A work report goes back over the team relay, so it lands
@@ -4661,6 +4673,7 @@ function registerIpc() {
     if (ok) computers.settle().catch(() => {});
     // Its routines go with it; the delete dialog said how many.
     const routinesGone = ok ? routines.removeTeammate(id) : 0;
+    if (ok) watchers.removeTeammate(id);
     // Its notes go too: they were its alone, kept in Conn's folder. The
     // skills it made go from the library (the owner's decision 3 of phase
     // 6), and it is taken off every skill it was only given. The dialog said
@@ -5214,6 +5227,13 @@ function registerIpc() {
   });
   ipcMain.on('routines:unqueued', (_e, { run, why } = {}) => { if (typeof run === 'string') routines.unqueued(run, typeof why === 'string' ? why : ''); });
 
+  // --- watchers (watchers.js) ---
+  ipcMain.handle('watchers:list', (_e, q = {}) => watchers.list(q || {}));
+  ipcMain.handle('watchers:create', (_e, input = {}) => watchers.create(input || {}));
+  ipcMain.handle('watchers:update', (_e, { id, patch } = {}) => watchers.update(id, patch || {}));
+  ipcMain.handle('watchers:remove', (_e, { id } = {}) => watchers.remove(id));
+  ipcMain.handle('watchers:checkNow', (_e, { id } = {}) => watchers.checkNow(id));
+
   // The window's answer to a phone message handed to it: in the chat, or why not.
   ipcMain.on('agent:phoneTurnTaken', (_e, { id, ok, error } = {}) => {
     phoneRelay.settle(id, { ok: !!ok, error });
@@ -5701,6 +5721,7 @@ app.whenReady().then(async () => {
   // recorded so runs it swallowed are said to be missed for that reason, and
   // waking up looks at once.
   routines.begin();
+  watchers.begin();
   // Recall (phase 5b): a phase 5 memories.json is migrated once, then the
   // lock is tried, and its holder reads older chats into the mirror and
   // indexes.
@@ -5754,6 +5775,7 @@ app.on('before-quit', (e) => {
   // process reads the ledger next (its pid is gone).
   background.markQuitting();
   routines.stop();
+  watchers.stop();
   recall.stop();
   routines.release();
   abortAllRecordings();
