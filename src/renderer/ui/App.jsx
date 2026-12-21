@@ -2196,11 +2196,13 @@ function blockTime(iso) {
 }
 
 function RoutineRow({ item, run, text, instructions }) {
-  const when = run.manual ? `Run now · ${blockTime(run.at)}` : blockTime(run.due);
+  // A watcher's wake (shared/watcher.js) has no due time: it went when the
+  // source changed.
+  const when = run.manual ? `Run now · ${blockTime(run.at)}` : blockTime(run.watch ? run.at : run.due);
   return (
     <div data-routine-run={run.id} className="mt-2 flex flex-col gap-1.5">
       {instructions && <InstructionsFold text={instructions} />}
-      <RoutineLine name={run.name} when={when} prompt={text} />
+      <RoutineLine name={run.name} label={run.watch ? 'Watcher' : undefined} when={when} prompt={text} />
     </div>
   );
 }
