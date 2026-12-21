@@ -11,6 +11,7 @@ const state = require('../../cli/state');
 const { TOOLS } = require('./tools');
 const { NAME: GMAIL_READ } = require('../shared/gmail-tool');
 const { NAME: GITHUB_READ } = require('../shared/github-tool');
+const { LIST: VAULT_LIST, FILL: VAULT_FILL } = require('../shared/vault-tool');
 const { NAMES: COMPUTER_TOOLS } = require('../shared/computer-tools');
 
 // conn_thread_read's route. Not a browser tool, so not in TOOLS: it reads the
@@ -66,7 +67,7 @@ const callerChat = (req) => {
 };
 
 class Bridge {
-  constructor({ run, debug, captureWindow, command, ask, decide, cwd, cwds, focusWindow, sessions, clock, quit, recall }) {
+  constructor({ run, debug, captureWindow, command, ask, decide, cwd, cwds, focusWindow, sessions, clock, quit, recall, mcpHeaders }) {
     this.run = run || (() => { throw new Error('no window'); });
     this.debug = debug === true;
     this.focusWindow = focusWindow || null;
@@ -82,6 +83,8 @@ class Bridge {
     // app for `conn quit`.
     this.clock = clock || null;
     this.quit = quit || null;
+    // (name, key) => a remote MCP server's header env, for its proxy.
+    this.mcpHeaders = mcpHeaders || null;
     // Recall's debug hook (/debug/recall): wait for the indexer, age a chat.
     this.recallDebug = recall || null;
     this.token = crypto.randomBytes(24).toString('hex');
@@ -189,6 +192,14 @@ class Bridge {
       return undefined;
     }
 
+    // An MCP proxy Conn launched, asking for its server's headers from the
+    // vault (mcp-proxy.js). It must also hold the key made for that server.
+    if (url.pathname.startsWith('/mcp-headers/') && req.method === 'GET') {
+      if (!this.mcpHeaders) return send(404, { error: 'not found' });
+      const env = this.mcpHeaders(decodeURIComponent(url.pathname.slice('/mcp-headers/'.length)), req.headers['x-conn-mcp-key']);
+      return env ? send(200, { env }) : send(403, { error: 'no headers for that server' });
+    }
+
     // Another window asking which agent sessions this one is running (peers.js).
     if (url.pathname === '/sessions' && req.method === 'GET') {
       if (!this.sessions) return send(404, { error: 'not found' });
@@ -263,7 +274,7 @@ class Bridge {
     // A teammate's computer tools go by their own names; the window works out
     // whose computer from the calling chat.
     const known = Object.hasOwn(TOOLS, name) || name === THREAD_ROUTE || name === TEAM_ROUTE || ROUTINE_ROUTES.has(name) || name === ROUTINES_ROUTE || MEMORY_ROUTES.has(name) || name === MEMORIES_ROUTE || RECALL_ROUTES.has(name) || name === HISTORY_ROUTE || SKILL_ROUTES.has(name) || name === SKILLS_ROUTE || COMPUTER_TOOLS.has(name)
-      || name === ACTION_ROUTE || name === HIRE_ROUTE || name === GITHUB_READ || name === GMAIL_READ || WORK_ROUTES.has(name) || name === WORK_ROUTE;
+      || name === ACTION_ROUTE || name === HIRE_ROUTE || name === GITHUB_READ || name === GMAIL_READ || name === VAULT_LIST || name === VAULT_FILL || WORK_ROUTES.has(name) || name === WORK_ROUTE;
     if (!known) return send(404, { error: `unknown tool ${name}`, tools: Object.keys(TOOLS) });
 
     let body = '';
@@ -291,6 +302,7 @@ class Bridge {
         report, claudeCode, signal: gone.signal,
         ...(name === GMAIL_READ && { gmailCapability: req.headers['x-conn-gmail-capability'] }),
         ...(name === GITHUB_READ && { githubCapability: req.headers['x-conn-github-capability'] }),
+        ...((name === VAULT_LIST || name === VAULT_FILL) && { vaultCapability: req.headers['x-conn-vault-capability'] }),
       });
       send(200, report ? { ok: true, ...out } : { ok: true, result: out });
     } catch (err) {

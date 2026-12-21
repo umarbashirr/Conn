@@ -50,6 +50,9 @@ const SUMMARY = {
   save_skill: (i) => i.name,
   read_skill: (i) => (i.file ? `${i.name} ${i.file}` : i.name),
   gmail_read: (i) => i.id ? 'Read email' : i.query ? 'Search Gmail' : 'List email',
+  // The vault: which fields, never what went into them.
+  vault_list: nothing,
+  vault_fill: (i) => (Array.isArray(i.fields) ? i.fields : Object.keys(i.fields || {})).join(', '),
   github_read: (i) => `${i.kind === 'pulls' ? 'Pull requests' : 'Issues'}${i.number ? ` #${i.number}` : ''}`,
   // Recall (phase 5b): the query, the ref or the item, never the results.
   search_history: (i) => rowDetail('search_history', i),
@@ -129,7 +132,7 @@ function toolLabel(name) {
   return BROWSER_BY_ROUTE.get(bare.slice('browser_'.length)) ?? bare;
 }
 
-const NAMES = new Map([['ExitPlanMode', 'Proposed plan'], ['conn_thread_read', 'Read earlier items'], ['message_teammate', 'Message teammate'], ['create_routine', 'Create routine'], ['list_routines', 'List routines'], ['update_routine', 'Change routine'], ['create_teammate', 'Add teammate'], ['remember', 'Remember'], ['update_memory', 'Change memory'], ['list_memories', 'List memories'], ['list_skills', 'List skills'], ['save_skill', 'Save skill'], ['read_skill', 'Read skill'], ['github_read', 'Read GitHub'], ['gmail_read', 'Read Gmail'], ...Object.entries(RECALL_LABELS)]);
+const NAMES = new Map([['ExitPlanMode', 'Proposed plan'], ['conn_thread_read', 'Read earlier items'], ['message_teammate', 'Message teammate'], ['create_routine', 'Create routine'], ['list_routines', 'List routines'], ['update_routine', 'Change routine'], ['create_teammate', 'Add teammate'], ['remember', 'Remember'], ['update_memory', 'Change memory'], ['list_memories', 'List memories'], ['list_skills', 'List skills'], ['save_skill', 'Save skill'], ['read_skill', 'Read skill'], ['github_read', 'Read GitHub'], ['vault_list', 'List vault items'], ['vault_fill', 'Fill from vault'], ['gmail_read', 'Read Gmail'], ...Object.entries(RECALL_LABELS)]);
 
 // What a person calls it: "Screenshot", not browser_screenshot.
 const toolName = (label) =>

@@ -34,6 +34,7 @@ function create({ cacheDir, settings }) {
       instructions: opts.instructions,
       computer: opts.computer,
       env: opts.env,
+      vault: opts.vault,
       team: opts.team,
       routines: opts.routines,
       hire: opts.hire,

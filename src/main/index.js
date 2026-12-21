@@ -23,11 +23,15 @@ const { createRegistry, isProviderId } = require('./providers');
 const { AppServer } = require('./codex-rpc');
 const { AcpRpc } = require('./providers/acp-rpc');
 const { Settings } = require('./settings');
-const { createVault, registerVaultIpc } = require('./vault');
+const { createVault, registerVaultIpc, localRenderer } = require('./vault');
+const { createOnePassword, runOp } = require('./onepassword');
+const { loginsFrom } = require('./vault-import');
 const { createRedactor } = require('./redact');
 const { createOpenRouter, registerOpenRouterIpc } = require('./openrouter');
 const { createGitHubApp, registerGitHubIpc, capabilityMatches, DENIED: GITHUB_DENIED } = require('./github-app');
 const githubTool = require('../shared/github-tool');
+const vaultTool = require('../shared/vault-tool');
+const vaultKinds = require('../shared/vault-kinds');
 const { createGmailApp, registerGmailIpc, DENIED: GMAIL_DENIED } = require('./gmail-app');
 const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
@@ -181,7 +185,10 @@ let openrouter = null;
 // with, and the redactor that keeps their values out of everything Conn shows,
 // sends to the phone or writes down. Both wait for registerIpc too.
 let vault = null;
-const redact = createRedactor(() => vault?.values() || []);
+let onePassword = null;
+// Passwords read from 1Password for a fill, hidden like the vault's own.
+const fetchedSecrets = [];
+const redact = createRedactor(() => [...(vault?.values() || []), ...fetchedSecrets]);
 const rowOf = (p) => registry?.get(p) || registry?.get('claude');
 const cat = () => rowOf(provider)?.catalog;
 const claudeCatalog = () => rowOf(provider)?.catalogKind === 'claude';
@@ -1782,13 +1789,17 @@ function teammateLatest() {
 
 // What a session is told about the vault secrets in its environment. Only
 // the names: the values are in the environment and nowhere else.
-function vaultNote(names) {
-  if (!names.length) return '';
+function vaultNote(names, fillable, prefix) {
+  if (!names.length && !fillable) return '';
   return [
-    'These secrets from the Conn vault are set as environment variables for your shell commands:',
-    ...names.map(({ env, name }) => `- $${env} (${name})`),
-    'Use them by name in commands, such as "$' + names[0].env + '". Never print, echo, log or write their values, never put them in a file, a commit or a message, and never ask the person to paste a secret into the chat.',
-  ].join('\n');
+    names.length ? [
+      'These secrets from the Conn vault are set as environment variables for your shell commands:',
+      ...names.map(({ env, name }) => `- $${env} (${name})`),
+      `Use them by name in commands, such as "$${names[0].env}".`,
+    ].join('\n') : '',
+    fillable ? `The person's vault also has logins, contact details or cards you may use in the browser pane. Call ${prefix}vault_list to see them and ${prefix}vault_fill to fill a form with one: you pass element refs, never values, and you never see what was filled.` : '',
+    'Never print, echo, log or write a vault value, never copy one from a screenshot or a page, never put one in a file, a commit or a message, and never ask the person to paste a password, key or card number into the chat.',
+  ].filter(Boolean).join('\n');
 }
 
 // `chat` is the panel's name for one conversation and outlives the session
@@ -1863,6 +1874,11 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   const light = runs === 'claude' && !!mate && !mate.fullSetup;
   // The vault's secrets this chat may use, as environment variables.
   const secrets = vault ? vault.envFor(mate?.id) : { env: {}, names: [] };
+  // The vault tools, for a chat with anything to fill or any secret. Agents
+  // other than Claude call them through the conn MCP server, with a key.
+  const fillable = !!vault && (vault.fillable(mate?.id).length > 0 || !!onePassword?.sharedWith(mate?.id));
+  const vaultOn = !!vault && (secrets.names.length > 0 || fillable);
+  const vaultAccess = vaultOn ? (runs === 'claude' ? 'claude' : randomBytes(32).toString('hex')) : null;
   const agent = row.createSession({
     resume: resume || null,
     // A teammate's standing instructions, read when the session starts so an
@@ -1872,7 +1888,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // the same way; Claude's in-process session adds it itself, and the ACP
     // agents read it off the conn MCP server.
     instructions: takesInstructions(runs)
-      ? [runs === 'codex' && computer ? computerInstructions('mcp__conn__') : '', teamNote, routinesNote, hireNote, skillsNote, messengerNote, workNote, memoryNote, teammateInstructions(chat, resume), memoryParts.blocks, vaultNote(secrets.names)].filter(Boolean).join('\n\n')
+      ? [runs === 'codex' && computer ? computerInstructions('mcp__conn__') : '', teamNote, routinesNote, hireNote, skillsNote, messengerNote, workNote, memoryNote, teammateInstructions(chat, resume), memoryParts.blocks, vaultNote(secrets.names, fillable, runs === 'codex' ? 'mcp__conn__' : '')].filter(Boolean).join('\n\n')
       : '',
     computer,
     env: secrets.env,
@@ -1891,6 +1907,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     skills: skillsOn ? { save: skillsSave } : null,
     github: !!githubAccess,
     gmail: !!gmailAccess,
+    vault: vaultOn,
     ...(plugin && { plugins: [plugin] }),
     model: runs === 'claude' && prefs.model === 'default' ? null : prefs.model,
     mode: prefs.mode,
@@ -1909,6 +1926,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
       CONN_CHAT: chat,
       ...(gmailAccess?.capability && { CONN_GMAIL_CAPABILITY: gmailAccess.capability }),
       ...(githubAccess?.capability && { CONN_GITHUB_CAPABILITY: githubAccess.capability }),
+      ...(vaultAccess && vaultAccess !== 'claude' && { CONN_VAULT_CAPABILITY: vaultAccess }),
       ...(computer ? { CONN_COMPUTER: '1' } : {}),
       ...(ownComputer ? { CONN_PANE: '0' } : {}),
       ...(teamNote ? { CONN_TEAM: '1', CONN_TEAM_NOTE: teamNoteFor(chat, resume) } : {}),
@@ -1921,9 +1939,11 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
       ...(workOn ? { CONN_WORK: '1' } : {}),
     },
     mcp: previewMcp(cwd),
-    shared: light ? [] : mcpRegistry.launchList(nodeBin()),
+    shared: light ? [] : mcpRegistry.launchList(nodeBin(), bridge?.env()),
     invoke: (tool, args, actor, opts) => (tool === THREAD_ROUTE
       ? threadRead(chat, args).then((result) => (opts?.report ? { result } : result))
+      : tool === vaultTool.LIST || tool === vaultTool.FILL
+        ? vaultToolCall(chat, tool, args, { cwd, signal: opts?.signal }).then((result) => (opts?.report ? { result } : result))
       : tool === githubTool.NAME
         ? readAppForChat(chat, 'githubAccess', github, GITHUB_DENIED, githubAccess, args, opts?.signal).then((result) => (opts?.report ? { result } : result))
       : tool === gmailTool.NAME
@@ -1946,11 +1966,12 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
         ? runComputerTool(chat, tool, args).then((result) => (opts?.report ? { result } : result))
         : ownsComputer(chat)
           ? Promise.reject(new Error(PANE_REFUSED))
-          : driveTool(tool, args, { cwd, actor: actorOf(chat, actor), ...opts })),
+          : driveTool(tool, args, { cwd, actor: actorOf(chat, actor), ...opts }).then(redact)),
   });
   agent.provider = runs;
   agent.ownComputer = ownComputer;
   agent.githubAccess = githubAccess;
+  agent.vaultAccess = vaultAccess;
   agent.gmailAccess = gmailAccess;
   sessions.set(chat, agent);
   const tracer = createTracer({ chat, provider: runs, model: () => agent.model, session: () => agent.sessionId });
@@ -2407,6 +2428,119 @@ function askBridge(chat, tool, args, { reason, signal, batch, app }) {
   });
 }
 
+/* vault_list and vault_fill (docs/plans/vault/plan.md phases 3 and 4). The
+   chat's teammate decides which items it may use, read again on every call
+   so an item deleted or narrowed meanwhile is gone at once. A value goes
+   from the vault into the page and nowhere else: not into the arguments,
+   the approval card or the result. */
+const vaultGrants = new Set();
+
+function vaultMateOf(chat) {
+  const session = sessions.get(chat);
+  return teammateOfChat(chat, session?.sessionId || session?.resume)?.id;
+}
+
+// The vault's own items this chat may fill, then 1Password's.
+async function vaultFillable(mate) {
+  return [...vault.fillable(mate), ...(onePassword ? await onePassword.items(mate) : [])];
+}
+
+async function vaultList(chat) {
+  if (!vault) throw new Error('The vault is not open.');
+  const mate = vaultMateOf(chat);
+  const lines = (await vaultFillable(mate)).map((item) => {
+    const what = item.kind === 'login' ? `login for ${item.meta.site}${item.meta.username ? ` as ${item.meta.username}` : ''}`
+      : item.kind === 'card' ? `card, ${item.meta.brand} ending ${item.meta.last4}, expires ${item.meta.exp}`
+        : 'contact info';
+    return `- ${item.id}: ${item.name} (${what}); fields: ${vaultKinds.FILL_FIELDS[item.kind].join(', ')}`;
+  });
+  const secrets = vault.envFor(mate).names.map(({ env, name }) => `- $${env} (${name})`);
+  if (!lines.length && !secrets.length) return 'Nothing in the vault is shared with this chat. The person adds items in Settings › Vault.';
+  return [
+    lines.length ? `Items vault_fill can put into the browser pane:\n${lines.join('\n')}` : '',
+    secrets.length ? `Environment variables your shell commands have (use them by name, never print them):\n${secrets.join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
+async function vaultFill(chat, args, { cwd, signal } = {}) {
+  if (!vault) throw new Error('The vault is not open.');
+  if (ownsComputer(chat)) throw new Error('vault_fill fills the browser pane, and this teammate browses on its own computer.');
+  const mate = vaultMateOf(chat);
+  const item = (await vaultFillable(mate)).find((i) => i.id === args?.item || i.name === args?.item);
+  if (!item) throw new Error('No vault item by that id is shared with this chat. Call vault_list.');
+  const allowed = vaultKinds.FILL_FIELDS[item.kind];
+  const fields = Object.entries(args?.fields || {});
+  if (!fields.length) throw new Error(`Name at least one field to fill: ${allowed.join(', ')}.`);
+  const wrong = fields.map(([name]) => name).filter((name) => !allowed.includes(name));
+  if (wrong.length) throw new Error(`A ${item.kind} has no ${wrong.join(', ')}. Its fields are ${allowed.join(', ')}.`);
+  if (fields.some(([, ref]) => typeof ref !== 'string' || !ref)) throw new Error('Pass each field\'s element ref from a snapshot.');
+
+  const actor = actorOf(chat);
+  const tab = router.tabFor(actor, 'fill', cwd, { pageChange: true });
+  const lease = leaseFor(tab);
+  const busy = await lease.acquire('fill', actor);
+  if (busy) throw new Error(busy);
+  let pane = null;
+  try {
+    pane = panes.get(tab)?.pane || null;
+    if (!pane) throw new Error('Open the page in the browser pane first.');
+    await pane.revive();
+    pane.hold();
+    const page = vaultKinds.siteOf(pane.state().url);
+    if (!page) throw new Error('The page in the browser pane is not a web page vault_fill can fill.');
+    const host = vaultKinds.hostOf(page);
+    const grant = `${chat}\n${item.id}\n${page}`;
+    let reason = null;
+    const lookalike = item.kind === 'login' && !vaultKinds.sameSite(item.meta.site, page);
+    if (item.source === '1password') {
+      // Every 1Password use is the person's to approve.
+      reason = `Fill ${item.name} from 1Password on ${host}.${lookalike ? ` The login is saved for ${vaultKinds.hostOf(item.meta.site)}. Only allow this if it's the same service. A lookalike site could take your password.` : ''}`;
+    } else if (lookalike && !vaultGrants.has(grant)) {
+      reason = `This page is ${host}, but the login was saved for ${vaultKinds.hostOf(item.meta.site)}. Only allow this if it's the same service as the saved site. A lookalike site could take your password.`;
+    } else if (item.kind === 'card' && !vaultGrants.has(grant)) {
+      reason = `Fill your ${item.meta.brand} card ending ${item.meta.last4} on ${host}.`;
+    }
+    if (reason) {
+      const ok = await askBridge(chat, vaultTool.FILL, { item: vaultKinds.describe(item), page: host, fields: fields.map(([name]) => name) }, {
+        reason, signal,
+        // Always remembers this item on this site for the chat, and never
+        // stands for the page grant the browser tools' own cards give. A
+        // 1Password item is asked about on every use regardless.
+        app: { title: `Use ${item.name} on ${host}?`, name: 'Vault', always: () => { if (item.source !== '1password') vaultGrants.add(grant); } },
+      });
+      if (!ok) throw new Error(`The person did not allow ${item.name} on ${host}.`);
+      if (vaultKinds.siteOf(pane.state().url) !== page) throw new Error('The page changed while waiting, so nothing was filled.');
+    }
+    const filled = [];
+    const external = item.source === '1password' ? await onePassword.fields(item.id, mate) : null;
+    if (item.source === '1password' && !external) throw new Error('1Password is no longer shared with this chat.');
+    if (external?.password) {
+      fetchedSecrets.push({ name: item.name, value: external.password });
+      if (fetchedSecrets.length > 200) fetchedSecrets.shift();
+    }
+    for (const [name, ref] of fields) {
+      const value = external ? external[name] : vault.field(item.id, name, mate);
+      if (!value) continue;
+      await pane.fill(ref, value);
+      filled.push(name);
+    }
+    if (!filled.length) throw new Error(`${item.name} has none of those fields saved.`);
+    let submitted = false;
+    if (args.submit) {
+      await pane.click(args.submit);
+      submitted = true;
+    }
+    return `Filled ${filled.join(', ')} from ${item.name} on ${host}${submitted ? ', then clicked submit' : ''}. The values are not shown to you; take a snapshot to see the page.`;
+  } finally {
+    pane?.release();
+    lease.done('fill', actor);
+  }
+}
+
+function vaultToolCall(chat, tool, args, opts) {
+  return tool === vaultTool.LIST ? vaultList(chat) : vaultFill(chat, args, opts);
+}
+
 function appAccessFor(app, mate, provider) {
   const grant = app?.grantFor(mate?.id);
   return grant ? {
@@ -2438,7 +2572,13 @@ async function readAppForChat(chat, key, app, denied, access, args, signal) {
    this window has never seen is a stale or hand-started server and is refused
    rather than guessed at. No name is a terminal, which drives the chat on
    screen as it always has. */
-async function runBridgeTool(tool, args, from, named = null, { report = false, signal = null, ask = false, batch, claudeCode = false, githubCapability, gmailCapability } = {}) {
+async function runBridgeTool(tool, args, from, named = null, { report = false, signal = null, ask = false, batch, claudeCode = false, githubCapability, gmailCapability, vaultCapability } = {}) {
+  if (tool === vaultTool.LIST || tool === vaultTool.FILL) {
+    const access = named && sessions.get(named)?.vaultAccess;
+    if (!capabilityMatches(access, vaultCapability)) throw new Error('This chat has no vault access.');
+    const result = await vaultToolCall(named, tool, args, { cwd: chatProjects.get(named) || from, signal });
+    return report ? { result } : result;
+  }
   if (tool === githubTool.NAME || tool === gmailTool.NAME) {
     const isGmail = tool === gmailTool.NAME;
     const key = isGmail ? 'gmailAccess' : 'githubAccess';
@@ -2604,7 +2744,7 @@ async function runBridgeTool(tool, args, from, named = null, { report = false, s
     const ok = await askBridge(chat, tool, args, { reason: verdict.reason, signal, batch });
     if (!ok) throw refusal(tool, { reason: `browser_${tool} was not approved.` });
   }
-  return driveTool(tool, args, { cwd: from, actor: named ? actorOf(chat) : actorOf(chat, BRIDGE_ACTOR), report });
+  return driveTool(tool, args, { cwd: from, actor: named ? actorOf(chat) : actorOf(chat, BRIDGE_ACTOR), report }).then(redact);
 }
 
 // Ask the running session what it ended up with, fold it into the cached
@@ -2787,7 +2927,7 @@ const windowState = () => ({
 // Authenticate has run; a chat that already has it reconnects to pick up the
 // new token.
 function shareLive(dir, name) {
-  const spec = mcpRegistry.launchList(nodeBin()).find((s) => s.name === name);
+  const spec = mcpRegistry.launchList(nodeBin(), bridge?.env()).find((s) => s.name === name);
   if (!spec) return Promise.resolve([]);
   const { name: runtime, ...launch } = spec;
   return Promise.all(catalogSessions(dir).map((a) => (a.dynamic[runtime]
@@ -4518,7 +4658,52 @@ function registerIpc() {
   const contents = () => win?.webContents;
   const rendererUrl = pathToFileURL(RENDERER_FILE).href;
   registerVaultIpc(ipcMain, vault, contents, rendererUrl);
+  onePassword = createOnePassword({ file: path.join(app.getPath('userData'), 'apps', '1password.json'), vault, run: runOp });
+  const vaultHandle = (name, action) => ipcMain.handle(`vault:${name}`, (event, input) => (
+    localRenderer(event, contents(), rendererUrl) ? action(input) : { error: 'The vault is only available in Conn Settings.' }));
+  // CSV import: the file is picked and read here, and never sent to the window.
+  vaultHandle('importCsv', async ({ access } = {}) => {
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Import logins', properties: ['openFile'], filters: [{ name: 'Passwords export', extensions: ['csv'] }],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return { canceled: true };
+    let text;
+    try {
+      if (fs.statSync(picked.filePaths[0]).size > 20 * 1024 * 1024) return { error: 'That file is too large to be a passwords export.' };
+      text = fs.readFileSync(picked.filePaths[0], 'utf8');
+    } catch {
+      return { error: 'Could not read that file.' };
+    }
+    const parsed = loginsFrom(text);
+    text = null;
+    if (parsed.error) return parsed;
+    const have = new Set((vault.list().entries || []).filter((e) => e.kind === 'login').map((e) => `${e.meta.site}\n${e.meta.username || ''}`));
+    let added = 0;
+    let skipped = parsed.skipped;
+    for (const login of parsed.logins) {
+      const key = `${login.site}\n${login.username}`;
+      if (have.has(key)) { skipped++; continue; }
+      const saved = vault.save({ name: login.name, kind: 'login', meta: { site: login.site, username: login.username }, secret: login.password, access });
+      if (saved.error) {
+        if (saved.error === 'Choose who can use this item.' || /keyring|storage/i.test(saved.error)) return { error: saved.error };
+        skipped++;
+        continue;
+      }
+      have.add(key);
+      added++;
+    }
+    return { added, skipped };
+  });
+  vaultHandle('onePasswordStatus', () => onePassword.status());
+  vaultHandle('onePasswordConnect', (input) => onePassword.connect(input));
+  vaultHandle('onePasswordDisconnect', () => onePassword.disconnect());
   openrouter = createOpenRouter({ vault });
+  // Tokens MCP servers were added with live in the vault, not in mcp.json.
+  mcpRegistry.useVault({
+    seal: (name, headers) => vault.save({ name: `MCP: ${name}`, secret: JSON.stringify(headers) }, 'mcp').entry?.id || null,
+    open: (id) => { try { return JSON.parse(vault.readSecret(id, 'mcp').secret || 'null'); } catch { return null; } },
+    drop: (id) => vault.remove(id),
+  });
   registerOpenRouterIpc(ipcMain, openrouter, contents, rendererUrl, () => reprobe('opencode'));
   const oauth = marketplaceOAuth.load(app.isPackaged ? process.resourcesPath : undefined);
   github = createGitHubApp({
@@ -5790,6 +5975,8 @@ app.whenReady().then(async () => {
     cwds: openDirs(),
     // `conn quit`: the whole way, background mode or not.
     quit: () => background.quit(),
+    // An MCP proxy asking for the token its server keeps in the vault.
+    mcpHeaders: (name, key) => mcpRegistry.headersForProxy(name, key),
     focusWindow: (cwd) => {
       if (cwd && open.has(path.resolve(cwd))) focusProject(cwd);
       if (!win || win.isDestroyed()) return;

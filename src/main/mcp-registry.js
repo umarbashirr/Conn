@@ -44,6 +44,45 @@ function write(servers) {
   fs.renameSync(tmp, FILE);
 }
 
+/* Header values a server was added with (a pasted token, mostly) go into
+   Conn's vault rather than this file once the vault is open: the config
+   keeps `vaultHeaders`, the item's id, and `headerKeys`, their names. Main
+   reads them when it needs them. mcp-proxy.js runs in a process of its own,
+   where the vault cannot be opened, so it asks main over the bridge with a
+   key made for this run of Conn (see headersForProxy). */
+let sealer = null;
+const proxyKeys = new Map();
+
+// A value written as ${VAR} names one of the user's variables, not a secret.
+const literalHeaders = (headers) => Object.fromEntries(Object.entries(headers || {}).filter(([, v]) => !/\$\{[^}]+}/.test(String(v))));
+
+function sealed(name, config) {
+  if (!sealer || config.tokenFrom || !config.headers) return config;
+  const secret = literalHeaders(config.headers);
+  if (!Object.keys(secret).length) return config;
+  const id = sealer.seal(name, secret);
+  if (!id) return config;
+  const rest = Object.fromEntries(Object.entries(config.headers).filter(([k]) => !(k in secret)));
+  return {
+    ...config,
+    headers: Object.keys(rest).length ? rest : undefined,
+    vaultHeaders: id,
+    headerKeys: [...new Set([...(config.headerKeys || []), ...Object.keys(secret)])],
+  };
+}
+
+// Called once the vault is open. Moves any token still in mcp.json into it.
+function useVault(api) {
+  sealer = api;
+  const servers = read();
+  let moved = false;
+  for (const [name, config] of Object.entries(servers)) {
+    const next = sealed(name, config);
+    if (next !== config) { servers[name] = next; moved = true; }
+  }
+  if (moved) write(servers);
+}
+
 const typeOf = (config) => config.command ? 'stdio' : config.type === 'sse' ? 'sse' : 'http';
 
 function add(name, config) {
@@ -53,12 +92,17 @@ function add(name, config) {
   if (!config || typeof config !== 'object' || !(config.command || config.url)) {
     throw new Error('a server needs a command to run or a url to reach');
   }
-  write({ ...read(), [clean]: config });
+  const servers = read();
+  const was = servers[clean];
+  const next = sealed(clean, config);
+  if (was?.vaultHeaders && was.vaultHeaders !== next.vaultHeaders) sealer?.drop(was.vaultHeaders);
+  write({ ...servers, [clean]: next });
   return clean;
 }
 
 function remove(name) {
   const servers = read();
+  if (servers[name]?.vaultHeaders) sealer?.drop(servers[name].vaultHeaders);
   delete servers[name];
   write(servers);
 }
@@ -92,11 +136,27 @@ function cliToken(cli) {
 // A server added with tokenFrom stores no token. It sends the CLI's current
 // one, so signing in to the CLI again carries over.
 function headersOf(config) {
-  if (!config.tokenFrom) return config.headers || {};
-  return { ...config.headers, Authorization: `Bearer ${cliToken(config.tokenFrom) || ''}` };
+  const own = { ...config.headers, ...(config.vaultHeaders && sealer?.open(config.vaultHeaders)) };
+  if (!config.tokenFrom) return own;
+  return { ...own, Authorization: `Bearer ${cliToken(config.tokenFrom) || ''}` };
 }
 
-const headerNames = (config) => [...new Set([...Object.keys(config.headers || {}), ...(config.tokenFrom ? ['Authorization'] : [])])];
+const headerNames = (config) => [...new Set([...Object.keys(config.headers || {}), ...(config.headerKeys || []), ...(config.tokenFrom ? ['Authorization'] : [])])];
+
+// What the bridge answers a proxy that asks for its server's headers, given
+// the key launchList put in its environment. Null for anything else.
+function headersForProxy(name, key) {
+  const config = read()[name];
+  const want = proxyKeys.get(name);
+  if (!config?.vaultHeaders || !want || typeof key !== 'string' || key.length !== want.length
+    || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(want))) return null;
+  return headerEnv(config);
+}
+
+function proxyKey(name) {
+  if (!proxyKeys.has(name)) proxyKeys.set(name, crypto.randomBytes(24).toString('hex'));
+  return proxyKeys.get(name);
+}
 
 function headerEnv(config) {
   // A ${VAR} of the user's own is expanded here, where mcp-remote used to do it.
@@ -133,14 +193,18 @@ function proxyLaunch(name) {
 // server ten seconds to come up, far too short to finish a sign-in. The
 // Authenticate button is where that happens instead. One whose token comes from
 // a CLI is left out while that CLI is signed out, for the same reason.
-function launchList(node) {
+function launchList(node, bridgeEnv = {}) {
   return Object.entries(read()).filter(([name]) => !awaitingSignIn(name)).map(([name, config]) => (typeOf(config) === 'stdio'
     ? { name, command: config.command, args: config.args || [], env: config.env || {} }
     : {
       name,
       command: node,
       args: [...NODE_FLAGS, path.join(__dirname, 'mcp-proxy.js'), name],
-      env: { MCP_REMOTE_CONFIG_DIR: AUTH_DIR, ...(config.tokenFrom ? cliEnv() : {}) },
+      env: {
+        MCP_REMOTE_CONFIG_DIR: AUTH_DIR,
+        ...(config.tokenFrom ? cliEnv() : {}),
+        ...(config.vaultHeaders ? { ...bridgeEnv, CONN_MCP_KEY: proxyKey(name) } : {}),
+      },
     }));
 }
 
@@ -289,7 +353,7 @@ function listed(rows) {
     type: typeOf(config),
     target: config.command ? [config.command, ...(config.args || [])].join(' ') : config.url,
     // Headers can hold a token, and the panel has no use for them.
-    config: { ...config, headers: undefined },
+    config: { ...config, headers: undefined, vaultHeaders: undefined },
     enabled: true,
     editable: false,
     removable: true,
@@ -304,4 +368,5 @@ function listed(rows) {
 
 module.exports = {
   FILE, read, add, remove, launchList, proxyLaunch, cliSignedIn, addWithToken, authenticate, stopSignIns, listed,
+  useVault, headersForProxy,
 };

@@ -17,6 +17,7 @@ const memoryTools = require('../shared/memory-tool');
 const recallTools = require('../shared/recall-tool');
 const skillTools = require('../shared/skill-tool');
 const githubTool = require('../shared/github-tool');
+const vaultTool = require('../shared/vault-tool');
 const gmailTool = require('../shared/gmail-tool');
 const { computerTools, computerTool, computerGrant, COMPUTER_INSTRUCTIONS } = require('../shared/computer-tools');
 const { refusal: guardRefusal } = require('../shared/project-guard');
@@ -49,7 +50,7 @@ const FULL_TOOLS = [
 ];
 
 class AgentSession extends EventEmitter {
-  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, env, pane, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot }) {
+  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, env, vault, pane, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot }) {
     super();
     this.cwd = cwd;
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
@@ -113,6 +114,7 @@ class AgentSession extends EventEmitter {
     // save_skill unless saving is off. The skills themselves come as the
     // conn-skills local plugin in `plugins`, which the CLI loads natively.
     this.github = !!github;
+    this.vault = !!vault;
     this.gmail = !!gmail;
     this.skills = skills && typeof skills === 'object' ? { save: skills.save !== false } : null;
     // Whether Conn keeps the teammate's history (phase 5b), so it is offered
@@ -353,6 +355,20 @@ class AgentSession extends EventEmitter {
         }
       },
     })) : [];
+    const vaultTools = this.vault ? [
+      [vaultTool.LIST, vaultTool.LIST_DESCRIPTION, vaultTool.listSchema(z)],
+      [vaultTool.FILL, vaultTool.FILL_DESCRIPTION, vaultTool.fillSchema(z)],
+    ].map(([name, description, schema]) => ({
+      name, description, schema, alwaysLoad: true,
+      handler: async (args, extra) => {
+        try {
+          const { result } = await this.invoke(name, args, null, { report: true, signal: extra?.signal });
+          return { content: [{ type: 'text', text: result }] };
+        } catch (err) {
+          return { content: [{ type: 'text', text: err.message }], isError: true };
+        }
+      },
+    })) : [];
     const appReads = [this.github && githubTool, this.gmail && gmailTool].filter(Boolean).map((tool) => ({
       name: tool.NAME,
       description: tool.DESCRIPTION,
@@ -421,7 +437,7 @@ class AgentSession extends EventEmitter {
         const { result, caused } = await this.invoke(route, mapped, actor, { report: true });
         return toolContent(t, result, fs.readFileSync, { args, caused });
       },
-    })), thread, ...computer, ...team, ...routines, ...hire, ...memory, ...skills, ...recall, ...actions, ...work, ...appReads];
+    })), thread, ...computer, ...team, ...routines, ...hire, ...memory, ...skills, ...recall, ...actions, ...work, ...appReads, ...vaultTools];
   }
 
   // The CLI asked about the batch as a whole, and decide() let it through

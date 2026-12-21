@@ -84,6 +84,9 @@
     return 'generic';
   };
 
+  const SECRET_AUTOCOMPLETE = /\b(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp|cc-exp-month|cc-exp-year)\b/;
+  const secretField = (el) => el.type === 'password' || SECRET_AUTOCOMPLETE.test(el.getAttribute('autocomplete') || '');
+
   const state = (el) => {
     const bits = [];
     if (el.disabled) bits.push('disabled');
@@ -92,7 +95,8 @@
     if (el.getAttribute('aria-selected') === 'true') bits.push('selected');
     if (el === document.activeElement) bits.push('focused');
     if (el.value && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
-      bits.push(`value=${JSON.stringify(String(el.value).slice(0, 60))}`);
+      // A password or card field says it is filled, never with what.
+      bits.push(secretField(el) ? 'value="••••"' : `value=${JSON.stringify(String(el.value).slice(0, 60))}`);
     }
     return bits;
   };
@@ -125,7 +129,7 @@
       const r = role(el);
       const name = label(el);
       const rawHref = el.tagName === 'A' && el.href ? el.getAttribute('href') : '';
-      if (opts.match && !opts.match([r, name, rawHref, el.placeholder, el.value,
+      if (opts.match && !opts.match([r, name, rawHref, el.placeholder, secretField(el) ? "" : el.value,
         (el.innerText || el.textContent || '').slice(0, 500)])) continue;
       const bits = state(el);
       const href = rawHref ? ` href=${JSON.stringify(rawHref)}` : '';
@@ -342,7 +346,7 @@
       }
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
-      return { ok: true, value: el.value ?? el.textContent };
+      return secretField(el) ? { ok: true } : { ok: true, value: el.value ?? el.textContent };
     },
 
     select(target, value) {

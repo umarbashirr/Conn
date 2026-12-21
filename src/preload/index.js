@@ -631,6 +631,12 @@ contextBridge.exposeInMainWorld('conn', {
     list: () => ipcRenderer.invoke('vault:list'),
     save: (entry) => ipcRenderer.invoke('vault:save', entry),
     remove: (id) => ipcRenderer.invoke('vault:remove', id),
+    importCsv: (input) => ipcRenderer.invoke('vault:importCsv', input),
+    onePassword: {
+      status: () => ipcRenderer.invoke('vault:onePasswordStatus'),
+      connect: (input) => ipcRenderer.invoke('vault:onePasswordConnect', input),
+      disconnect: () => ipcRenderer.invoke('vault:onePasswordDisconnect'),
+    },
   },
   // Saves and removes resolve once OpenCode has listed its models again.
   openrouter: {

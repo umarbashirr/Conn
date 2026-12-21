@@ -25,6 +25,8 @@ const gmailTool = require('../src/shared/gmail-tool');
 const gmailCapability = process.env.CONN_CHAT && process.env.CONN_GMAIL_CAPABILITY;
 const githubTool = require('../src/shared/github-tool');
 const githubCapability = process.env.CONN_CHAT && process.env.CONN_GITHUB_CAPABILITY;
+const vaultTool = require('../src/shared/vault-tool');
+const vaultCapability = process.env.CONN_CHAT && process.env.CONN_VAULT_CAPABILITY;
 
 // The app starts this server for a teammate's chat with CONN_COMPUTER set when
 // that teammate has a computer Docker can run. Only then are its tools listed.
@@ -130,6 +132,7 @@ async function call(tool, args = {}, signal) {
   if (process.env.CONN_CHAT) headers['x-conn-chat'] = encodeURIComponent(process.env.CONN_CHAT);
   if (tool === gmailTool.NAME && gmailCapability) headers['x-conn-gmail-capability'] = gmailCapability;
   if (tool === githubTool.NAME && githubCapability) headers['x-conn-github-capability'] = githubCapability;
+  if ((tool === vaultTool.LIST || tool === vaultTool.FILL) && vaultCapability) headers['x-conn-vault-capability'] = vaultCapability;
   // The window holds a batch's steps to Claude Code's PreToolUse hooks when it
   // is the client.
   if (claudeCode()) headers['x-conn-claude-code'] = '1';
@@ -286,6 +289,23 @@ for (const tool of [githubCapability && githubTool, gmailCapability && gmailTool
       return { content: [{ type: 'text', text: err.message }], isError: true };
     }
   });
+}
+
+// The vault tools: what this chat may fill, and filling it, without values.
+if (vaultCapability) {
+  for (const [name, description, schema, readOnlyHint] of [
+    [vaultTool.LIST, vaultTool.LIST_DESCRIPTION, vaultTool.listSchema(z), true],
+    [vaultTool.FILL, vaultTool.FILL_DESCRIPTION, vaultTool.fillSchema(z), false],
+  ]) {
+    server.registerTool(name, { description, inputSchema: schema, annotations: { readOnlyHint } }, async (args, extra) => {
+      try {
+        const { result } = await call(name, args, extra?.signal);
+        return { content: [{ type: 'text', text: String(result ?? '') }] };
+      } catch (err) {
+        return { content: [{ type: 'text', text: err.message }], isError: true };
+      }
+    });
+  }
 }
 
 // The history tools, as the calling chat's teammate. A refusal says why.

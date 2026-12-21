@@ -2,13 +2,18 @@
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
+const kinds = require('../shared/vault-kinds');
 
 const ID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
 const LOCKED = 'Secure storage is unavailable. Unlock or enable your system keyring and reopen Conn.';
 const MISSING = 'This credential no longer exists.';
 // What a vault item is for. One without a kind is a plain credential that only
-// Conn's own apps read; a secret is given to agents as an environment variable.
-const KINDS = new Set(['secret']);
+// Conn's own apps read. A secret is given to agents as an environment
+// variable; a login, contact or card is filled into a page by vault_fill.
+const KINDS = new Set(['secret', 'login', 'contact', 'card']);
+// The kinds whose sealed part is a JSON object of fields.
+const FIELDED = new Set(['contact', 'card']);
+const FIELD_MAX = 256;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 // Names the agent or Conn itself depends on, which a secret may not replace.
 const RESERVED = /^(PATH|HOME|USER|LOGNAME|SHELL|PWD|TERM|TMPDIR|LANG|NODE_OPTIONS|NODE_PATH|LD_.*|DYLD_.*|CONN_.*|CLAUDE_.*|CODEX_.*|ANTHROPIC_BASE_URL)$/;
@@ -89,45 +94,95 @@ function createVault(dir, safeStorage, platform = process.platform) {
     return { available: available(), entries };
   }
 
+  /* The meta an agent may read and the secret to seal, for one kind. `old`
+     opens the item's current secret, for an edit that leaves fields empty. */
+  function prepare(kind, input, id, old) {
+    const meta = input.meta || {};
+    if (kind === 'secret') {
+      const env = typeof meta.env === 'string' ? meta.env.trim() : '';
+      if (!ENV_NAME.test(env)) return { error: 'Name the variable with letters, digits and underscores, not starting with a digit.' };
+      if (RESERVED.test(env)) return { error: `${env} is one Conn or the agent needs. Choose another name.` };
+      if (typeof input.secret === 'string' && input.secret.includes('\0')) return { error: 'An environment variable cannot hold a NUL character.' };
+      const clash = list().entries?.find((e) => e.kind === 'secret' && e.meta?.env === env && e.id !== id);
+      if (clash) return { error: `“${clash.name}” already sets ${env}.` };
+      return { meta: { env }, secret: input.secret };
+    }
+    if (kind === 'login') {
+      const site = kinds.siteOf(meta.site);
+      if (!site) return { error: 'Enter the site this login is for, such as example.com.' };
+      const username = typeof meta.username === 'string' ? meta.username.trim() : '';
+      if (username.length > FIELD_MAX) return { error: 'The username is too long.' };
+      return { meta: { site, ...(username && { username }) }, secret: input.secret };
+    }
+    // Contact and card: fields, merged over the saved ones when editing.
+    let was = {};
+    if (old) { try { was = JSON.parse(old() || '{}'); } catch {} }
+    const given = input.fields && typeof input.fields === 'object' ? input.fields : {};
+    const names = kind === 'card' ? kinds.CARD_FIELDS : kinds.CONTACT_FIELDS;
+    const fields = {};
+    for (const name of names) {
+      const value = typeof given[name] === 'string' ? given[name].trim() : '';
+      if (value.length > FIELD_MAX) return { error: `${kinds.LABELS[name]} is too long.` };
+      if (value || was[name]) fields[name] = value || was[name];
+    }
+    if (kind === 'contact') {
+      if (!Object.keys(fields).length) return { error: 'Fill in at least one field.' };
+      return { meta: {}, secret: JSON.stringify(fields) };
+    }
+    const number = kinds.digits(fields.number);
+    if (!/^\d{12,19}$/.test(number) || !kinds.luhn(number)) return { error: 'Enter a valid card number.' };
+    const month = Number(fields.expMonth);
+    if (!Number.isInteger(month) || month < 1 || month > 12) return { error: 'Enter the expiry month, 1 to 12.' };
+    let year = Number(fields.expYear);
+    if (/^\d{2}$/.test(String(fields.expYear))) year += 2000;
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) return { error: 'Enter the expiry year.' };
+    if (fields.cvc && !/^\d{3,4}$/.test(fields.cvc)) return { error: 'The security code is 3 or 4 digits.' };
+    const card = { ...fields, number, expMonth: String(month).padStart(2, '0'), expYear: String(year) };
+    return {
+      meta: { brand: kinds.cardBrand(number), last4: number.slice(-4), exp: `${card.expMonth}/${card.expYear.slice(-2)}` },
+      secret: JSON.stringify(card),
+    };
+  }
+
   function save(input, app) {
-    const { id, name, secret } = input || {};
+    const { id, name } = input || {};
     const replacing = id !== undefined;
     if (replacing && (typeof id !== 'string' || !ID.test(id))) return { error: MISSING };
     const label = typeof name === 'string' ? name.trim() : '';
     if (!label || label.length > 80 || /[\u0000-\u001f\u007f]/u.test(label)) {
       return { error: 'Enter a name of up to 80 characters on one line.' };
     }
-    // A replace may leave the value as it was and change only the rest.
-    const keep = replacing && (secret === undefined || secret === '');
-    if (!keep && (typeof secret !== 'string' || !secret.length || Buffer.byteLength(secret, 'utf8') > 16384)) {
-      return { error: 'Enter a credential value of up to 16 KiB.' };
-    }
     const kind = input?.kind;
     if (kind !== undefined && (app || !KINDS.has(kind))) return { error: 'Unknown kind of vault item.' };
+    const folder = replacing ? path.join(dir, id) : null;
+    const old = replacing ? () => { try { return safeStorage.decryptString(Buffer.from(read(folder).sealed, 'base64')); } catch { return null; } } : null;
+
     let meta;
     let access;
-    if (kind === 'secret') {
-      const env = typeof input.meta?.env === 'string' ? input.meta.env.trim() : '';
-      if (!ENV_NAME.test(env)) return { error: 'Name the variable with letters, digits and underscores, not starting with a digit.' };
-      if (RESERVED.test(env)) return { error: `${env} is one Conn or the agent needs. Choose another name.` };
-      if (!keep && secret.includes('\0')) return { error: 'An environment variable cannot hold a NUL character.' };
-      const clash = list().entries?.find((e) => e.kind === 'secret' && e.meta?.env === env && e.id !== id);
-      if (clash) return { error: `“${clash.name}” already sets ${env}.` };
-      meta = { env };
+    let secret = input.secret;
+    if (kind) {
+      const prepared = prepare(kind, input, id, FIELDED.has(kind) ? old : null);
+      if (prepared.error) return prepared;
+      ({ meta, secret } = prepared);
       access = accessOf(input.access);
       if (!access) return { error: 'Choose who can use this item.' };
+    }
+    // A replace may leave the value as it was and change only the rest.
+    const keep = replacing && !FIELDED.has(kind) && (secret === undefined || secret === '');
+    if (!keep && (typeof secret !== 'string' || !secret.length || Buffer.byteLength(secret, 'utf8') > 16384)) {
+      return { error: kind === 'login' ? 'Enter the password.' : 'Enter a credential value of up to 16 KiB.' };
     }
     if (!available()) return { error: LOCKED };
 
     const entry = { id: id ?? randomUUID(), name: label, ...(app && { app }), ...(kind && { kind, meta, access }) };
-    const folder = path.join(dir, entry.id);
+    const target = folder || path.join(dir, entry.id);
     let temporary;
     try {
       let sealed;
       if (replacing) {
         checkDir(dir);
-        checkDir(folder);
-        const was = read(folder);
+        checkDir(target);
+        const was = read(target);
         if (was.app !== app) return { error: 'Manage this credential from Marketplace.' };
         if (was.kind !== kind) return { error: 'An item keeps its kind. Add a new one instead.' };
         if (keep) sealed = was.sealed;
@@ -137,8 +192,8 @@ function createVault(dir, safeStorage, platform = process.platform) {
         temporary = fs.mkdtempSync(path.join(dir, '.new-'));
       }
       sealed ||= safeStorage.encryptString(secret).toString('base64');
-      write(temporary || folder, { name: label, sealed, ...(app && { app }), ...(kind && { kind, meta, access }) });
-      if (temporary) fs.renameSync(temporary, folder);
+      write(temporary || target, { name: label, sealed, ...(app && { app }), ...(kind && { kind, meta, access }) });
+      if (temporary) fs.renameSync(temporary, target);
       unsealed = null;
       return { entry };
     } catch (err) {
@@ -212,12 +267,39 @@ function createVault(dir, safeStorage, platform = process.platform) {
     return { env, names };
   }
 
-  // What the redactor hides: every value long enough not to match by chance.
+  // What the redactor hides: every secret value long enough not to match by
+  // chance. A login's password and a card's number; never contact details,
+  // which are the person's own name and address in ordinary text.
   function values() {
-    return items().filter((item) => item.value.length >= 8).map(({ name, value }) => ({ name, value }));
+    const out = [];
+    for (const item of items()) {
+      if (item.kind === 'secret' || item.kind === 'login') out.push({ name: item.name, value: item.value });
+      if (item.kind === 'card') {
+        try { out.push({ name: item.name, value: JSON.parse(item.value).number }); } catch {}
+      }
+    }
+    return out.filter(({ value }) => typeof value === 'string' && value.length >= 8);
   }
 
-  return { list, save, remove, readSecret, envFor, values };
+  // The items a chat may fill into a page, without their values.
+  function fillable(mate) {
+    return items().filter((item) => kinds.FILL_FIELDS[item.kind] && reaches(item.access, mate))
+      .map(({ value, ...entry }) => entry);
+  }
+
+  // One field of an item, for vault_fill in main. Null when the chat may not
+  // use the item or it has no such field.
+  function field(id, name, mate) {
+    const item = items().find((i) => i.id === id && reaches(i.access, mate));
+    if (!item || !kinds.FILL_FIELDS[item.kind]?.includes(name)) return null;
+    if (item.kind === 'login') return name === 'password' ? item.value : item.meta.username || null;
+    let fields;
+    try { fields = JSON.parse(item.value); } catch { return null; }
+    if (name === 'expiry') return `${fields.expMonth}/${String(fields.expYear).slice(-2)}`;
+    return fields[name] || null;
+  }
+
+  return { list, save, remove, readSecret, envFor, values, fillable, field };
 }
 
 function localRenderer(event, contents, rendererUrl) {
