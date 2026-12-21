@@ -215,6 +215,21 @@
 .conn-send:active:not(:disabled) { transform: scale(.97); }
 .conn-send[data-failed] { color: hsl(var(--destructive)); }
 
+/* The model chip under the composer: a 28px pill a hair above the sheet, with
+   a lit top edge, that sinks a little when pressed like the send button.
+   Unlayered, so its height, fill and weight win over the button's. */
+.conn-chip {
+  height: 28px;
+  max-width: 240px;
+  border: 1px solid hsl(var(--line));
+  background: hsl(var(--fg) / .03);
+  box-shadow: inset 0 1px 0 hsl(var(--fg) / .06);
+  font-weight: 450;
+  transition: background-color var(--dur-snap) var(--ease-out), color var(--dur-snap) var(--ease-out), transform var(--dur-snap) var(--ease-out);
+}
+.conn-chip:hover, .conn-chip[data-state="open"] { background: hsl(var(--hover)); }
+.conn-chip:active { transform: scale(.97); }
+
 /* Motion in the transcript is not decoration. A turn is minutes of waiting
    broken up by rows landing, and every one of these exists to answer the same
    question the person is asking the whole time: is it still going. Transform

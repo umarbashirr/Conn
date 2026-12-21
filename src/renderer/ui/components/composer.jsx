@@ -320,10 +320,10 @@ function ModelPicker({ agent, settings, meta = false }) {
         <Pill
           title={label}
           aria-label={label}
-          className={cn(
-            'shrink text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-hover data-[state=open]:text-fg',
-            meta ? 'h-6 rounded-md px-1.5 text-[11px]' : 'ml-auto rounded-full px-2.5 text-xs',
-          )}>
+          // A raised pill rather than a word in the row, so the model reads as
+          // a setting you can change. The width cap keeps a long name with its
+          // effort and window from pushing the mode off the row.
+          className={cn('conn-chip shrink rounded-full px-2.5 text-[12px] text-fg-2 hover:text-fg data-[state=open]:text-fg', !meta && 'ml-auto')}>
           <ProviderLogo id={row?.provider || agent.provider} />
           <span data-fold="3" className="min-w-0 truncate">{label}</span>
           <ChevronDownIcon className="size-3.5 shrink-0 opacity-60" />
