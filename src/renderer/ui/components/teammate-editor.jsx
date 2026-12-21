@@ -45,6 +45,7 @@ import { getMemoryVersion, loadCounts, memoryCount, startMemory, subscribeMemory
 import { countsOf, getSkillsVersion, startSkills, subscribeSkills } from '../shell/skills-store.js';
 import { SkillAssignDialog } from '@/components/skill-assign';
 import { providerLabel } from '../shell/teammates-store.js';
+import { onLine as botLine } from '../../../shared/bot-mode.js';
 import { COMPUTER_NEEDS_DOCKER, FixText, getDocker } from '../shell/computer-screen.jsx';
 
 // Radix will not take an empty string as an item's value, and empty is what
@@ -85,6 +86,8 @@ function blank() {
     history: true,
     // Full Claude setup: off, so a teammate starts light.
     fullSetup: false,
+    // Bot mode (spec 17): off, so nothing changes until it is turned on.
+    bot: false,
     // Projects it may hand work to (phase 6c).
     projects: [],
   };
@@ -212,7 +215,7 @@ function EditorDialog({ editing, template }) {
       name: form.name, role: form.role, color: form.color, mark: form.mark, provider: form.provider, model: form.model, mode: form.mode,
       effort: form.effort, dir, instructions: form.instructions, lead: !!form.lead, hires: !!form.hires,
       memory: form.memory !== false, review: form.review !== false, history: form.history !== false,
-      fullSetup: !!form.fullSetup,
+      fullSetup: !!form.fullSetup, bot: !!form.bot,
       projects: (form.projects || []).map(({ dir, name, provider }) => ({ dir, name, ...(provider ? { provider } : {}) })),
       // Docker being away today does not take the computer off a teammate
       // that had one; only the switch does. Nor does a template turn one on
@@ -484,9 +487,22 @@ function EditorDialog({ editing, template }) {
                   label="Full Claude setup"
                   checked={!!form.fullSetup}
                   onChange={set('fullSetup')}
-                  line={form.fullSetup ? 'Your CLAUDE.md, plugins, skills, MCP servers and every built-in tool.' : 'Light: Conn\'s tools plus reading files and the web.'}
+                  line={form.fullSetup ? (form.bot ? 'Every built-in tool. Your own Claude setup stays off in bot mode.' : 'Your CLAUDE.md, plugins, skills, MCP servers and every built-in tool.') : 'Light: Conn\'s tools plus reading files and the web.'}
                   more="Off, a chat starts at about 7k tokens instead of about 30k. Your CLAUDE.md, plugins, MCP servers, connectors and Claude's coding tools stay out. Project work still runs in a full project session. Takes effect on the next session." />
               )}
+
+              <ToggleRow
+                id="teammate-bot"
+                slot="teammate-bot-switch"
+                label="Bot mode"
+                checked={!!form.bot}
+                onChange={set('bot')}
+                line={form.bot
+                  ? botLine(form.provider, providerLabel(form.provider))
+                  : form.provider === 'claude' && !form.fullSetup
+                    ? 'Light already leaves your own Claude setup out.'
+                    : `Also uses what ${providerLabel(form.provider)} has installed: its MCP servers, skills, plugins and commands.`}
+                more="The agent CLI is only the model. Its own MCP servers, skills, plugins and slash commands stay off, where it has a switch for them; Conn's tools, apps, skills and MCP servers stay on. Takes effect on the next session." />
 
               <ToggleRow
                 id="teammate-computer"
