@@ -1374,8 +1374,9 @@ export function useAgent() {
       // message the person adds to a running turn leaves that as it was.
       teamTurn: team ? { ...team } : c.busy ? c.teamTurn : null,
       // The routine run this chat is doing, until main says it ended and the
-      // reply has gone back. The header reads "· routine" meanwhile.
-      routineRun: routine ? { ...routine } : c.routineRun || null,
+      // reply has gone back. The header reads "· routine" meanwhile. A
+      // watcher's wake (wr_) has no run in main to end, so it is a plain turn.
+      routineRun: routine && !routine.id?.startsWith('wr_') ? { ...routine } : c.routineRun || null,
       // The teammate's work this turn is doing in a project chat: the header
       // says "for Ada" while it runs (phase 6c).
       workTurn: work ? { ...work } : c.busy ? c.workTurn || null : null,

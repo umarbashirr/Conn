@@ -414,6 +414,9 @@ function createWatchers({
     const mine = list.filter((w) => !checking.has(w.id));
     for (const w of mine) checking.add(w.id);
     try {
+      // A check counts from when it began, so the next one is due a whole
+      // interval later and lands on the timer's look `every` from now.
+      const t = now();
       const results = await Promise.all(mine.map(async (w) => {
         try {
           return await kinds[w.source.kind].fingerprint(w.source, stateOf(w.id), { home });
@@ -422,7 +425,6 @@ function createWatchers({
         }
       }));
       reload();
-      const t = now();
       const steps = [];
       mine.forEach((w, i) => {
         const cur = byId(w.id);
@@ -474,7 +476,9 @@ function createWatchers({
     if (!owns()) return out;
     reload();
     const t = now();
-    const done = await pass(live().filter((w) => !w.paused && W.dueAt(w, stateOf(w.id)) <= t));
+    // A second of slack: a timer that fires a hair early still checks a
+    // watcher due on this look, rather than one look later.
+    const done = await pass(live().filter((w) => !w.paused && W.dueAt(w, stateOf(w.id)) <= t + 1000));
     for (const x of done) {
       out.checked.push(x.id);
       if (x.error) out.failed.push(x.id);
