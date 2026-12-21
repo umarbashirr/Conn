@@ -68,7 +68,7 @@ import {
 import { useLayout } from './Shell';
 import { activeKind, subscribeTabs } from './tabs-store';
 
-const ICON_BUTTON = 'size-7 rounded-md text-muted-foreground';
+const ICON_BUTTON = 'size-[28px] rounded-full text-muted-foreground [&_svg]:size-[16px]';
 
 // A button that stays pressed while what it turned on is still on.
 const ARMED = 'data-[armed]:bg-muted-foreground data-[armed]:text-background';

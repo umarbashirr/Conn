@@ -240,7 +240,7 @@ export function ChatMenu({ empty = false, busy = false, exporting = false, onExp
           data-slot="chat-menu"
           title="More for this chat"
           aria-label="More for this chat"
-          className="size-7 shrink-0 rounded-lg text-fg-3 hover:bg-hover hover:text-fg data-[state=open]:bg-hover data-[state=open]:text-fg [&_svg]:size-4">
+          className="size-7 shrink-0 rounded-lg text-fg-3 hover:bg-hover hover:text-fg data-[state=open]:bg-hover data-[state=open]:text-fg [&_svg]:size-[16px]">
           <EllipsisIcon />
         </Button>
       </DropdownMenuTrigger>

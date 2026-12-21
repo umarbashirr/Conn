@@ -71,6 +71,10 @@ function createOverlayWindow({ kind, spec, display, prefs, onGone = () => {} }) 
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
+    // On X11 skipTaskbar never reaches the window manager, so GNOME's overview
+    // and Alt+Tab listed each overlay as a Conn window of its own. A toolbar
+    // window is one the window manager keeps out of both by itself.
+    ...(process.platform === 'linux' ? { type: 'toolbar' } : {}),
     alwaysOnTop: true,
     focusable: !!spec.focusable,
     title: 'Conn',

@@ -541,15 +541,15 @@ export function RemoveTeammate() {
 }
 
 // Chats hang off their folder by the indent alone.
-const SUB = 'mx-0 ml-3 border-l-0 px-0 pr-0';
+const SUB = 'mx-0 ml-[39px] border-l-0 px-0 pr-0';
 
 const SECTION_LABEL = 'h-8 px-2.5 text-[12px] font-medium text-fg-3';
-const SECTION_ACTION = 'top-[5px] right-2.5 size-[22px] text-fg-3 hover:bg-hover hover:text-fg [&>svg]:size-3.5';
+const SECTION_ACTION = 'top-[5px] right-2.5 size-[22px] text-fg-3 hover:bg-hover hover:text-fg [&>svg]:size-[14px]';
 
 // The hover actions float over the row's end on a fade, so the row does not
 // keep the sidebar's room for them. The age then ends where the folder's does.
 const ROW_END = 'group-has-data-[sidebar=menu-action]/menu-item:pr-2';
-const ACTION_TOP = 'peer-data-[size=default]/menu-button:top-1.5';
+const ACTION_TOP = 'peer-data-[size=default]/menu-button:top-1.5 [&>svg]:size-[14px]';
 
 /* What a chat row's tile and mark say: waiting on you, working, failed, or
    finished while you were away. */
@@ -603,7 +603,7 @@ function Row({ chat, current, onDelete, onRename, mixed = false }) {
             data-activity={activity.state}
             data-state-chip={chip?.tone}
             className={cn(
-              'h-8 gap-2 rounded-lg py-0 pl-2.5 font-normal text-fg data-[active=true]:bg-primary/12 data-[active=true]:font-medium data-[active=true]:shadow-[inset_2px_0_0_hsl(var(--brand))]',
+              'relative h-8 gap-2 rounded-lg py-0 pl-2.5 font-normal text-fg-2 hover:text-fg data-[active=true]:bg-hover data-[active=true]:font-normal data-[active=true]:text-fg data-[active=true]:before:absolute data-[active=true]:before:top-2 data-[active=true]:before:bottom-2 data-[active=true]:before:left-0 data-[active=true]:before:w-[2px] data-[active=true]:before:rounded-full data-[active=true]:before:bg-brand',
               ROW_END,
               // While the actions show, the row gives them their width so the
               // title truncates before them instead of running under them.
@@ -621,7 +621,7 @@ function Row({ chat, current, onDelete, onRename, mixed = false }) {
             )}
             <span className="min-w-0 flex-1 truncate text-[14px]">{chat.title}</span>
             {live && <span data-slot="activity-line" className="sr-only">{activity.line}</span>}
-            {pinned && <PinIcon aria-label="Pinned" className="size-3 shrink-0 text-fg-3" />}
+            {pinned && <PinIcon aria-label="Pinned" className="size-[12px] shrink-0 text-fg-3" />}
             {chip && (
               <Badge
                 variant="secondary"
@@ -780,14 +780,14 @@ function Folder({ folder, active, current, onDelete, onRename, onRemove }) {
           <CollapsibleTrigger
             title={folder.dir}
             className={cn(
-              'flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 text-[13px] font-medium [&>svg]:size-3.5 [&>svg]:shrink-0',
+              'flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 text-[14px] font-medium [&>svg]:size-[14px] [&>svg]:shrink-0',
               current ? 'text-fg' : 'text-fg-2',
             )}>
-            <ChevronDownIcon className="!size-3 text-fg-3 transition-transform group-data-[state=closed]/folder:-rotate-90" />
+            <ChevronDownIcon className="!size-[12px] text-fg-3 transition-transform group-data-[state=closed]/folder:-rotate-90" />
             {worktree ? <GitForkIcon /> : open ? <FolderOpenIcon /> : <FolderIcon />}
             <span className="truncate">{folder.name}</span>
-            {!worktree && <span data-slot="folder-count" className="shrink-0 text-[12px] font-normal text-fg-3 tabular-nums">{count}</span>}
-            {pinned && <PinIcon aria-label="Pinned" className="!size-3 text-fg-3" />}
+            {!worktree && !open && <span data-slot="folder-count" className="shrink-0 text-[12px] font-normal text-fg-3 tabular-nums">{count}</span>}
+            {pinned && <PinIcon aria-label="Pinned" className="!size-[12px] text-fg-3" />}
             {worktree && (
               <span className="min-w-0 shrink truncate text-[11px] font-normal text-fg-3">{worktree}</span>
             )}
@@ -803,7 +803,7 @@ function Folder({ folder, active, current, onDelete, onRename, onRemove }) {
               aria-label={`New chat in ${folder.name}`}
               className={HEAD_BUTTON}
               onClick={() => startChatIn(folder.dir)}>
-              <PlusIcon className="size-3.5" />
+              <PlusIcon className="size-[14px]" />
             </button>
 
             <DropdownMenu>
@@ -813,7 +813,7 @@ function Folder({ folder, active, current, onDelete, onRename, onRemove }) {
                   title={`More for ${folder.name}`}
                   aria-label={`More for ${folder.name}`}
                   className={HEAD_BUTTON}>
-                  <EllipsisIcon className="size-3.5" />
+                  <EllipsisIcon className="size-[14px]" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -1271,7 +1271,7 @@ export default function Rail() {
             aria-label="Search"
             onClick={() => window.connPalette?.open()}
             className="flex h-8 min-w-0 flex-1 cursor-text items-center gap-2 rounded-lg border border-transparent bg-raised px-2.5 text-fg-3 transition-colors hover:border-line">
-            <SearchIcon className="size-3.5 shrink-0" />
+            <SearchIcon className="size-[14px] shrink-0" />
             <span className="flex-1 truncate text-left text-[13px]">Search</span>
             {searchChord && (
               <kbd className="shrink-0 rounded border border-line px-1.5 font-mono text-[11px] leading-4 text-fg-3">{searchChord}</kbd>
@@ -1284,7 +1284,7 @@ export default function Rail() {
                 title="New"
                 aria-label="New"
                 className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line text-fg-2 transition-colors hover:bg-hover hover:text-fg data-[state=open]:bg-hover">
-                <PlusIcon className="size-4" />
+                <PlusIcon className="size-[16px]" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-48">
@@ -1325,7 +1325,7 @@ export default function Rail() {
                 is brought forward instead of opened twice. */}
             <SidebarGroupLabel className={SECTION_LABEL}>Projects</SidebarGroupLabel>
             <SidebarGroupAction className={cn(SECTION_ACTION, 'right-9')} title="New chat in…" aria-label="New chat in…" onClick={() => setStarting(true)}>
-              <FolderIcon />
+              <SquarePenIcon />
             </SidebarGroupAction>
             <SidebarGroupAction className={SECTION_ACTION} title="Open another folder in this window" onClick={() => openFolder()}>
               <FolderPlusIcon />

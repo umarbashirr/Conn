@@ -56,8 +56,8 @@ import {
 import { useLayout } from './Shell';
 import { activeKind, subscribeTabs } from './tabs-store';
 
-const ICON_BUTTON = 'size-7 rounded-md text-muted-foreground';
-const DANGER_BUTTON = 'size-7 rounded-md text-destructive';
+const ICON_BUTTON = 'size-[28px] rounded-full text-muted-foreground [&_svg]:size-[16px]';
+const DANGER_BUTTON = 'size-[28px] rounded-full text-destructive [&_svg]:size-[16px]';
 
 function useChanges() {
   useSyncExternalStore(subscribeChanges, getChangesVersion, getChangesVersion);

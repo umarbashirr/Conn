@@ -215,7 +215,7 @@ function AddTab({ dir, teammate }) {
         <Button
             variant="ghost"
             size="icon-sm"
-            className="flex-none text-fg-3 hover:bg-hover hover:text-fg"
+            className={STRIP_BUTTON}
             title="Open another tab">
           <PlusIcon />
         </Button>
@@ -272,7 +272,7 @@ function Launcher() {
   );
 }
 
-const STRIP_BUTTON = 'flex-none text-fg-3 hover:bg-hover hover:text-fg';
+const STRIP_BUTTON = 'size-[28px] flex-none rounded-full text-fg-3 hover:bg-hover hover:text-fg [&_svg]:size-[16px]';
 
 /* The strip along the top of the right column: a tab per preview, plus the file
    tree and the diff. It draws the row of the chat on screen in the focused
@@ -312,7 +312,7 @@ function TabStrip() {
         data-drag
         data-head-right
         data-tour="side-panel-tabs"
-        className="h-auto w-full justify-start! gap-1 overflow-hidden rounded-none p-1.5">
+        className="h-[38px]! w-full justify-start! gap-1 overflow-hidden rounded-none px-1.5 py-0">
         {/* Whose this column is, when the chat on screen is a teammate's: the
             tabs are what it is looking at and working in. No taller than a
             tab, so the strip keeps its height and the preview's box, measured
@@ -335,13 +335,13 @@ function TabStrip() {
           const faviconOk = favicon && !favicon.startsWith('data:,');
           const recording = tab.kind === 'browser' && previewOf(tab.id).recording;
           return (
-            <TabsTrigger key={tab.id} value={tab.id} title={label} className="group h-7 min-w-[7.5rem] flex-[0_1_auto] gap-1.5 overflow-hidden rounded-lg px-2.5 text-[13px] text-fg-3 hover:text-fg-2 data-[state=active]:pr-1.5">
+            <TabsTrigger key={tab.id} value={tab.id} title={label} className="group h-[28px] min-w-[7.5rem] flex-[0_1_auto] justify-start gap-1.5 overflow-hidden rounded-lg px-2.5 text-[13px] text-fg-3 hover:text-fg-2 data-[state=active]:pr-1.5">
               {tab.kind === 'teammate' && teammate ? (
                 <TeammateAvatar teammate={teammate} size={16} />
               ) : faviconOk ? (
-                <img src={favicon} alt="" className="size-3.5 shrink-0 rounded-sm object-contain" />
+                <img src={favicon} alt="" className="size-[14px] shrink-0 rounded-sm object-contain" />
               ) : (
-                <Icon className="size-3.5 shrink-0" />
+                <Icon className="size-[14px] shrink-0" />
               )}
               <span className="min-w-0 max-w-[22ch] truncate">{label}</span>
               {recording && (
@@ -354,7 +354,7 @@ function TabStrip() {
                 role="button"
                 tabIndex={-1}
                 aria-label={`Close ${label}`}
-                className="-mr-0.5 grid size-[18px] shrink-0 place-items-center rounded-[4px] text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 group-data-[state=active]:opacity-100 hover:bg-raised hover:text-fg"
+                className="-mr-0.5 ml-auto grid size-[18px] shrink-0 place-items-center rounded-[4px] text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 group-data-[state=active]:opacity-100 hover:bg-raised hover:text-fg"
                 onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); closeTab(dir, tab.id); }}>
                 <XIcon className="size-3" />
               </span>
@@ -378,16 +378,19 @@ function TabStrip() {
           onClick={() => runCommand('previewFull')}>
           {full ? <Minimize2Icon /> : <Maximize2Icon />}
         </Button>
-        {/* Puts the column away, as the chat header's toggle does. */}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className={STRIP_BUTTON}
-          title="Close this column"
-          aria-label="Close this column"
-          onClick={() => runCommand('hideRight')}>
-          <PanelRightCloseIcon />
-        </Button>
+        {/* Full width covers the chat header and its panel toggle, so the
+            column offers its own way out only then. */}
+        {full && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={STRIP_BUTTON}
+            title="Close this column"
+            aria-label="Close this column"
+            onClick={() => runCommand('hideRight')}>
+            <PanelRightCloseIcon />
+          </Button>
+        )}
       </TabsList>
     </Tabs>
   );

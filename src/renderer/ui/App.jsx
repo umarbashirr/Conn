@@ -1766,13 +1766,8 @@ function folderName(project, dir) {
    the name stands for; a project chat's names the chat and the agent it runs
    on. The turn's clock rides inside it while a turn runs. */
 function ChatPill({ teammate, agent, where, presence = null }) {
-  const body = (
+  const status = (
     <>
-      {teammate
-        ? <TeammateAvatar teammate={teammate} size={20} state={agent.busy ? 'working' : 'idle'} />
-        : null}
-      <span title={teammate ? teammate.name : agent.title} className="max-w-[24ch] min-w-0 truncate font-medium">{teammate ? teammate.name : agent.title}</span>
-      {where && <span className="shrink-0 text-fg-3">· {where}</span>}
       {/* A teammate in the messenger shows typing… or working…, no clock. */}
       {presence !== null
         ? presence !== 'idle' && (
@@ -1792,9 +1787,25 @@ function ChatPill({ teammate, agent, where, presence = null }) {
     </>
   );
   const pill = 'mx-1 flex h-7 min-w-0 shrink items-center gap-1.5 rounded-full border border-line py-0.5 pr-3 pl-1 text-[13px]';
-  // A project chat's is its title as plain text, the way a document heads
+  // A project chat's is a path, folder then title, the way a document heads
   // itself; a teammate's stays a pill, since it is a face you can click.
-  if (!teammate) return <div data-chat-pill data-tour="chat-pill" className="ml-1 flex h-7 min-w-0 shrink items-center gap-1.5 text-[14px]">{body}</div>;
+  if (!teammate) {
+    return (
+      <div data-chat-pill data-tour="chat-pill" className="ml-1 flex h-7 min-w-0 shrink items-center gap-1.5 text-[14px]">
+        {where && (
+          <>
+            <span data-slot="chat-folder" className="flex max-w-[16ch] shrink-0 items-center gap-1.5 text-fg-3">
+              <FolderIcon aria-hidden="true" className="size-[14px] shrink-0" />
+              <span className="truncate">{where}</span>
+            </span>
+            <span aria-hidden="true" className="shrink-0 text-fg-3/60">/</span>
+          </>
+        )}
+        <span title={agent.title} className="min-w-0 truncate font-medium text-fg">{agent.title}</span>
+        {status}
+      </div>
+    );
+  }
   return (
     <button
       type="button"
@@ -1804,7 +1815,10 @@ function ChatPill({ teammate, agent, where, presence = null }) {
       title={`Edit ${teammate.name}`}
       onClick={() => openEditor(teammate)}
       className={cn(pill, 'cursor-pointer transition-colors hover:bg-hover')}>
-      {body}
+      <TeammateAvatar teammate={teammate} size={20} state={agent.busy ? 'working' : 'idle'} />
+      <span title={teammate.name} className="max-w-[24ch] min-w-0 truncate font-medium">{teammate.name}</span>
+      {where && <span className="shrink-0 text-fg-3">· {where}</span>}
+      {status}
     </button>
   );
 }

@@ -135,7 +135,7 @@ const VIEWPORT_ICON = {
   monitor: MonitorIcon,
 };
 
-const ICON_BUTTON = 'size-7 rounded-md text-muted-foreground';
+const ICON_BUTTON = 'size-[28px] rounded-full text-muted-foreground [&_svg]:size-[16px]';
 
 const ERROR_HINTS = [
   [/ERR_CONNECTION_REFUSED|refused|(-102)/i, 'Connection refused'],
@@ -329,7 +329,7 @@ function AddressBar({ tab, showing }) {
   };
 
   return (
-    <div ref={frame} className="flex h-7 min-w-0 flex-1 items-center rounded-full bg-muted/70 px-3">
+    <div ref={frame} className="flex h-[28px] min-w-0 flex-1 items-center rounded-full bg-muted/70 px-3">
       <input
         id={showing ? 'url' : undefined}
         ref={input}
@@ -1343,7 +1343,7 @@ function Toolbar({ tab, showing }) {
   };
 
   return (
-    <div className="@container/browser relative flex h-9 shrink-0 items-center gap-0.5 border-b border-border/60 px-1.5" hidden={!showing || undefined}>
+    <div className="@container/browser relative flex h-[38px] shrink-0 items-center gap-0.5 border-b border-border/60 px-1.5" hidden={!showing || undefined}>
       <div className="flex items-center" role="group" aria-label="Navigation">
         <Tip label="Back">
           <Button variant="ghost" size="icon" className={ICON_BUTTON} disabled={!s.canGoBack} onClick={() => go('back', tab)}>
