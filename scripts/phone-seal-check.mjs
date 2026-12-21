@@ -167,6 +167,8 @@ process.env.CONN_MOBILE_HOST = '127.0.0.1';
 process.env.CONN_MOBILE_PORT = '0';
 process.env.CONN_MOBILE_TOKEN = token;
 const turns = [];
+// The tokens on each card the gate pushed to the window.
+const pushed = [];
 const gate = await startMobileGate({
   focused: () => '/tmp/conn-seal/folder',
   knownProject: () => true,
@@ -179,6 +181,7 @@ const gate = await startMobileGate({
   listProjects: async () => ({ folders: [] }),
   readTranscript: async () => ({ messages: [] }),
   teamSnapshot: async () => ({ v: 1, at: Date.now(), teammates: [{ id: 'tm_1', name: 'Builder' }] }),
+  onLink: () => pushed.push(decodeTicket(gate.card().ticket).token),
 });
 const url = decodeTicket(gate.card().ticket).url;
 
@@ -237,14 +240,44 @@ try {
 
   // Old client: a 0.2.0 app sends its token in clear and gets 4003 upgrade,
   // with no answer in the clear.
-  const old = new WebSocket(url);
-  const heard = [];
-  old.on('message', (data) => heard.push(JSON.parse(data.toString())));
-  const oldClosed = new Promise((resolve) => old.on('close', (code, reason) => resolve({ code, reason: reason.toString() })));
-  await new Promise((resolve) => old.once('open', resolve));
-  old.send(JSON.stringify({ op: 'auth', token }));
-  assert.deepEqual(await oldClosed, { code: 4003, reason: 'upgrade' });
-  assert.deepEqual(heard.map((f) => f.op), ['hello']);
+  async function oldApp(sent) {
+    const old = new WebSocket(url);
+    const heard = [];
+    old.on('message', (data) => heard.push(JSON.parse(data.toString())));
+    const closed = new Promise((resolve) => old.on('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+    await new Promise((resolve) => old.once('open', resolve));
+    old.send(JSON.stringify({ op: 'auth', token: sent }));
+    assert.deepEqual(await closed, { code: 4003, reason: 'upgrade' });
+    assert.deepEqual(heard.map((f) => f.op), ['hello']);
+  }
+  const cardToken = () => decodeTicket(gate.card().ticket).token;
+
+  // A clear token that is not the current one changes nothing.
+  await oldApp('not-the-token');
+  await oldApp(token.slice(0, -1));
+  assert.equal(cardToken(), token, 'a wrong clear token rotated the token');
+  assert.ok(pushed.every((t) => t === token), 'a wrong clear token pushed a new card');
+
+  // The current token in clear: the gate rotates it at once and pushes the
+  // new card to the window.
+  await oldApp(token);
+  const rotated = cardToken();
+  assert.notEqual(rotated, token, 'the token sent in clear is still the token');
+  assert.match(rotated, /^[0-9a-f]{48}$/);
+  assert.equal(pushed.at(-1), rotated, 'the window was not pushed the new card');
+
+  // The token that crossed the wire no longer pairs with v2; the new one does.
+  const copied = connectPhone(url, token);
+  await copied.waitFor((f) => f.op === 'reject' && f.reason === 'auth');
+  assert.deepEqual(await copied.closed, { code: 4001, reason: 'auth' });
+  const fresh = connectPhone(url, rotated);
+  const freshTicket = await fresh.waitFor((f) => f.op === 'ticket');
+  assert.equal(decodeTicket(freshTicket.ticket).token, rotated);
+
+  // The old token sent in clear again is no longer current: nothing changes.
+  await oldApp(token);
+  assert.equal(cardToken(), rotated);
+  assert.ok(pushed.every((t) => t === token || t === rotated));
 } finally {
   gate.stop();
 }

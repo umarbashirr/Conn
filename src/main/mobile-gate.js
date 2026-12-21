@@ -81,6 +81,17 @@ function lanHost() {
   return null;
 }
 
+function freshToken() {
+  return crypto.randomBytes(24).toString('hex');
+}
+
+function sameToken(sent, token) {
+  if (typeof sent !== 'string') return false;
+  const a = Buffer.from(sent);
+  const b = Buffer.from(token);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 function portPlan() {
   const raw = process.env.CONN_MOBILE_PORT;
   if (raw === undefined || raw === '') return { ports: [4777, 0] };
@@ -299,7 +310,9 @@ async function startMobileGate({
   }
 
   const host = process.env.CONN_MOBILE_HOST || '0.0.0.0';
-  let token = process.env.CONN_MOBILE_TOKEN || crypto.randomBytes(24).toString('hex');
+  // CONN_MOBILE_TOKEN is only where the token starts: unpairing, or an old
+  // app sending it in the clear, replaces it.
+  let token = process.env.CONN_MOBILE_TOKEN || freshToken();
   const nonces = new Map();
   let client = null;
   // A socket's seal once its phone has proved it holds the token, and the
@@ -647,7 +660,13 @@ async function startMobileGate({
       }
       if (!links.has(socket)) {
         // A 0.2.0 app sends its token in the clear and cannot read a seal.
+        // Anyone on the network may have read it, so the token it sent is
+        // dead from here on and the pairing card shows a new one.
         if (wire && wire.op === 'auth' && Object.hasOwn(wire, 'token')) {
+          if (sameToken(wire.token, token)) {
+            token = freshToken();
+            linkChanged();
+          }
           socket.close(4003, 'upgrade');
           return;
         }
@@ -833,7 +852,7 @@ async function startMobileGate({
        to scan again to come back. */
     renew() {
       if (stopped) return card();
-      token = crypto.randomBytes(24).toString('hex');
+      token = freshToken();
       if (client) client.close(4001, 'unpaired');
       client = null;
       return card();
