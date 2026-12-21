@@ -81,6 +81,9 @@ await build({
   alias: {
     'react-native': stubPath,
     'react-native-fit-image': join(outDir, 'fit-image.js'),
+    // platform 'node' would pick noble's Node build, which requires
+    // node:crypto from an ESM bundle; the phone gets the plain one.
+    '@noble/hashes/crypto': join(root, 'node_modules/@noble/hashes/crypto.js'),
     punycode: join(outDir, 'punycode.js'),
     '@react-native-async-storage/async-storage': join(outDir, 'async-storage.js'),
     '@expo/vector-icons': join(outDir, 'vector-icons.js'),

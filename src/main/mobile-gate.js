@@ -6,7 +6,8 @@ const os = require('os');
 const path = require('path');
 const { WebSocketServer, WebSocket } = require('ws');
 const { encodeTicket } = require('../shared/phone-ticket');
-const { MAX_FRAME_BYTES, MAX_PHOTOS, PHOTO_MEDIA } = require('../shared/phone-wire');
+const { MAX_PHOTOS, PHOTO_MEDIA } = require('../shared/phone-wire');
+const { makeHello, acceptAuth, MAX_SEALED_BYTES } = require('../shared/phone-seal');
 const { isProviderId } = require('./providers');
 
 const FANOUT = new Set([
@@ -28,7 +29,6 @@ const TEAMMATE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const IMAGE_KEYS = new Set(['media', 'data']);
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const DECIDE_KEYS = new Set(['op', 'chat', 'id', 'decision', 'input']);
-const AUTH_KEYS = new Set(['op', 'token']);
 const CHATS_KEYS = new Set(['op', 'project', 'nonce']);
 const PROJECTS_KEYS = new Set(['op', 'nonce']);
 const TRANSCRIPT_KEYS = new Set(['op', 'project', 'id', 'provider', 'nonce']);
@@ -57,13 +57,6 @@ function idle(note) {
   };
 }
 
-function tokensMatch(given, expected) {
-  const left = Buffer.from(String(given));
-  const right = Buffer.from(String(expected));
-  if (left.length !== right.length) return false;
-  return crypto.timingSafeEqual(left, right);
-}
-
 function keysOf(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return Object.keys(value);
@@ -86,6 +79,17 @@ function lanHost() {
     }
   }
   return null;
+}
+
+function freshToken() {
+  return crypto.randomBytes(24).toString('hex');
+}
+
+function sameToken(sent, token) {
+  if (typeof sent !== 'string') return false;
+  const a = Buffer.from(sent);
+  const b = Buffer.from(token);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 function portPlan() {
@@ -306,10 +310,16 @@ async function startMobileGate({
   }
 
   const host = process.env.CONN_MOBILE_HOST || '0.0.0.0';
-  let token = process.env.CONN_MOBILE_TOKEN || crypto.randomBytes(24).toString('hex');
+  // CONN_MOBILE_TOKEN is only where the token starts: unpairing, or an old
+  // app sending it in the clear, replaces it.
+  let token = process.env.CONN_MOBILE_TOKEN || freshToken();
   const nonces = new Map();
   let client = null;
-  const authed = new WeakSet();
+  // A socket's seal once its phone has proved it holds the token, and the
+  // hello it was sent before that. Nothing but hello and reject goes out
+  // to a socket without a link.
+  const links = new WeakMap();
+  const hellos = new WeakMap();
   let stopped = false;
   let opened = null;
   let followedSocket = null;
@@ -320,16 +330,22 @@ async function startMobileGate({
     res.end();
   });
   server.on('error', () => {});
-  const wss = new WebSocketServer({ server, maxPayload: MAX_FRAME_BYTES });
+  const wss = new WebSocketServer({ server, maxPayload: MAX_SEALED_BYTES });
   wss.on('error', () => {});
 
   function write(socket, frame) {
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    const link = socket && links.get(socket);
+    if (!link || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify(link.seal(frame)));
+  }
+
+  function writeClear(socket, frame) {
+    if (socket.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify(frame));
   }
 
   function writeClient(frame) {
-    if (!client || !authed.has(client)) return;
+    if (!client || !links.has(client)) return;
     write(client, frame);
   }
 
@@ -600,7 +616,7 @@ async function startMobileGate({
   let lastTeam = null;
   let lastTeamSocket = null;
   async function pushTeam() {
-    if (stopped || typeof teamSnapshot !== 'function' || !client || !authed.has(client)) return;
+    if (stopped || typeof teamSnapshot !== 'function' || !client || !links.has(client)) return;
     const socket = client;
     let team;
     try {
@@ -620,11 +636,14 @@ async function startMobileGate({
   function take(socket) {
     if (client && client !== socket) client.close(4000, 'replaced');
     client = socket;
+    const hello = makeHello();
+    hellos.set(socket, hello);
+    writeClear(socket, hello);
     socket.on('error', () => {});
     socket.on('close', () => {
       if (client === socket) client = null;
       // Settings shows whether a phone is on the link right now.
-      if (authed.has(socket)) linkChanged();
+      if (links.has(socket)) linkChanged();
     });
     socket.on('message', (data, isBinary) => {
       if (socket !== client) return;
@@ -632,29 +651,44 @@ async function startMobileGate({
         socket.close(4002, 'text');
         return;
       }
-      let frame;
+      let wire;
       try {
-        frame = JSON.parse(data.toString());
+        wire = JSON.parse(data.toString());
       } catch {
         socket.close(4002, 'json');
         return;
       }
-      const keys = keysOf(frame);
-      if (!authed.has(socket)) {
-        const tokenOk = keys && frame.op === 'auth' && !hasExtra(keys, AUTH_KEYS)
-          && typeof frame.token === 'string' && tokensMatch(frame.token, token);
-        if (!tokenOk) {
-          write(socket, { op: 'reject', reason: 'auth' });
+      if (!links.has(socket)) {
+        // A 0.2.0 app sends its token in the clear and cannot read a seal.
+        // Anyone on the network may have read it, so the token it sent is
+        // dead from here on and the pairing card shows a new one.
+        if (wire && wire.op === 'auth' && Object.hasOwn(wire, 'token')) {
+          if (sameToken(wire.token, token)) {
+            token = freshToken();
+            linkChanged();
+          }
+          socket.close(4003, 'upgrade');
+          return;
+        }
+        const link = acceptAuth(token, hellos.get(socket), wire);
+        if (!link) {
+          writeClear(socket, { op: 'reject', reason: 'auth' });
           socket.close(4001, 'auth');
           return;
         }
-        authed.add(socket);
+        links.set(socket, link);
         linkChanged();
         write(socket, { op: 'ack', of: 'auth' });
         follow();
         pushTeam();
         return;
       }
+      const frame = links.get(socket).open(wire);
+      if (!frame) {
+        socket.close(4001, 'auth');
+        return;
+      }
+      const keys = keysOf(frame);
       if (!keys || typeof frame.op !== 'string') {
         write(socket, { op: 'ack', error: 'bad frame' });
         return;
@@ -778,14 +812,14 @@ async function startMobileGate({
     return present({ url: `ws://${dialHost}:${bound}`, token, project });
   }
 
-  const linked = () => !!client && authed.has(client) && client.readyState === WebSocket.OPEN;
+  const linked = () => !!client && links.has(client) && client.readyState === WebSocket.OPEN;
   function linkChanged() {
     try { onLink?.(); } catch { /* the window may be gone */ }
   }
 
   function follow() {
     const socket = client;
-    if (!socket || !authed.has(socket) || socket.readyState !== WebSocket.OPEN) return;
+    if (!socket || !links.has(socket) || socket.readyState !== WebSocket.OPEN) return;
     const now = focused();
     if (socket === followedSocket && now === followedFolder) return;
     const shown = card();
@@ -818,7 +852,7 @@ async function startMobileGate({
        to scan again to come back. */
     renew() {
       if (stopped) return card();
-      token = crypto.randomBytes(24).toString('hex');
+      token = freshToken();
       if (client) client.close(4001, 'unpaired');
       client = null;
       return card();

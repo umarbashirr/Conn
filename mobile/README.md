@@ -30,7 +30,7 @@ The phone sends a turn to Conn and draws the reply in the chat you sent from. An
 
 `CONN_MOBILE_PORT` chooses the port. When it is unset, Conn tries `4777` and then an ephemeral port. `CONN_MOBILE_TOKEN` chooses the token. `CONN_MOBILE_HOST` chooses the bind address, which otherwise is `0.0.0.0`.
 
-The link is cleartext on the LAN. The token is the only check.
+Every frame on the link is sealed with a key derived from the token in the code, and the token itself never crosses the network (`docs/plans/phone/protocol.md`, "Sealing"). The app and the desktop have to be on the same protocol version: a 0.2.0 app is refused with "update the app", and this app says so when the desktop is the older one.
 
 ## Setup
 
