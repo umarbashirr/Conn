@@ -403,7 +403,7 @@ contextBridge.exposeInMainWorld('conn', {
     list: () => ipcRenderer.invoke('teammates:list'),
     create: (teammate) => ipcRenderer.invoke('teammates:create', { teammate }),
     update: (id, teammate) => ipcRenderer.invoke('teammates:update', { id, teammate }),
-    remove: (id) => ipcRenderer.invoke('teammates:remove', { id }),
+    remove: (id, opts = {}) => ipcRenderer.invoke('teammates:remove', { id, keepFolder: opts.keepFolder === true }),
     pickFolder: (dir) => ipcRenderer.invoke('teammates:pickFolder', { dir }),
     tag: (session, teammate, reply, dir, at) => ipcRenderer.invoke('teammates:tag', { session, teammate, reply, dir, at }),
     onChange: on('teammates:changed'),

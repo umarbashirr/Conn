@@ -4821,7 +4821,13 @@ function registerIpc() {
   });
   // Its chats stay where they are on disk and in their folders; only the tag
   // that drew them under the teammate goes.
-  ipcMain.handle('teammates:remove', (_e, { id } = {}) => {
+  ipcMain.handle('teammates:remove', (_e, { id, keepFolder = false } = {}) => {
+    // Its own folder (~/Conn/<name>), read while it is still its own. Once the
+    // teammate goes, that folder would be listed as a plain project, so it
+    // leaves the window unless the delete dialog said to keep its chats in
+    // Projects. Nothing on disk goes: opening it again brings them back.
+    const mine = teammates.list().find((t) => t.id === id)?.dir;
+    const ownDir = mine && isOwnFolder(mine) ? path.resolve(mine) : null;
     const ok = teammates.remove(id);
     if (ok) chatTeammates.forgetTeammate(id);
     // Its project chats stay as plain project chats; its open cards expire
@@ -4848,7 +4854,13 @@ function registerIpc() {
     const history = ok ? mirror.wipe(id) : { chats: 0, bytes: 0 };
     // What is left of its folder in the data dir (phase 5's skills backup).
     if (ok && /^tm_[a-z0-9]{6,32}$/.test(id)) try { fs.rmSync(path.join(projects.DIR, 'teammates', id), { recursive: true, force: true }); } catch {}
-    return { ok, routines: routinesGone, memories: memoriesGone, skills: skillsGone, history: { chats: history.chats || 0, bytes: history.bytes || 0 } };
+    let folderClosed = false;
+    if (ok && ownDir && keepFolder !== true && open.has(ownDir)) {
+      const closed = closeProject(ownDir);
+      folderClosed = !closed?.error;
+      if (!folderClosed) announce();
+    } else if (ok) announce();
+    return { ok, routines: routinesGone, memories: memoriesGone, skills: skillsGone, history: { chats: history.chats || 0, bytes: history.bytes || 0 }, folderClosed };
   });
 
   /* Each teammate's computer. Every change of state goes out on

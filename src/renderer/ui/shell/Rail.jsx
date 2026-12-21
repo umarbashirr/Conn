@@ -446,10 +446,17 @@ function ConfirmRemoveTeammate({ teammate, onCancel, onConfirm }) {
   const [working, setWorking] = useState(false);
   const [home, setHome] = useState(null);
   const [dropHome, setDropHome] = useState(false);
+  const [keepChats, setKeepChats] = useState(false);
+  /* The chats in its own folder (~/Conn/<name>). With the teammate gone that
+     folder would be listed as a plain project, so it leaves the window, and
+     these go with it, unless the person keeps them in Projects. */
+  const own = teammate?.dir ? grouped('', { teammates: true }).find((f) => f.dir === teammate.dir && f.own) : null;
+  const ownChats = own ? own.rows.length + own.done.length : 0;
 
   useEffect(() => {
     setHome(null);
     setDropHome(false);
+    setKeepChats(false);
     if (!teammate) return undefined;
     let live = true;
     (async () => {
@@ -468,12 +475,26 @@ function ConfirmRemoveTeammate({ teammate, onCancel, onConfirm }) {
         <DialogHeader>
           <DialogTitle>Delete {teammate?.name}?</DialogTitle>
           <DialogDescription>
-            Its chats are kept. They move back under the folders they ran in, as plain chats.
+            Its chats are kept. Those it ran in your projects move back under them, as plain chats.
+            {own && ` Its own folder (${own.name}) is closed in Conn; nothing on disk is deleted.`}
             {routinesGone(teammate)}
             {memoryGone(teammate)}
             {historyGone(teammate)}
           </DialogDescription>
         </DialogHeader>
+        {ownChats > 0 && (
+          <div className="flex items-start gap-2.5 rounded-md border px-3 py-2.5">
+            <Checkbox id="keep-own-chats" data-slot="teammate-keep-chats" checked={keepChats} onCheckedChange={(v) => setKeepChats(v === true)} className="mt-0.5" />
+            <Label htmlFor="keep-own-chats" className="flex flex-col items-start gap-0.5 font-normal">
+              <span className="text-[13px]">Keep its {ownChats === 1 ? 'chat' : `${ownChats} chats`} in Projects</span>
+              <span className="text-muted-foreground text-xs">
+                {ownChats === 1
+                  ? `The chat it had in its own folder stays listed, under ${own.name}. Off, it stays on disk and comes back if you open that folder again.`
+                  : `The chats it had in its own folder stay listed, under ${own.name}. Off, they stay on disk and come back if you open that folder again.`}
+              </span>
+            </Label>
+          </div>
+        )}
         {home && (
           <div className="flex items-start gap-2.5 rounded-md border px-3 py-2.5">
             <Checkbox id="drop-computer" checked={dropHome} onCheckedChange={(v) => setDropHome(v === true)} className="mt-0.5" />
@@ -490,7 +511,7 @@ function ConfirmRemoveTeammate({ teammate, onCancel, onConfirm }) {
           <Button
             variant="destructive"
             disabled={working}
-            onClick={async () => { setWorking(true); await onConfirm(teammate, { computer: !!home && dropHome }); setWorking(false); }}>
+            onClick={async () => { setWorking(true); await onConfirm(teammate, { computer: !!home && dropHome, keepFolder: keepChats }); setWorking(false); }}>
             Delete
           </Button>
         </DialogFooter>
@@ -504,12 +525,12 @@ function ConfirmRemoveTeammate({ teammate, onCancel, onConfirm }) {
 export function RemoveTeammate() {
   useSyncExternalStore(subscribeTeammates, getTeammatesVersion, getTeammatesVersion);
   const parting = teammatesState().parting;
-  const removeTeammate = async (teammate, { computer = false } = {}) => {
+  const removeTeammate = async (teammate, { computer = false, keepFolder = false } = {}) => {
     if (computer) {
       const gone = await window.conn.computers.remove(teammate.id, { volume: true }).catch((e) => ({ error: e.message }));
       if (gone?.error) toast(`Could not delete ${teammate.name}'s computer`, gone.error, [{ label: 'OK' }]);
     }
-    const res = await window.conn.teammates.remove(teammate.id).catch((e) => ({ error: e.message }));
+    const res = await window.conn.teammates.remove(teammate.id, { keepFolder }).catch((e) => ({ error: e.message }));
     askRemoveTeammate(null);
     if (res?.error) toast(`Could not delete ${teammate.name}`, res.error, [{ label: 'OK' }]);
     refreshRail();
