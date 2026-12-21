@@ -3020,9 +3020,11 @@ const desktop = createOverlays({
       const list = await conversationsForPhone(teammate);
       if (list.error) return list;
       const c = (session && list.chats.find((x) => x.id === session)) || list.chats[0];
-      if (!c) return { chat: null, session: null, state: 'idle', messages: [] };
+      // The card's thread switcher lists every chat; those with no session yet cannot be read by id.
+      const chats = list.chats.filter((x) => x.id).map(({ id, title, at }) => ({ id, title, at }));
+      if (!c) return { chat: null, session: null, state: 'idle', messages: [], chats };
       const read = c.id ? await transcriptForPhone(c.project, c.id, c.provider, teammate) : null;
-      return { chat: c.chat, session: c.id || null, state: c.state, messages: read?.messages || [] };
+      return { chat: c.chat, session: c.id || null, state: c.state, messages: read?.messages || [], chats };
     },
     hideTeammate: ({ teammate }) => {
       const hidden = settings.get('desktop').railHidden || [];
