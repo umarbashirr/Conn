@@ -216,10 +216,12 @@ function useConversation(t) {
   useEffect(() => {
     let live = true;
     act('history', { teammate: t.id, ...(session && { session }) }).then((r) => {
-      if (!live || !r || r.error) return;
+      if (!live) return;
+      // A read that fails says so, rather than leaving Loading up for good.
+      if (!r || r.error) { setConv((c) => c || { error: r?.error || 'Could not read this chat.', messages: [] }); return; }
       setConv(r);
       if (r.session) setSession(r.session);
-    });
+    }, () => { if (live) setConv((c) => c || { error: 'Could not read this chat.', messages: [] }); });
     return () => { live = false; };
   }, [t.id, session, beat]);
   return [conv, setConv, setSession];
@@ -328,7 +330,7 @@ function FloatingChat({ teammate: t, y, left, onClose }) {
         <div ref={list} data-slot="rail-chat-messages" className="dock-messages flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto px-4 pt-2 pb-3 select-text">
           {!rows.length && !waiting.length && (
             <p className="m-auto max-w-[220px] text-center text-[13px] text-fg-3">
-              {conv ? `Say hello to ${t.name}.` : 'Loading…'}
+              {conv?.error || (conv ? `Say hello to ${t.name}.` : 'Loading…')}
             </p>
           )}
           {rows.map((r) => <ChatRow key={r.id} row={r} teammate={t} />)}
