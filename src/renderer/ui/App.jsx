@@ -1410,7 +1410,7 @@ function MessengerItems({ items, agent, from = 0, who }) {
     const body = (() => {
       switch (r.kind) {
         case 'day': return <DayLine label={r.label} />;
-        case 'person': return <UserRow item={r.item} agent={agent} />;
+        case 'person': return <UserRow item={r.item} agent={agent} run={r.run} />;
         case 'bot': return <BotMessage item={r.item} steps={r.steps} who={who} agent={agent} />;
         case 'memory': {
           const orphans = r.turn.final ? { session: agent.session, key: agent.activeKey, ids: allIds } : null;
@@ -1945,7 +1945,7 @@ function rowProvider(agent, item) {
   return agent.rowProviders?.get(item.id) || agent.provider;
 }
 
-function UserRow({ item, agent }) {
+function UserRow({ item, agent, run: place }) {
   // A teammate's instructions that rode ahead of this message, as the window
   // sent it or as the transcript stored it. Drawn folded above the bubble;
   // the bubble, an edit and a retry all work on what was typed.
@@ -1971,10 +1971,14 @@ function UserRow({ item, agent }) {
   if (task.task) return <WorkTaskRow task={task.task} text={task.text} />;
   const report = splitReport(split.text);
   if (report.report) return <WorkReportRow report={report.report} />;
-  return <TypedRow item={item} agent={agent} split={split} />;
+  return <TypedRow item={item} agent={agent} split={split} run={place} />;
 }
 
-function TypedRow({ item, agent, split }) {
+// A message that carries on from the one before sits 2px under it: the
+// chat column's 12px gap less the 10px taken back here.
+const JOINED = new Set(['middle', 'last']);
+
+function TypedRow({ item, agent, split, run }) {
   const said = split.text;
   const [draft, setDraft] = useState(null);
   const input = useRef(null);
@@ -1998,7 +2002,7 @@ function TypedRow({ item, agent, split }) {
   return (
     <>
       {split.instructions && <InstructionsFold text={split.instructions} />}
-      <Message from="user" className="conn-pop-me mt-2 max-w-full flex-row items-end" {...bind}>
+      <Message from="user" className={cn('conn-pop-me max-w-full flex-row items-end', JOINED.has(run) ? '-mt-2.5' : 'mt-2')} {...bind}>
         {!editing && (
           <MessageActions className="relative ml-auto shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
             {offer && (
@@ -2024,8 +2028,9 @@ function TypedRow({ item, agent, split }) {
             and a raised neutral in a project's. Editing drops the colour, so
             the box being typed into reads as a box. */}
         <MessageContent
+          data-run={run}
           className={cn(
-            'group-[.is-user]:rounded-[18px] group-[.is-user]:px-4 group-[.is-user]:py-2.5 text-[15px] leading-[1.6]',
+            'conn-bubble group-[.is-user]:rounded-[18px] group-[.is-user]:px-4 group-[.is-user]:py-2.5 text-[15px] leading-[1.6]',
             agent.teammate && !editing ? 'group-[.is-user]:bg-tm group-[.is-user]:text-on-tm' : 'group-[.is-user]:bg-raised',
             editing ? 'w-full' : 'whitespace-pre-wrap group-[.is-user]:ml-0 group-[.is-user]:max-w-[75%]',
           )}>

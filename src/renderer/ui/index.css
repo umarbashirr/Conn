@@ -296,6 +296,16 @@
   .conn-fold { transition: none; }
 }
 
+/* A run of the person's messages reads as one block: the corners where two
+   bubbles meet close up, the outer ones keep the bubble's round. Outside any
+   layer, so it wins over the bubble's rounded-* utility. */
+/* A messenger row whose content drew nothing, most often a turn's Memory
+   row with nothing saved, takes no gap in the column either. */
+[data-row-id]:empty { display: none; }
+.conn-bubble[data-run="first"] { border-end-end-radius: 6px; }
+.conn-bubble[data-run="middle"] { border-start-end-radius: 6px; border-end-end-radius: 6px; }
+.conn-bubble[data-run="last"] { border-start-end-radius: 6px; }
+
 /* The sidebar tokens the CLI appends ship their own zinc palette and a `.dark`
    selector this app does not use. Point them at the triples in styles.css so
    the rail follows the same theme as everything else. */

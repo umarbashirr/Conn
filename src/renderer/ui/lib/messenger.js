@@ -96,7 +96,31 @@ export function messengerRows(items, { busy = false, memTurns = null, days = nul
     rows.push(...out);
     if (memory) rows.push({ kind: 'memory', id: `${memory.id}:memory`, turn: memory });
   });
-  return { rows, standsFor };
+  return { rows: personRuns(rows), standsFor };
+}
+
+export const RUN_GAP_MS = 5 * 60_000;
+
+/* Where each of the person's messages stands in a run of them: 'solo',
+   'first', 'middle' or 'last'. Messages sent one after another within
+   RUN_GAP_MS read as one thought, so their bubbles close up. Any other row
+   between two messages ends the run, and a message with no send time never
+   joins one, since there is no telling how far apart they were. A turn's
+   Memory row is the exception: every turn has one, and it draws nothing
+   unless the turn saved something. */
+export function personRuns(rows, gap = RUN_GAP_MS) {
+  const seen = rows.filter((r) => r.kind !== 'memory');
+  const joins = (a, b) => a?.kind === 'person' && b?.kind === 'person'
+    && Number.isFinite(a.item?.sentAt) && Number.isFinite(b.item?.sentAt)
+    && Math.abs(b.item.sentAt - a.item.sentAt) <= gap;
+  const place = new Map();
+  seen.forEach((r, i) => {
+    if (r.kind !== 'person') return;
+    const up = joins(seen[i - 1], r);
+    const down = joins(r, seen[i + 1]);
+    place.set(r, up ? (down ? 'middle' : 'last') : (down ? 'first' : 'solo'));
+  });
+  return rows.map((r) => (place.has(r) ? { ...r, run: place.get(r) } : r));
 }
 
 /* The id of the row a jump to `id` should land on: itself when drawn, else
