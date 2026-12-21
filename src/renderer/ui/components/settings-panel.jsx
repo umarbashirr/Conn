@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   BellIcon, CheckIcon, ChevronRightIcon, CircleAlertIcon, DownloadIcon, ExternalLinkIcon, FolderOpenIcon,
-  InfoIcon, KeyboardIcon, LockKeyholeIcon, MessageSquareIcon, MonitorIcon, MonitorCogIcon, MoonIcon, PaletteIcon, PowerIcon,
+  AppWindowIcon, InfoIcon, KeyboardIcon, LockKeyholeIcon, MessageSquareIcon, MonitorIcon, MonitorCogIcon, MoonIcon, PaletteIcon, PowerIcon,
   RefreshCwIcon, ShieldCheckIcon, SmartphoneIcon, SparklesIcon, SquareTerminalIcon, SunIcon, UsersIcon,
 } from 'lucide-react';
 import { toQR } from 'toqr';
+import { isAccelerator } from '../../../shared/accelerator.js';
 
 import { MessageResponse } from '@/components/ai-elements/message';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -58,6 +59,7 @@ const THIS_COMPUTER = [
   ['terminal', 'Terminal', SquareTerminalIcon],
   ['computer', 'Computer and Docker', MonitorCogIcon],
   ['vault', 'Vault', LockKeyholeIcon],
+  ['desktop', 'Desktop', AppWindowIcon],
   ['startup', 'Startup', PowerIcon],
   ['updates', 'Updates', DownloadIcon],
   ['phone', 'Phone', SmartphoneIcon],
@@ -1684,6 +1686,83 @@ function ComputerPrefs({ settings, set }) {
   );
 }
 
+/* The Conn bar and the teammate rail (src/main/overlays.js): small windows
+   that stay on top of other apps, so teammates can be seen and answered with
+   Conn's window minimised. Main says whether they can open here at all. */
+const EDGES = [['left', 'Left'], ['right', 'Right']];
+const DISPLAYS = [['primary', 'Main display'], ['cursor', 'Where the pointer is'], ['all', 'Every display']];
+
+function ShortcutRow({ value, onCommit, bound, disabled }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const bad = draft.trim() !== '' && !isAccelerator(draft.trim());
+  const commit = () => { if (!bad && draft.trim() !== value) onCommit(draft.trim()); };
+  const hint = bad
+    ? 'Use modifiers and a key, such as CommandOrControl+Alt+O.'
+    : value && !bound && !disabled ? 'Another app has this shortcut. Pick another.' : 'Hides and shows both, for screen sharing. Empty for none.';
+  return (
+    <Row label="Hide and show shortcut" hint={hint}>
+      <Input
+        data-slot="desktop-shortcut"
+        disabled={disabled}
+        aria-invalid={bad || undefined}
+        className="w-56 font-mono text-[13px]"
+        value={draft}
+        placeholder="None"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
+    </Row>
+  );
+}
+
+function DesktopPrefs({ settings, set }) {
+  const d = settings.desktop || {};
+  const [status, setStatus] = useState(null);
+  useEffect(() => {
+    let live = true;
+    window.conn?.desktop?.status().then((s) => { if (live) setStatus(s); }).catch(() => {});
+    return () => { live = false; };
+  }, [d.hideShortcut, d.bar, d.rail]);
+  const off = status ? !status.supported : false;
+  const put = (patch) => set({ desktop: patch });
+  return (
+    <>
+      {off && (
+        <Alert className="mb-7" data-slot="desktop-unsupported">
+          <CircleAlertIcon />
+          <AlertDescription>{status.why}</AlertDescription>
+        </Alert>
+      )}
+      <Section title="On your desktop" note="Small windows that stay on top of your other apps, so you can see and answer teammates with Conn minimised.">
+        <Row label="Conn bar" hint="At the top of the screen: who is working, what needs you, and replies.">
+          <Switch data-slot="desktop-bar" disabled={off} checked={!!d.bar} onCheckedChange={(bar) => put({ bar })} />
+        </Row>
+        <Row label="Show when idle" hint="Keep a small Conn mark up when nothing is happening.">
+          <Switch data-slot="desktop-idle" disabled={off || !d.bar} checked={!!d.idleVisible} onCheckedChange={(idleVisible) => put({ idleVisible })} />
+        </Row>
+        <Row label="Teammate rail" hint="Your teammates' faces on the edge of the screen. Click one to chat.">
+          <Switch data-slot="desktop-rail" disabled={off} checked={!!d.rail} onCheckedChange={(rail) => put({ rail })} />
+        </Row>
+        <Row label="Rail edge">
+          <Segmented value={d.edge || 'right'} options={EDGES} onChange={(edge) => put({ edge })} />
+        </Row>
+      </Section>
+      <Section title="Where">
+        <Row label="Display" hint="Which screen they show on.">
+          <Select value={d.display || 'primary'} onValueChange={(display) => put({ display })} disabled={off}>
+            <SelectTrigger data-slot="desktop-display" className="w-52"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {DISPLAYS.map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </Row>
+        <ShortcutRow value={d.hideShortcut || ''} bound={status?.shortcut === d.hideShortcut} disabled={off} onCommit={(hideShortcut) => put({ hideShortcut })} />
+      </Section>
+    </>
+  );
+}
+
 function Startup({ settings, set }) {
   const s = settings.startup;
   return (
@@ -2041,6 +2120,7 @@ export function SettingsPanel({ section, ...props }) {
       {section === 'computer' && <ComputerPrefs {...props} />}
       {section === 'keyboard' && <KeyboardPage {...props} />}
       {section === 'updates' && <Updates {...props} />}
+      {section === 'desktop' && <DesktopPrefs {...props} />}
       {section === 'startup' && <Startup {...props} />}
       {section === 'phone' && <Phone />}
       {section === 'about' && <About {...props} />}

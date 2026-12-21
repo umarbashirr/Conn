@@ -304,7 +304,8 @@ export async function boot({ root = ROOT, xvfb = false, claude = false, onboardi
     const ready = await until(() => { alive(); return page(s, (c) => c.run('!!window.connChat')).catch(() => false); }, 45000);
     if (!ready) throw new Error('the chat never mounted');
     await evaluate(s, standIn(claude), { main: true });
-    await evaluate(s, 'electron.BrowserWindow.getAllWindows()[0].setContentSize(1440, 900)', { main: true });
+    // The app's window, not a desktop overlay (src/main/overlays.js).
+    await evaluate(s, 'electron.BrowserWindow.getAllWindows().find((w) => /index\\.html/.test(w.webContents.getURL())).setContentSize(1440, 900)', { main: true });
     await sleep(1000);
   } catch (e) {
     await stop(s).catch(() => {});

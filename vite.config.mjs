@@ -16,5 +16,12 @@ export default defineConfig({
     outDir: fileURLToPath(new URL('./build/renderer', import.meta.url)),
     emptyOutDir: true,
     chunkSizeWarningLimit: 2000,
+    // The app's window, and the desktop overlays' (src/main/overlays.js).
+    rollupOptions: {
+      input: {
+        index: fileURLToPath(new URL('./src/renderer/index.html', import.meta.url)),
+        desktop: fileURLToPath(new URL('./src/renderer/desktop.html', import.meta.url)),
+      },
+    },
   },
 });
