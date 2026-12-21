@@ -357,6 +357,7 @@ await check('edits-merge-by-id-and-a-new-source-is-a-new-baseline', async () => 
   await a.w.tick();
   assert.ok(a.w.state(one.id).print);
   clock.t += 1;
+  assert.match(b.w.update(one.id, { source: { kind: 'ftp', path: d2 } }).error, /not something Conn can watch/);
   const res = b.w.update(one.id, { source: { kind: 'folder', path: d2 } });
   assert.ok(!res.error, res.error);
   assert.equal(a.w.list().watchers.find((w) => w.id === one.id).state, null, 'a new source keeps the old baseline');

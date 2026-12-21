@@ -195,6 +195,7 @@ async function gitPrint(source, prev, { home }) {
 async function fetchText(url) {
   const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(FETCH_MS), headers: { 'user-agent': 'Conn watcher', accept: '*/*' } });
   if (!res.ok) throw new Error(`the address answered ${res.status}.`);
+  if (!res.body) return '';
   const reader = res.body.getReader();
   const chunks = [];
   let got = 0;
@@ -547,7 +548,8 @@ function createWatchers({
     const base = byId(id);
     if (!base) return { error: 'That watcher is no longer there.', problems: ['that watcher is no longer there.'] };
     const next = W.normalize({ ...base, ...patch, id: base.id, teammate: base.teammate, created: base.created, source: patch.source ?? base.source });
-    const wrong = W.problems(next, live());
+    // The raw source, so a kind that does not exist is refused, not read as a folder.
+    const wrong = W.problems({ ...next, source: patch.source ?? next.source }, live());
     if (wrong.length) return { error: wrong[0], problems: wrong };
     next.updated = Math.max(now(), base.updated + 1);
     // A new source, or one turned back on, starts from a new baseline: a
