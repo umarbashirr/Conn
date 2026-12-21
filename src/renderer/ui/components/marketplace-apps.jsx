@@ -3,6 +3,7 @@ import {
   BookOpenIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, LinkIcon, LockKeyholeIcon, PlugIcon,
 } from 'lucide-react';
 
+import { AppApprovalRules } from '@/components/app-approval-rules';
 import { BrandTile } from '@/components/brand-tile';
 import { Empty, SearchBox, matches } from '@/components/catalog-layout';
 import { CopyButton } from '@/components/copy-button';
@@ -241,16 +242,22 @@ function TeammateAccess({ app, connection, disabled, onAccess }) {
       <h3 id={heading} className="text-sm font-medium">Teammate access</h3>
       <p className="text-sm text-fg-2">
         Granted teammates can read this {app.id === 'gmail' ? 'mailbox' : 'repository'} from their next chat.
+        Choose which actions ask you first.
       </p>
       <div className="divide-y divide-line rounded-lg border border-line">
         {team.length ? team.map((mate) => (
-          <div key={mate.id} className="flex items-center gap-2 px-3 py-2">
-            <TeammateAvatar teammate={mate} size={24} />
-            <span className="min-w-0 flex-1 truncate text-sm">{mate.name}</span>
-            <Switch aria-label={`${app.name} access for ${mate.name}`}
-              checked={connection.teammates.includes(mate.id)}
-              disabled={disabled}
-              onCheckedChange={(allow) => onAccess(mate.id, allow)} />
+          <div key={mate.id}>
+            <div className="flex items-center gap-2 px-3 py-2">
+              <TeammateAvatar teammate={mate} size={24} />
+              <span className="min-w-0 flex-1 truncate text-sm">{mate.name}</span>
+              <Switch aria-label={`${app.name} access for ${mate.name}`}
+                checked={connection.teammates.includes(mate.id)}
+                disabled={disabled}
+                onCheckedChange={(allow) => onAccess(mate.id, allow)} />
+            </div>
+            {connection.teammates.includes(mate.id) && (
+              <AppApprovalRules app={app.id} teammate={mate.id} name={mate.name} disabled={disabled} />
+            )}
           </div>
         )) : <p className="p-3 text-sm text-fg-3">Create a teammate to grant access.</p>}
       </div>

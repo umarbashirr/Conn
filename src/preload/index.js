@@ -617,6 +617,10 @@ contextBridge.exposeInMainWorld('conn', {
     disconnect: (id) => ipcRenderer.invoke('gmail-app:disconnect', id),
     setAccess: (grant) => ipcRenderer.invoke('gmail-app:set-access', grant),
   },
+  appApprovals: {
+    list: (input) => ipcRenderer.invoke('app-approvals:list', input),
+    set: (rule) => ipcRenderer.invoke('app-approvals:set', rule),
+  },
   githubApp: {
     status: () => ipcRenderer.invoke('github-app:status'),
     connect: (connection) => ipcRenderer.invoke('github-app:connect', connection),
