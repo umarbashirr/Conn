@@ -1432,20 +1432,25 @@ function MessengerItems({ items, agent, from = 0, who }) {
   });
 }
 
-/* A teammate's message: no bubble, the way a project chat's agent speaks
-   (plan.md, "the agent: no bubble"). Prose at full measure under its face and
-   name, which carry the teammate's colour. Copy and Steps fade in under it on
-   hover; Steps opens the turn's working, read-only, in a sheet, and never puts
-   rows back into the stream. */
+/* A teammate's message: a bubble tinted with the teammate's colour under its
+   face and name, because a teammate's chat is a conversation
+   (docs/plans/main-restyle/plan.md, M2). A reply carrying a fenced block or a
+   table drops the bubble and runs at full measure, since code and tables need
+   the width more than the box. Copy and Steps fade in under it on hover; Steps
+   opens the turn's working, read-only, in a sheet, and never puts rows back
+   into the stream. */
 function BotMessage({ item, steps, who, agent }) {
   const [hot, bind] = useMountOnHover();
   if (isInternalAnswerArtifact(item.text)) return null;
   const did = (steps || []).some((it) => it.kind === 'tool' || it.kind === 'agent' || it.kind === 'reasoning' || it.kind === 'perm');
+  const bubble = !WIDE_MARKDOWN.test(item.text || '');
   return (
     <div data-bot-message={item.id} className="conn-pop-bot relative flex flex-col gap-1" {...bind}>
       {who && <TurnHead who={who} at={item.at} />}
       <Message from="assistant" className="relative w-full max-w-full">
-        <MessageContent className="w-full max-w-full text-[15px] leading-[1.6]">
+        <MessageContent
+          data-bot-bubble={bubble || undefined}
+          className={cn('text-[15px] leading-[1.6]', bubble ? 'conn-bot-bubble max-w-[85%] rounded-[22px] px-3 py-2' : 'w-full max-w-full')}>
           <MessageResponse>{item.text}</MessageResponse>
         </MessageContent>
       </Message>
@@ -1474,6 +1479,9 @@ function BotMessage({ item, steps, who, agent }) {
 }
 
 const OPEN_STEPS = 'conn:open-steps';
+
+// A fenced code block or a table row anywhere in a reply.
+const WIDE_MARKDOWN = /^ {0,3}(```|~~~)|^\s*\|.*\|\s*$/m;
 
 /* A teammate's turn that failed, as one quiet line in the failed tone, with
    Retry for the latest turn and the whole reason on hover. */
@@ -1671,7 +1679,7 @@ function WorkAskCards({ agent, who }) {
 function AnswerRow({ answer, text }) {
   return (
     <div data-answer-row={answer.id} className="mt-2 flex justify-end">
-      <div className="max-w-[75%] rounded-[18px] bg-tm px-4 py-2 text-on-tm">
+      <div className="max-w-[75%] rounded-[22px] bg-tm px-4 py-2 text-on-tm">
         <div className="truncate text-[12px] opacity-75">↩ {answer.title}</div>
         <div className="whitespace-pre-wrap text-[15px] leading-[1.5]">{text}</div>
       </div>
@@ -2035,7 +2043,7 @@ function TypedRow({ item, agent, split, run }) {
         <MessageContent
           data-run={run}
           className={cn(
-            'conn-bubble group-[.is-user]:rounded-[18px] group-[.is-user]:px-4 group-[.is-user]:py-2.5 text-[15px] leading-[1.6]',
+            'conn-bubble group-[.is-user]:rounded-[22px] group-[.is-user]:px-4 group-[.is-user]:py-2.5 text-[15px] leading-[1.6]',
             agent.teammate && !editing ? 'group-[.is-user]:bg-tm group-[.is-user]:text-on-tm' : 'group-[.is-user]:bg-raised',
             editing ? 'w-full' : 'whitespace-pre-wrap group-[.is-user]:ml-0 group-[.is-user]:max-w-[75%]',
           )}>
@@ -2408,7 +2416,7 @@ function TeamMessageRow({ item, team, text, instructions }) {
         </button>
       ) : (
         <Message from="user" className="max-w-full flex-row items-end gap-2">
-          <MessageContent className="group-[.is-user]:ml-auto group-[.is-user]:max-w-[75%] group-[.is-user]:rounded-[18px] group-[.is-user]:bg-raised group-[.is-user]:px-4 group-[.is-user]:py-2.5 whitespace-pre-wrap text-[15px] leading-[1.6]">
+          <MessageContent className="group-[.is-user]:ml-auto group-[.is-user]:max-w-[75%] group-[.is-user]:rounded-[22px] group-[.is-user]:bg-raised group-[.is-user]:px-4 group-[.is-user]:py-2.5 whitespace-pre-wrap text-[15px] leading-[1.6]">
             <TokenText text={text} />
           </MessageContent>
           {from && !team.terminal && <TeammateAvatar teammate={from} size={20} className="mb-0.5 shrink-0" />}
