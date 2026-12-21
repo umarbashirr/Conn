@@ -43,12 +43,14 @@ function kept(provider) {
 
 /* Claude, as options for the Agent SDK's query(). No setting sources means
    no installed plugins, user or project skills, commands or hooks; strict MCP
-   means only the servers Conn passes; Conn's skills ride in as the
-   conn-skills plugin it passes itself, which none of this touches. */
-function claudeOptions() {
+   means only the servers Conn passes. Claude's built-in plugins load whatever
+   the settings say, so `skills` lists only Conn's (conn-skills:<name>, from
+   the plugin Conn passes itself), which hides theirs from the model. */
+function claudeOptions(connSkills = []) {
   return {
     settingSources: [],
     strictMcpConfig: true,
+    skills: [...connSkills],
     settings: { disableClaudeAiConnectors: true },
     env: { CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' },
   };
@@ -97,4 +99,14 @@ function acpLaunch(provider, launch = {}, own = {}) {
   return launch;
 }
 
-module.exports = { PARTS, PART_NAMES, TABLE, kept, claudeOptions, codexConfig, acpLaunch, GROK_BORROWED };
+/* What the editor says under the switch while it is on: what the teammate
+   uses, and anything the CLI keeps because it has no switch for it. */
+function onLine(provider, label) {
+  const left = kept(provider);
+  if (!left.length) return `Only Conn's tools, apps and skills, none of ${label}'s own.`;
+  if (left.length === PARTS.length) return `Only Conn's tools, apps and skills, but ${label} has no switch for its own MCP servers, skills, plugins or commands, so they stay on.`;
+  const list = left.length > 1 ? `${left.slice(0, -1).join(', ')} and ${left.at(-1)}` : left[0];
+  return `Only Conn's tools, apps and skills. ${label} has no switch for its own ${list}, so they stay on.`;
+}
+
+module.exports = { onLine, PARTS, PART_NAMES, TABLE, kept, claudeOptions, codexConfig, acpLaunch, GROK_BORROWED };

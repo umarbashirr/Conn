@@ -37,8 +37,12 @@ check can assert them without a CLI.
   plugins, user skills, slash commands or hooks), `strictMcpConfig: true`
   (only the servers Conn passes), `disableClaudeAiConnectors`, and
   `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1` for the skills Claude ships.
-  Conn's skills still load as the `conn-skills` plugin Conn passes itself.
-  Full Claude setup then only decides the built-in tools.
+  Claude's built-in plugins (`cc-plugin-*@builtin`) load whatever the
+  settings say, so the SDK's `skills` option lists only the teammate's
+  `conn-skills:<name>` skills, which hides every other skill from the model.
+  The SDK also adds `Skill(conn-skills:<name>)` to the allowed tools, so a bot
+  loads one of its Conn skills without a card; what the skill then does still
+  asks. Full Claude setup then only decides the built-in tools.
 - Codex: `-c` overrides for this process only, never a write to
   `config.toml`: `mcp_servers.<name>.enabled=false` for every server in the
   person's `config.toml`, `features.apps=false`, `features.plugins=false`,

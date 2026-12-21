@@ -70,6 +70,13 @@ await check('every provider has a row, each cell off or kept', () => {
   assert.deepEqual(B.kept('nobody'), []);
 });
 
+await check('the editor names what a CLI keeps, and says nothing is kept when nothing is', () => {
+  assert.equal(B.onLine('claude', 'Claude'), "Only Conn's tools, apps and skills, none of Claude's own.");
+  assert.match(B.onLine('opencode', 'OpenCode'), /OpenCode has no switch for its own plugins and slash commands, so they stay on\.$/);
+  assert.match(B.onLine('copilot', 'Copilot'), /its own skills, plugins and slash commands/);
+  assert.match(B.onLine('cursor', 'Cursor'), /Cursor has no switch for its own MCP servers, skills, plugins or commands/);
+});
+
 await check('a provider with every part kept starts exactly as without bot mode', () => {
   const launch = { argv: ['--force'], env: { A: '1' } };
   assert.deepEqual(B.acpLaunch('cursor', launch, { servers: ['userbox'] }), launch);
@@ -99,6 +106,16 @@ await check('Claude, bot on: no setting sources, strict MCP, no connectors, no b
   assert.equal(settings.disableClaudeAiConnectors, true);
   // The catalog's own settings still ride along.
   assert.deepEqual(settings.skillOverrides, { mine: 'off' });
+});
+
+await check('Claude, bot on: only the Conn skills in its plugin view are listed', async () => {
+  const view = path.join(home, 'view');
+  write(path.join(view, 'skills', 'weekly-report', 'SKILL.md'), '---\nname: weekly-report\ndescription: x\n---\n');
+  const { argv } = await claude({ bot: true, plugins: [{ type: 'local', path: view }] });
+  assert.equal(flag(argv, '--allowedTools'), 'Skill(conn-skills:weekly-report)');
+  assert.equal(flag(argv, '--plugin-dir'), view);
+  const off = await claude({ plugins: [{ type: 'local', path: view }] });
+  assert.equal(flag(off.argv, '--allowedTools'), undefined);
 });
 
 await check('Claude, bot on with Full Claude setup: still none of the person\'s setup', async () => {

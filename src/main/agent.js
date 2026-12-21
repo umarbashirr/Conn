@@ -21,6 +21,7 @@ const gmailTool = require('../shared/gmail-tool');
 const { computerTools, computerTool, computerGrant, COMPUTER_INSTRUCTIONS } = require('../shared/computer-tools');
 const { refusal: guardRefusal } = require('../shared/project-guard');
 const botMode = require('../shared/bot-mode');
+const { viewSkills } = require('./skills/plugin-view');
 const { claudeBinary, takesThinkingDisplay, mcpServersDelivery } = require('./driver');
 const { SDK_MODE, isMode, normalizeMode, decide } = require('./modes');
 const { ruleFor, hookWatch, toolLists } = require('./permission-rules');
@@ -178,7 +179,7 @@ class AgentSession extends EventEmitter {
     if (base) this.emit('stderr', `talking to ${base}, from your shell's ANTHROPIC_BASE_URL\n`);
 
     this.abort = new AbortController();
-    const bot = this.bot ? botMode.claudeOptions() : {};
+    const bot = this.bot ? botMode.claudeOptions(this.plugins.flatMap(viewSkills)) : {};
     const settings = this.settings || bot.settings ? { ...this.settings, ...bot.settings } : null;
     this.query = sdk.query({
       prompt: this.#input(),
@@ -190,7 +191,7 @@ class AgentSession extends EventEmitter {
         // through, never what it was thinking or what it concluded.
         forwardSubagentText: true,
         settingSources: bot.settingSources || (this.light ? [] : ['user', 'project', 'local']),
-        ...(bot.strictMcpConfig ? { strictMcpConfig: true } : {}),
+        ...(bot.strictMcpConfig ? { strictMcpConfig: true, skills: bot.skills } : {}),
         // Claude's built-in tools are about 17k tokens of every prompt; a light
         // teammate keeps the ones for reading and asking. Conn's own tools
         // come through its MCP server either way.
