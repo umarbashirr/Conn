@@ -216,7 +216,10 @@ const standIn = (claude) => `(() => {
       const box = view.getBounds();
       let image = await view.webContents.capturePage();
       if (image.isEmpty()) image = await view.webContents.capturePage();
-      layers.push({ ...box, image: image.isEmpty() ? null : (format === 'jpeg' ? image.toJPEG(85) : image.toPNG()).toString('base64') });
+      // The float and the control overlay are mostly see-through, and JPEG
+      // would paint that black over the page, so they stay PNG.
+      const jpeg = format === 'jpeg' && !isFloat(view) && !isOverlay(view);
+      layers.push({ ...box, image: image.isEmpty() ? null : (jpeg ? image.toJPEG(85) : image.toPNG()).toString('base64') });
     }
     return { width, height, layers };
   };
@@ -303,6 +306,10 @@ export async function boot({ root = ROOT, xvfb = false, claude = false, onboardi
     save(s);
     const ready = await until(() => { alive(); return page(s, (c) => c.run('!!window.connChat')).catch(() => false); }, 45000);
     if (!ready) throw new Error('the chat never mounted');
+    // The boot splash stays up at least 3 s and takes every click until it
+    // starts to fade (src/renderer/ui/main.jsx).
+    const unveiled = await until(() => page(s, (c) => c.run(`!document.querySelector('#boot:not(.bs-out)')`)).catch(() => false), 15000);
+    if (!unveiled) throw new Error('the boot splash never went away');
     await evaluate(s, standIn(claude), { main: true });
     // The app's window, not a desktop overlay (src/main/overlays.js).
     await evaluate(s, 'electron.BrowserWindow.getAllWindows().find((w) => /index\\.html/.test(w.webContents.getURL())).setContentSize(1440, 900)', { main: true });

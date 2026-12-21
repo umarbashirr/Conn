@@ -111,9 +111,21 @@ async function main() {
 
     // ---------------------------------------------------------- the page, empty
 
+    // Before any pipeline has run, the empty page is an intro with a starter.
+    const pageText = () => js(`document.querySelector('[data-slot="pipelines-page"]')?.innerText || ''`);
     await click(s, 'Pipelines');
-    const emptyPage = await until(() => js(`document.querySelector('[data-slot="pipelines-page"]')?.innerText || ''`).then((t) => /No pipeline runs yet/.test(t) && t));
-    check('the-rail-row-opens-an-empty-pipelines-page', !!emptyPage, J(await js(`document.body.innerText.slice(0, 300)`)));
+    const intro = await until(() => js(`document.querySelector('[data-slot="pipelines-intro"]')?.innerText || ''`).then((t) => /Try a starter pipeline/.test(t) && t));
+    check('the-rail-row-opens-the-intro-before-any-run', !!intro, J(await pageText()));
+    await key(s, 'Escape');
+    await until(() => js(`!document.querySelector('[data-slot="pipelines-page"]')`));
+
+    // Once a run has been written (the runs folder exists), the plain empty
+    // page says where saved pipelines live.
+    const runsDir = path.join(s.home, '.conn', 'runs');
+    fs.mkdirSync(runsDir, { recursive: true });
+    await click(s, 'Pipelines');
+    const emptyPage = await until(() => pageText().then((t) => /No pipeline runs yet/.test(t) && t));
+    check('after-a-run-the-rail-row-opens-an-empty-pipelines-page', !!emptyPage, J(await pageText()));
     check('it-says-where-saved-pipelines-live', (emptyPage || '').includes('.conn/pipelines/') && (emptyPage || '').includes(dir), J(emptyPage));
     await key(s, 'Escape');
     check('escape-closes-it', !!(await until(() => js(`!document.querySelector('[data-slot="pipelines-page"]')`))), 'still open');
@@ -188,7 +200,6 @@ async function main() {
     const done = await until(async () => { const r = await runCard('Feature'); return r?.status === 'done' && r; });
     check('the-last-stage-finishes-the-run', !!done && Object.values(done.stages).every((x) => x === 'done'), J(await runCard('Feature')));
 
-    const runsDir = path.join(s.home, '.conn', 'runs');
     const onDisk = fs.readdirSync(runsDir).map((n) => JSON.parse(fs.readFileSync(path.join(runsDir, n), 'utf8')));
     check('the-run-is-written-to-disk', onDisk.length === 1 && onDisk[0].status === 'done' && onDisk[0].stages[0].output.includes('one flag'), J(onDisk.map((r) => r.status)));
 

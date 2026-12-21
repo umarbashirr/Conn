@@ -84,7 +84,7 @@ const inPage = (code) => inMain(`${PAGE}.executeJavaScript(${J(code)})`);
 const PANE_MENU = 'css=button:has(svg.lucide-ellipsis-vertical)';
 // An update toast for a stub CLI can land over the pane's menu at any time.
 const later = async () => { if (await evaluate(s, `[...document.querySelectorAll('[data-sonner-toast] button')].some((b) => b.textContent === 'Later')`)) await click(s, 'Later'); };
-const fullWidth = async (label) => { await later(); await click(s, PANE_MENU); await click(s, label); await sleep(800); };
+const fullWidth = async (label) => { await later(); await click(s, PANE_MENU); await click(s, 'More settings'); await click(s, label); await sleep(800); };
 const peekRect = () => inFloat(`(() => { const r = document.querySelector('[data-slot=agent-peek]')?.getBoundingClientRect(); return r ? { top: r.top, height: Math.round(r.height) } : null; })()`);
 const stored = () => evaluate(s, `Number(localStorage.getItem('conn.peek.height'))`);
 // How far the peek's transcript is from its end.
@@ -214,11 +214,15 @@ try {
   await snap('b0-busy-dot-on-toggle');
   await click(s, 'Show the chat');
   await until(peekRect);
-  const rows = await inFloat(`(() => { const p = document.querySelector('[data-slot=agent-peek]'); return {
+  // The thought and the finished Read fold into the turn's line (lib/turn-fold.js).
+  await click(s, 'css=[data-slot=agent-peek] [data-fold-line][aria-expanded="false"]');
+  const peekRows = () => inFloat(`(() => { const p = document.querySelector('[data-slot=agent-peek]'); return {
     reasoning: !!p.querySelector('svg.lucide-brain'),
     read: !!p.querySelector('#row-toolu_read1'), agent: !!p.querySelector('#row-toolu_agent1'), shell: !!p.querySelector('#row-toolu_dev'),
-    pill: /Working\s*2/.test(p.querySelector('[data-slot=working-pill]')?.innerText || ''), thinking: /Thinking/.test(p.innerText) }; })()`);
-  check('the peek holds the thought, the tools, the subagent and the shell (the pill counts both)', Object.values(rows).every(Boolean), J(rows));
+    pill: p.querySelector('[data-slot=working-pill]')?.innerText || '', thinking: /Thinking/.test(p.innerText) }; })()`);
+  const whole = (r) => r.reasoning && r.read && r.agent && r.shell && /Working\s*2/.test(r.pill) && r.thinking;
+  const rows = await until(async () => { const r = await peekRows(); return whole(r) && r; }, 3000) || await peekRows();
+  check('the peek holds the thought, the tools, the subagent and the shell (the pill counts both)', whole(rows), J(rows));
   // The Background tab in the right column draws a subagent's rows of its own.
   const where = await evaluate(s, `document.querySelectorAll('#agent-root [id^="row-"]').length`);
   check('the transcript moved rather than copied', where === 0, `${where} rows still in the chat`);
@@ -251,18 +255,21 @@ try {
     return jobs.length === 2 ? jobs : null; })()`));
   check('the pill opens the Background tab with the agent and the shell', J(tab) === J(['agent:toolu_agent1', 'shell:toolu_dev']), J(tab));
   await snap('b3-background-tab-from-peek');
+  // The pill was clicked in the floating box, which hears no app chords.
+  await inMain('globalThis.__focusView(false)');
   await key(s, 'Ctrl+Shift+B');
   await sleep(500);
   if (!(await peekRect())) await click(s, 'Show the chat');
   await until(peekRect);
 
-  // The reply and the subagent done, the thinking line has the floor to itself.
+  // The reply and the subagent done, the thinking line shows, and the pill
+  // counts only the shell still running.
   await emit([
     SE({ type: 'content_block_stop', index: 1 }),
     U([{ type: 'tool_result', tool_use_id: 'toolu_agent1', content: [{ type: 'text', text: 'done' }] }]),
     { type: 'system', subtype: 'task_notification', task_id: 'task_a1', status: 'completed' },
   ]);
-  check('the thinking line shows in the peek', !!(await until(() => inFloat(`/Thinking/.test(document.querySelector('[data-slot=agent-peek]')?.innerText) && !document.querySelector('[data-slot=agent-peek] [data-slot=working-pill]')`))), 'no thinking line');
+  check('the thinking line shows in the peek', !!(await until(() => inFloat(`/Thinking/.test(document.querySelector('[data-slot=agent-peek]')?.innerText) && /Working\\s*1/.test(document.querySelector('[data-slot=agent-peek] [data-slot=working-pill]')?.innerText || '')`))), 'no thinking line, or the pill counts more than the shell');
   await sleep(700);
   await snap('b4-thinking-line-in-peek');
 
@@ -288,22 +295,26 @@ try {
   await key(s, 'Backspace');
 
   // (c) The top edge drags it taller and shorter, and the height is kept.
-  const h0 = (await peekRect()).height;
+  // The drag is in screen pixels, so it is measured on the float view, in
+  // window pixels; the peek's own height is in CSS pixels, at the shell's zoom.
+  const viewHeight = async () => (await inMain('globalThis.__floatBox()')).height;
+  const h0 = await viewHeight();
   await nativeDrag('[data-slot=agent-peek] [role=separator]', -150);
-  const h1 = (await peekRect()).height;
+  const h1 = await viewHeight();
   console.log(`  up 150: ${h0} -> ${h1}`);
   check('dragging the top edge up makes it taller', Math.abs(h1 - h0 - 150) <= 2, `${h0} -> ${h1}`);
   await snap('c1-dragged-taller');
   await nativeDrag('[data-slot=agent-peek] [role=separator]', 90);
-  const h2 = (await peekRect()).height;
+  const h2 = await viewHeight();
   console.log(`  down 90: ${h1} -> ${h2}`);
   check('dragging it down makes it shorter', Math.abs(h1 - h2 - 90) <= 2, `${h1} -> ${h2}`);
-  check('the height is stored', (await stored()) === h2, `${await stored()} vs ${h2}`);
+  check('the height is stored', (await stored()) === (await peekRect()).height, `${await stored()} vs ${(await peekRect()).height}`);
   await snap('c2-dragged-shorter');
   await nativeDrag('[data-slot=agent-peek] [role=separator]', -2000);
   const top = (await peekRect()).top;
   const fullBox = await inMain('globalThis.__floatBox()');
-  check('it stops short of the top of the page', fullBox.y >= slot.y && top >= 0, J({ fullBox, slot, top }));
+  const slotTop = slot.y * (await evaluate(s, 'devicePixelRatio'));
+  check('it stops short of the top of the page', fullBox.y >= slotTop && top >= 0, J({ fullBox, slotTop, top }));
   await snap('c3-dragged-to-the-top');
   await nativeDrag('[data-slot=agent-peek] [role=separator]', 10000);
   check('it stops at its smallest', (await peekRect()).height >= 159 && (await peekRect()).height <= 170, J(await peekRect()));
@@ -342,7 +353,7 @@ try {
 
   // Idle, with only the shell still going, the dot is out.
   await sleep(300);
-  const shellOnly = await inFloat(`/in the background/.test(document.querySelector('[data-slot=agent-peek]').innerText)`);
+  const shellOnly = await inFloat(`/Working\\s*1/.test(document.querySelector('[data-slot=agent-peek] [data-slot=working-pill]')?.innerText || '') && !!document.querySelector('[data-slot=agent-peek] #row-toolu_dev')`);
   check('idle with a shell running, the dot is out', shellOnly && !(await pulsing()), J({ shellOnly, pulsing: await pulsing() }));
   await snap('c5-idle-shell-no-dot');
   // A subagent left working in the background lights it, and its end puts it out.
@@ -380,6 +391,8 @@ try {
   await click(s, 'Show the chat');
   await until(peekRect);
   await fullWidth('Back to the chat');
+  // Finished work folds into each turn's line; open them all.
+  while (await evaluate(s, `!!document.querySelector('#agent-root [data-fold-line][aria-expanded="false"]')`)) await click(s, 'css=#agent-root [data-fold-line][aria-expanded="false"]');
   const back = await evaluate(s, `(() => { const log = document.querySelector('#agent-root [role=log]'); return { rows: ['toolu_read1', 'toolu_agent1', 'toolu_dev'].every((id) => log.querySelector('#row-' + id)), text: /Line 60 of the plan/.test(log.innerText) }; })()`);
   check('back in the chat, the transcript is whole', back.rows && back.text, J(back));
   await snap('e-back-in-the-chat');

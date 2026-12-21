@@ -3,7 +3,8 @@
    one of them an explorer, each with steps of its own. A Working pill above the
    composer counts them and opens the Background tab beside the chat, which
    lists each; the chosen one shows what the parent sent and its own stream; a
-   chat row opens its agent there too; a finished explorer shows a funnel; the
+   chat row opens its agent there too; a finished explorer folds into its turn's
+   line and shows a funnel there; the
    tab's Stop all stops every running one; and the pill goes once nothing runs.
 
    The agent and stopTask are answered from the main process over the Node
@@ -250,10 +251,13 @@ async function main() {
       return p && /2/.test(p.textContent) ? p.textContent.trim() : null;
     }, null, 3000);
     check('pill-drops-finished-agent', /Working\s*2/.test(two || ''), two);
-    const funnel = await page.evaluate(() => {
+    // A finished agent folds into its turn's line (lib/turn-fold.js); open it.
+    check('finished-explorer-folds-into-the-turn', await page.evaluate(() => !document.querySelector('#agent-root [data-subagent="toolu_explore"]')), 'still a row of its own');
+    await click(page, '#agent-root [data-fold-line][aria-expanded="false"]');
+    const funnel = await until(page, () => {
       const r = document.querySelector('#agent-root [data-subagent="toolu_explore"]');
       return r && { funnel: !!r.querySelector('.lucide-funnel'), spinning: !!r.querySelector('.conn-braille'), text: r.textContent };
-    });
+    }, null, 3000);
     check('finished-explorer-shows-funnel', funnel?.funnel && !funnel.spinning, JSON.stringify(funnel));
 
     const live = (await page.evaluate(tabRows))?.filter((r) => r.state === 'running').map((r) => r.id);

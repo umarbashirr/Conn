@@ -58,6 +58,8 @@ const share = async (file, r, test) => {
   return hits / (info.width * info.height);
 };
 const white = (r, g, b) => r > 235 && g > 235 && b > 235;
+// The app's window, not one of the desktop overlays (src/main/overlays.js).
+const APP_WINDOW = 'electron.BrowserWindow.getAllWindows().find((w) => /index\\.html/.test(w.webContents.getURL()))';
 const dark = (r, g, b) => r < 90 && g < 90 && b < 90;
 
 const doctorOf = (root) => {
@@ -205,7 +207,7 @@ async function main() {
     check('shot-shows-the-heading-as-dark-text-on-white', await share(withPreview, title, dark) > 0.01 && await share(withPreview, title, white) > 0.5, JSON.stringify(title));
     check('shot-without-the-preview-shows-the-empty-slot', await share(without, slot, white) < 0.05, await share(without, slot, white));
 
-    const hide = (shown) => evaluate(a, `electron.BrowserWindow.getAllWindows()[0].contentView.children.forEach((v) => v.setVisible(${shown}))`, { main: true });
+    const hide = (shown) => evaluate(a, `${APP_WINDOW}.contentView.children.forEach((v) => v.setVisible(${shown}))`, { main: true });
     await hide(false);
     const hidden = await shot(a, path.join(out, 'hidden.png'));
     await hide(true);
@@ -313,14 +315,16 @@ async function main() {
     const SUB = { id: 'task-research-1', label: 'research', type: 'general-purpose' };
     await invoke(a, 'navigate', { url: `http://127.0.0.1:${server.address().port}/` }, SUB);
     await evaluate(a, `(() => {
-      const view = electron.BrowserWindow.getAllWindows()[0].contentView.children.find((v) => v.getBounds().x > 1440);
+      const view = ${APP_WINDOW}.contentView.children.find((v) => v.getBounds().x > 1440);
       globalThis.__borrowed = { view, parked: view.getBounds() };
       view.setBounds({ x: 0, y: 0, width: 1, height: 1 });
       view.setVisible(true);
       return true;
     })()`, { main: true });
     const boxes = await evaluate(a, 'globalThis.__previewBoxes()', { main: true });
-    check('only-the-view-the-shell-placed-counts-as-the-preview', boxes.length === 1 && Math.abs(boxes[0].x - slot.x) <= 1 && Math.abs(boxes[0].width - slot.width) <= 1, JSON.stringify(boxes));
+    // The page, and the control overlay over it while an agent drives it, both
+    // sit in the placed box; the borrowed 1x1 is not counted.
+    check('only-the-view-the-shell-placed-counts-as-the-preview', boxes.length >= 1 && boxes.every((b) => Math.abs(b.x - slot.x) <= 1 && Math.abs(b.width - slot.width) <= 1), JSON.stringify(boxes));
     let borrowed = null;
     try { borrowed = await shot(a, path.join(out, 'borrowed.png')); } catch (e) { borrowed = e.message; }
     await evaluate(a, '(() => { const { view, parked } = globalThis.__borrowed; view.setBounds(parked); view.setVisible(false); return true; })()', { main: true });
