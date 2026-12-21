@@ -68,7 +68,9 @@ export function useShapes() {
     // A text field clicked takes the keyboard; leaving it gives it back.
     const isField = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
     const onIn = (e) => { if (isField(e.target)) api.focus(true); };
-    const onOut = (e) => { if (isField(e.target) && !isField(e.relatedTarget)) api.focus(false); };
+    // An area marked data-keep-focus holds the keyboard for a click inside it.
+    const keeps = (el) => isField(el) || !!el?.closest?.('[data-keep-focus]');
+    const onOut = (e) => { if (isField(e.target) && !keeps(e.relatedTarget)) api.focus(false); };
     document.addEventListener('focusin', onIn);
     document.addEventListener('focusout', onOut);
     return () => {

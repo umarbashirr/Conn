@@ -9,11 +9,13 @@ import { createRoot } from 'react-dom/client';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConnBar } from './conn-bar.jsx';
 import { Probe } from './probe.jsx';
+import { TeammateRail } from './rail.jsx';
 import { useShapes } from './use-desktop.js';
 
 const OVERLAYS = {
   probe: Probe,
   bar: ConnBar,
+  rail: TeammateRail,
 };
 
 function Overlay() {

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { runAction, blockedWhy, ACTIONS } = require('../src/main/overlays.js');
+const { runAction, blockedWhy, ACTIONS, KINDS } = require('../src/main/overlays.js');
 const { fitInto, cleanShapes } = require('../src/main/overlay-window.js');
 const { normalize, DEFAULTS } = require('../src/main/settings.js');
 const { isAccelerator } = require('../src/shared/accelerator.js');
@@ -38,7 +38,9 @@ const handlers = Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, as
     ['stop', {}], ['stop', { chat: 3 }],
     ['run', {}], ['run', { routine: 'has space' }],
     ['dismiss', { id: 'perm:1' }], ['dismiss', {}],
-    ['open', { chat: '' }], ['open', { page: 'x' }],
+    ['open', { chat: '' }], ['open', { page: 'x' }], ['open', { designer: 'yes' }], ['open', { designer: false }], ['open', { designer: true, chat: 'c' }],
+    ['history', {}], ['history', { teammate: 'tm a' }], ['history', { teammate: 'tm_a', session: 'has space' }], ['history', { teammate: 'tm_a', chat: 'c' }],
+    ['hideTeammate', {}], ['hideTeammate', { teammate: '../x' }], ['hideTeammate', { teammate: 'tm_a', all: true }],
   ];
   for (const [name, args] of bad) {
     assert.deepEqual(await runAction(handlers, name, args), { error: `bad ${name}` }, `${name} ${JSON.stringify(args)}`);
@@ -63,6 +65,14 @@ const handlers = Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, as
     assert.deepEqual(await runAction(handlers, name, args), { ok: true, done: name });
   }
   assert.deepEqual(calls.at(-2), ['open', { chat: null }]);
+  await runAction(handlers, 'open', { designer: true });
+  assert.deepEqual(calls.at(-1), ['open', { chat: null, designer: true }]);
+  await runAction(handlers, 'history', { teammate: 'tm_ab12' });
+  assert.deepEqual(calls.at(-1), ['history', { teammate: 'tm_ab12', session: null }]);
+  await runAction(handlers, 'history', { teammate: 'tm_ab12', session: '57826886-aa' });
+  assert.deepEqual(calls.at(-1), ['history', { teammate: 'tm_ab12', session: '57826886-aa' }]);
+  await runAction(handlers, 'hideTeammate', { teammate: 'tm_ab12' });
+  assert.deepEqual(calls.at(-1), ['hideTeammate', { teammate: 'tm_ab12' }]);
   pass('well-formed actions reach their handler with parsed arguments');
 }
 
@@ -76,15 +86,16 @@ const handlers = Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, as
 }
 
 {
-  assert.deepEqual(DEFAULTS.desktop, { bar: true, rail: true, idleVisible: false, edge: 'right', display: 'primary', hideShortcut: 'CommandOrControl+Alt+O' });
+  assert.deepEqual(DEFAULTS.desktop, { bar: true, rail: true, idleVisible: false, edge: 'right', display: 'primary', hideShortcut: 'CommandOrControl+Alt+O', railHidden: [] });
   assert.deepEqual(normalize({}).desktop, DEFAULTS.desktop);
   assert.deepEqual(normalize(null).desktop, DEFAULTS.desktop);
-  const kept = { bar: false, rail: false, idleVisible: true, edge: 'left', display: 'all', hideShortcut: 'Ctrl+Shift+F12' };
+  const kept = { bar: false, rail: false, idleVisible: true, edge: 'left', display: 'all', hideShortcut: 'Ctrl+Shift+F12', railHidden: ['tm_a'] };
   assert.deepEqual(normalize({ desktop: kept }).desktop, kept);
   assert.equal(normalize({ desktop: { display: 'cursor' } }).desktop.display, 'cursor');
-  const junk = normalize({ desktop: { bar: 'yes', rail: 1, idleVisible: null, edge: 'top', display: 'second', hideShortcut: 'O', extra: 1 } }).desktop;
+  const junk = normalize({ desktop: { bar: 'yes', rail: 1, idleVisible: null, edge: 'top', display: 'second', hideShortcut: 'O', railHidden: 'tm_a', extra: 1 } }).desktop;
   assert.deepEqual(junk, DEFAULTS.desktop);
   assert.equal(normalize({ desktop: { hideShortcut: '' } }).desktop.hideShortcut, '', 'empty is no shortcut');
+  assert.deepEqual(normalize({ desktop: { railHidden: ['tm_a', 7, '', '../x', 'tm_a', 'tm_b'] } }).desktop.railHidden, ['tm_a', 'tm_b'], 'only teammate ids, once each');
   pass('desktop settings: defaults, kept values, junk falls back');
 }
 
@@ -120,6 +131,22 @@ const handlers = Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, as
   assert.deepEqual(cleanShapes('nope', b), []);
   assert.equal(cleanShapes(Array(100).fill({ x: 0, y: 0, width: 1, height: 1 }), b).length, 64);
   pass('a canvas is placed inside its display, and shapes are cut to it');
+}
+
+{
+  const { rail } = KINDS;
+  const area = { x: 0, y: 27, width: 1600, height: 973 };
+  assert.equal(rail.on({ rail: true }, {}), true);
+  assert.equal(rail.on({ rail: false }, {}), false);
+  assert.equal(rail.focusable, true, 'the floating chat types');
+  const right = fitInto(area, rail.size, rail.place, { edge: 'right' });
+  const left = fitInto(area, rail.size, rail.place, { edge: 'left' });
+  assert.equal(right.x + right.width, area.x + area.width - 12, 'flush to the right edge, a margin in');
+  assert.equal(left.x, area.x + 12, 'flush to the left edge, a margin in');
+  assert.equal(right.y, area.y + Math.round((area.height - rail.size.height) / 2), 'centred down the edge');
+  const short = fitInto({ x: 0, y: 0, width: 1024, height: 600 }, rail.size, rail.place, { edge: 'right' });
+  assert.deepEqual([short.y, short.height], [0, 600], 'a short screen gets the whole height');
+  pass('the rail goes on the edge the settings name, centred, and fits a short screen');
 }
 
 console.log(`\n${passed} checks passed`);

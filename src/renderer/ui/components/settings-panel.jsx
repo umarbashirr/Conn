@@ -46,6 +46,7 @@ import {
   bytesLabel as recallBytes, download as recallDownload, getRecallVersion, loadStatus as loadRecallStatus, pauseIndexing as recallPause, recallState,
   startRecall, subscribeRecall,
 } from '../shell/recall-store.js';
+import { getTeammatesVersion, subscribeTeammates, teammateById } from '../shell/teammates-store.js';
 
 // The Settings page's nav: what is yours wherever you sit, what belongs to
 // this machine, and the agents. The ids are the sections `settings` opens at.
@@ -1716,6 +1717,23 @@ function ShortcutRow({ value, onCommit, bound, disabled }) {
   );
 }
 
+/* The teammates taken off the rail from its menu, each with Show to put it
+   back. A teammate no longer on the team is not listed. */
+function RailHidden({ hidden, onShow }) {
+  useSyncExternalStore(subscribeTeammates, getTeammatesVersion, getTeammatesVersion);
+  const mates = hidden.map((id) => teammateById(id)).filter(Boolean);
+  if (!mates.length) return null;
+  return (
+    <Section title="Hidden from the rail">
+      {mates.map((t) => (
+        <Row key={t.id} label={t.name} hint={t.role || undefined}>
+          <Button variant="outline" size="sm" data-rail-show={t.id} onClick={() => onShow(t.id)}>Show</Button>
+        </Row>
+      ))}
+    </Section>
+  );
+}
+
 function DesktopPrefs({ settings, set }) {
   const d = settings.desktop || {};
   const [status, setStatus] = useState(null);
@@ -1748,6 +1766,7 @@ function DesktopPrefs({ settings, set }) {
           <Segmented value={d.edge || 'right'} options={EDGES} onChange={(edge) => put({ edge })} />
         </Row>
       </Section>
+      <RailHidden hidden={d.railHidden || []} onShow={(id) => put({ railHidden: (d.railHidden || []).filter((x) => x !== id) })} />
       <Section title="Where">
         <Row label="Display" hint="Which screen they show on.">
           <Select value={d.display || 'primary'} onValueChange={(display) => put({ display })} disabled={off}>
