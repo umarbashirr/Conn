@@ -59,6 +59,7 @@ function teammateOf(row: Rec): Teammate | null {
     role: str(row.role),
     color: str(row.color) || '#4f8cff',
     mark: str(row.mark) || 'ring',
+    props: Array.isArray(row.props) ? row.props.filter((p): p is string => typeof p === 'string') : [],
     provider: str(row.provider) || 'claude',
     model: str(row.model),
     mode: str(row.mode),

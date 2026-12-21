@@ -40,7 +40,7 @@ export function openChat(id: SessionId | null | undefined): void {
 
 function Who({ teammate, provider, size, pose }: { teammate?: Teammate; provider: string; size: number; pose: 'idle' | 'working' | 'waiting' }) {
   return teammate
-    ? <Bot mark={teammate.mark} color={teammate.color} size={size} pose={pose} />
+    ? <Bot mark={teammate.mark} color={teammate.color} props={teammate.props} size={size} pose={pose} />
     : <AgentBadge provider={provider} size={size} />;
 }
 
@@ -129,7 +129,7 @@ export function HomeScreen() {
             {open === 0 && shown.length === 0 ? (
               <Rise>
                 <Empty
-                  art={guide ? <Bot mark={guide.mark} color={guide.color} size={54} pose="waiting" /> : <RoundIcon name="bolt" size={54} color={zinc.working} />}
+                  art={guide ? <Bot mark={guide.mark} color={guide.color} props={guide.props} size={54} pose="waiting" /> : <RoundIcon name="bolt" size={54} color={zinc.working} />}
                   title="All clear"
                   body="Nobody is waiting on you."
                 />

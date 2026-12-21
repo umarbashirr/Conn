@@ -10,7 +10,7 @@
    The checks are shared/teammate.js's, run here as you type once you have
    tried to save, and again by main, which has the last word. */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { FolderIcon, InfoIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { FolderIcon, InfoIcon, PlusIcon, SparklesIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,11 +31,12 @@ import { MODES } from '@/components/composer';
 import { TeammateAvatar, tintStyle } from '@/components/teammate-avatar';
 import { TemplateGallery } from '@/components/teammate-templates';
 import { fill, freeName, templateById } from '../../../shared/teammate-templates.js';
+import { build as buildBot, EXAMPLES as DESCRIBE_EXAMPLES } from '../../../shared/teammate-builder.js';
 import { loadRoutines } from '../shell/routines-store.js';
 import { TeammateBot } from '@/components/teammate-bot';
 import { cn } from '@/lib/utils';
 import {
-  COLORS, INSTRUCTIONS_MAX, MARKS, NAME_MAX, PROJECTS_MAX, ROLE_MAX, clip, colorOf, hexOf, markOf, problems,
+  COLORS, INSTRUCTIONS_MAX, MARKS, NAME_MAX, PROPS, PROJECTS_MAX, ROLE_MAX, clip, colorOf, hexOf, markOf, problems, propsOf, toggleProp,
 } from '../../../shared/teammate.js';
 import {
   askRemoveTeammate, closeEditor, getTeammatesVersion, subscribeTeammates, teammatesState,
@@ -67,6 +68,7 @@ function blank() {
     role: '',
     color: null,
     mark: null,
+    props: [],
     provider: settings.agent?.provider || 'claude',
     model: '',
     mode: settings.agent?.mode || 'ask',
@@ -118,6 +120,7 @@ function applyTemplate(form, template, list) {
     role: template.role,
     color: template.color && !taken('color', template.color) ? template.color : form.color,
     mark: template.mark && !taken('mark', template.mark) ? template.mark : form.mark,
+    props: template.props || [],
     instructions: template.instructions,
     lead: !!template.lead && !list.some((mate) => mate.lead),
     hires: !!template.hires,
@@ -131,7 +134,7 @@ function applyTemplate(form, template, list) {
 
 function EditorDialog({ editing, template }) {
   const [form, setForm] = useState(() => {
-    if (editing) return { ...editing, color: colorOf(editing.color, editing.id), mark: markOf(editing.mark, editing.id) };
+    if (editing) return { ...editing, color: colorOf(editing.color, editing.id), mark: markOf(editing.mark, editing.id), props: propsOf(editing.props) };
     const list = teammatesState().list;
     return applyTemplate({ ...blank(), ...firstFree(list) }, template, list);
   });
@@ -214,7 +217,7 @@ function EditorDialog({ editing, template }) {
       dir = own.dir;
     }
     const body = {
-      name: form.name, role: form.role, color: form.color, mark: form.mark, provider: form.provider, model: form.model, mode: form.mode,
+      name: form.name, role: form.role, color: form.color, mark: form.mark, props: form.props || [], provider: form.provider, model: form.model, mode: form.mode,
       effort: form.effort, dir, instructions: form.instructions, lead: !!form.lead, hires: !!form.hires,
       memory: form.memory !== false, review: form.review !== false, history: form.history !== false,
       fullSetup: !!form.fullSetup, bot: !!form.bot,
@@ -281,13 +284,15 @@ function EditorDialog({ editing, template }) {
 
           <div data-slot="teammate-editor-body" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-5">
 
+            <DescribeBox onBuild={(fields) => { setRefused(null); setForm((f) => ({ ...f, ...fields })); if (fields.mark) setLastMark(fields.mark); }} />
+
             {/* Who it is, on top: a live preview beside the name, role, colour
                 and mark. What it runs on comes after. */}
             <div className="grid grid-cols-[176px_minmax(0,1fr)] gap-5">
               <div
                 data-slot="avatar-preview"
                 className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-list px-3 py-6 text-center">
-                <TeammateAvatar teammate={{ id: editing?.id, name: form.name || '?', color: form.color, mark: form.mark }} size={88} className="mb-2.5" />
+                <TeammateAvatar teammate={{ id: editing?.id, name: form.name || '?', color: form.color, mark: form.mark, props: form.props }} size={88} className="mb-2.5" />
                 <b className="max-w-full truncate text-[15px] font-semibold">{form.name.trim() || 'New teammate'}</b>
                 <span className="max-w-full truncate text-[12.5px] text-fg-3">{form.role.trim() || 'Role'}</span>
               </div>
@@ -383,6 +388,8 @@ function EditorDialog({ editing, template }) {
                     ))}
                   </div>
                 </Field>
+
+                <WearsField value={form.props || []} disabled={initialsOn} onChange={set('props')} />
               </div>
             </div>
 
@@ -607,6 +614,73 @@ function EditorDialog({ editing, template }) {
 
 /* What Learn from chats does on this agent: which model reads the chat, and
    whether the agent keeps that short session anywhere. */
+/* Describe a teammate in a sentence and the form fills in: name, role,
+   colour, mark and what it wears, from shared/teammate-builder.js. Enter
+   builds rather than saving, since the sentence is not the teammate yet.
+   What the sentence did not say stays as it was. */
+function DescribeBox({ onBuild }) {
+  const [text, setText] = useState('');
+  const [said, setSaid] = useState(null);
+  const [example] = useState(() => DESCRIBE_EXAMPLES[Math.floor(Math.random() * DESCRIBE_EXAMPLES.length)]);
+  const go = () => {
+    if (!text.trim()) { setSaid({ empty: true }); return; }
+    const { fields, heard } = buildBot(text);
+    setSaid({ heard, none: !Object.keys(fields).length });
+    if (Object.keys(fields).length) onBuild(fields);
+  };
+  return (
+    <Field data-slot="teammate-describe" className="gap-1.5">
+      <FieldLabel htmlFor="teammate-describe">Describe it</FieldLabel>
+      <div className="flex gap-2">
+        <Input
+          id="teammate-describe"
+          value={text}
+          placeholder={example}
+          onChange={(e) => { setText(e.target.value); setSaid(null); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } }} />
+        <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={go}>
+          <SparklesIcon />
+          Make
+        </Button>
+      </div>
+      <p className="min-h-[18px] text-[12px] text-fg-3" aria-live="polite">
+        {said?.empty && 'Type a sentence about them first.'}
+        {said?.none && 'Nothing in that to go by. Try a name, a job, a colour or something it wears.'}
+        {said?.heard?.length > 0 && `Went by: ${said.heard.join(', ')}. Change anything below.`}
+        {!said && 'A name, a job, a colour, a shape, what it wears. Nothing leaves your computer.'}
+      </p>
+    </Field>
+  );
+}
+
+// What its bot wears: one on each part, so picking a second hat swaps the first.
+function WearsField({ value, disabled, onChange }) {
+  return (
+    <Field className="gap-1.5">
+      <FieldLabel>Wears</FieldLabel>
+      <div role="group" aria-label="What it wears" className={cn('flex flex-wrap gap-1.5 transition-opacity', disabled && 'opacity-40')}>
+        {PROPS.map((p) => {
+          const on = value.includes(p.id);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={on}
+              disabled={disabled}
+              onClick={() => onChange(toggleProp(value, p.id))}
+              className={cn(
+                'h-7 cursor-pointer rounded-full border border-line px-2.5 text-[12px] text-fg-2 transition-colors hover:bg-hover hover:text-fg disabled:cursor-default',
+                on && 'border-switch-on bg-switch-on/10 text-fg',
+              )}>
+              {p.name}
+            </button>
+          );
+        })}
+      </div>
+    </Field>
+  );
+}
+
 function reviewWords(provider) {
   const name = providerLabel(provider);
   if (provider === 'claude') return 'Every few turns, Conn asks Claude\'s smallest model (Haiku, at its lowest effort) what is worth remembering from the chat. If your account refuses Haiku, it uses the chat\'s own model instead. Nothing is added to Claude\'s history.';

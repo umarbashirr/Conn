@@ -97,7 +97,7 @@ export function TeammateAvatar({ teammate, size = 32, state = 'idle', computer =
           {letters}
         </span>
       ) : (
-        <TeammateBot mark={mark} hex={hex} size={size} state={state} lively={lively} cue={cue} />
+        <TeammateBot mark={mark} hex={hex} props={teammate?.props} size={size} state={state} lively={lively} cue={cue} />
       )}
       <StateMarks state={state} computer={computer} own={ring && !!letters} bot={!letters} />
       {lead && (

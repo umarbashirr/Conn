@@ -34,7 +34,7 @@ export function NewChatSheet() {
         targets.teammates.map((mate) => (
           <Pick
             key={mate.id}
-            art={<Bot mark={mate.mark} color={mate.color} size={38} />}
+            art={<Bot mark={mate.mark} color={mate.color} props={mate.props} size={38} />}
             title={mate.name}
             sub={mate.role}
             onPress={() => {

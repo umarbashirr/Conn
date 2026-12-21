@@ -366,7 +366,7 @@ function ChatBody({ model }: { model: ChatModel }) {
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
       <PanelHead
         onBack={chat.back}
-        art={teammate ? <Bot mark={teammate.mark} color={teammate.color} size={36} pose={pose} /> : <AgentBadge provider={model.provider} size={36} />}
+        art={teammate ? <Bot mark={teammate.mark} color={teammate.color} props={teammate.props} size={36} pose={pose} /> : <AgentBadge provider={model.provider} size={36} />}
         title={name}
         sub={(
           <>
@@ -404,7 +404,7 @@ function ChatBody({ model }: { model: ChatModel }) {
           </View>
         ) : empty && model.cards.length === 0 ? (
           <Rise style={styles.hello}>
-            {teammate ? <Bot mark={teammate.mark} color={teammate.color} size={72} /> : <AgentBadge provider={model.provider} size={48} />}
+            {teammate ? <Bot mark={teammate.mark} color={teammate.color} props={teammate.props} size={72} /> : <AgentBadge provider={model.provider} size={48} />}
             <Text style={styles.helloText}>
               {teammate ? `Start a conversation with ${teammate.name}.` : (
                 <>

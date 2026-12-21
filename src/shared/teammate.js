@@ -41,6 +41,32 @@ const hexOf = (id) => (COLORS.find((c) => c.id === id) || COLORS[0]).hex;
 const MARKS = ['ring', 'halfdisc', 'bars', 'dots', 'wave', 'chevron', 'cross', 'diamond', 'arcs', 'slash', 'sun', 'stack'];
 const MARK_IDS = new Set([...MARKS, 'initials']);
 
+/* What a bot wears, so a team reads as an office: the lead in a tie, the
+   designer in a beret. Worn things only, one on each part of it: the bot has
+   no hands to hold anything. The renderer draws them (teammate-bot.jsx). */
+const PROPS = [
+  { id: 'tie', name: 'Tie', slot: 'neck' },
+  { id: 'bowtie', name: 'Bow tie', slot: 'neck' },
+  { id: 'glasses', name: 'Glasses', slot: 'face' },
+  { id: 'headset', name: 'Headset', slot: 'head' },
+  { id: 'beret', name: 'Beret', slot: 'head' },
+  { id: 'hardhat', name: 'Hard hat', slot: 'head' },
+  { id: 'cap', name: 'Cap', slot: 'head' },
+  { id: 'crown', name: 'Crown', slot: 'head' },
+];
+const SLOT = Object.fromEntries(PROPS.map((p) => [p.id, p.slot]));
+// Known ones only, in the order given, and the first on each part wins, so a
+// hand-edited file with two hats keeps one rather than drawing both.
+function propsOf(raw) {
+  const out = [];
+  for (const p of Array.isArray(raw) ? raw : []) {
+    if (SLOT[p] && !out.some((x) => SLOT[x] === SLOT[p])) out.push(p);
+  }
+  return out;
+}
+// Wearing `id`, or not: on takes off whatever else sat on that part.
+const toggleProp = (list, id) => (list.includes(id) ? list.filter((p) => p !== id) : propsOf([id, ...list]));
+
 // FNV-1a, so a teammate saved without a colour or mark gets the same one on
 // every read and on every machine, with no write needed.
 function hash(s) {
@@ -191,6 +217,8 @@ function normalize(raw) {
     role: clean(raw.role, ROLE_MAX),
     color: colorOf(raw.color, raw.id),
     mark: markOf(raw.mark, raw.id),
+    // What its bot wears. A file from before props says nothing: none.
+    props: propsOf(raw.props),
     // Held in the list's pinned strip.
     pinned: raw.pinned === true,
     provider: raw.provider || 'claude',
@@ -268,6 +296,7 @@ function splitInstructions(text) {
 module.exports = {
   BACKUPS_MAX, normalizeModels, sameModel,
   PROJECTS_MAX, normalizeProjects, projectName, folderName,
+  PROPS, propsOf, toggleProp,
   COLORS, MARKS, hexOf, colorOf, markOf, NAME_MAX, ROLE_MAX, INSTRUCTIONS_MAX, ID, AGENTS, isAbsolute, initials, problems, normalize, clip,
   NATIVE_INSTRUCTIONS, takesInstructions, withInstructions, splitInstructions,
   INSTRUCTIONS_OPEN: OPEN, INSTRUCTIONS_CLOSE: CLOSE, escapeClose, unescapeClose,

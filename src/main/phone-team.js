@@ -146,6 +146,7 @@ function createPhoneTeam(deps) {
       role: t.role || '',
       color: hexOf(colorOf(t.color, t.id)),
       mark: markOf(t.mark, t.id),
+      props: t.props || [],
       provider: t.provider || 'claude',
       model: t.model || '',
       mode: t.mode || 'ask',

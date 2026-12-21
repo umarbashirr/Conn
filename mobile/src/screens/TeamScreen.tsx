@@ -92,7 +92,7 @@ export function TeamScreen() {
           <Rows>
             {mates.map((mate) => (
               <Row key={mate.id} onPress={() => openTeammate(mate)} label={`${mate.name}, ${mate.line}`}>
-                <Bot mark={mate.mark} color={mate.color} size={40} pose={poseOf(mate)} />
+                <Bot mark={mate.mark} color={mate.color} props={mate.props} size={40} pose={poseOf(mate)} />
                 <RowBody
                   title={mate.name}
                   role={mate.role}

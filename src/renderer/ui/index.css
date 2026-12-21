@@ -425,11 +425,14 @@
 /* Teammate bots (components/teammate-bot.jsx). Lengths are the SVG's own
    units, so a move looks the same at every size. A state's pose uses the
    single-property transforms (translate, rotate, scale) and a move uses
-   `transform`, so the two add up rather than one wiping the other. */
+   `transform`, so the two add up rather than one wiping the other. The marks
+   round it (thought bubble, question, sweat, confetti) and the faces it only
+   makes sometimes (heavy lids, happy eyes, grin) are always drawn and shown
+   here by state or move. */
 .tm-bot g { transform-box: view-box; }
-.tm-bot-walk, .tm-bot-hop, .tm-bot-tilt { transform-origin: 32px 66px; transition: translate .3s, rotate .3s, scale .3s; }
+.tm-bot-walk, .tm-bot-hop, .tm-bot-tilt { transform-origin: 32px 62px; transition: translate .3s, rotate .3s, scale .3s; }
 .tm-bot-shadow { fill: hsl(var(--fg) / .13); transform-box: fill-box; transform-origin: center; }
-.tm-bot-foot { fill: color-mix(in oklab, var(--c) 72%, black); }
+.tm-bot-body { transition: filter .3s; }
 .tm-bot-antenna { transform-origin: 32px 12px; transition: rotate .3s; }
 .tm-bot-antenna path { stroke: color-mix(in oklab, var(--c) 72%, black); stroke-width: 2.6; stroke-linecap: round; fill: none; }
 .tm-bot-bulb { fill: color-mix(in oklab, var(--c) 80%, white); transform-box: fill-box; transform-origin: center; }
@@ -440,28 +443,38 @@
 .tm-bot-cheek { fill: #ff7d9b; opacity: .4; }
 .tm-bot-mouth { fill: none; stroke: #1c1c22; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tm-bot-mouth-o { fill: #1c1c22; }
+.tm-bot-ink-dark { fill: color-mix(in oklab, var(--c) 45%, black); }
+/* The cap is the bot's own colour, darker, with a light rim so a dark
+   teammate's cap still shows on the dark theme. */
+.tm-bot-cap { fill: color-mix(in oklab, var(--c) 62%, black); stroke: rgb(255 255 255 / .28); stroke-width: 1; }
+.tm-bot-cap-brim { fill: color-mix(in oklab, var(--c) 50%, black); }
+.tm-bot-lid { fill: color-mix(in oklab, var(--c) 88%, white); opacity: 0; }
+.tm-bot-happy { fill: none; stroke: #1c1c22; stroke-width: 2.6; stroke-linecap: round; opacity: 0; }
+.tm-bot-grin { fill: #1c1c22; opacity: 0; }
+.tm-bot-think, .tm-bot-ask, .tm-bot-sweat, .tm-bot-confetti { opacity: 0; transition: opacity .25s; pointer-events: none; }
+.tm-bot-think { fill: #d6d6de; }
+.tm-bot-dot { fill: color-mix(in oklab, var(--c) 70%, black); animation: tm-dot 1s ease-in-out infinite; }
+.tm-bot-ask circle { fill: #fff; stroke: #1c1c22; stroke-width: 1.3; }
+.tm-bot-ask path { fill: none; stroke: #1c1c22; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tm-bot-sweat { fill: #7cc4ff; transform-box: fill-box; }
 
 /* What it is doing. */
-.tm-bot[data-state='working'] .tm-bot-pupil { translate: 0 1.7px; }
 .tm-bot[data-state='waiting'] .tm-bot-pupil { translate: 0 -1.6px; }
+.tm-bot[data-state='waiting'] .tm-bot-ask { opacity: 1; }
 .tm-bot[data-state='failed'] .tm-bot-pupil { translate: 0 2px; }
-.tm-bot[data-state='failed'] .tm-bot-tilt { rotate: -6deg; scale: 1 .95; }
-.tm-bot[data-state='failed'] .tm-bot-antenna { rotate: 32deg; }
-/* Working, at every size: bobbing at its task, eyes reading side to side,
-   feet tapping, antenna pulsing. This is the working signal; a bot wears no
-   ring for it. */
-.tm-bot[data-state='working'] .tm-bot-hop { animation: tm-bob .9s ease-in-out infinite; }
-.tm-bot[data-state='working'] .tm-bot-tilt { animation: tm-rock 1.8s ease-in-out infinite; }
-.tm-bot[data-state='working'] .tm-bot-pupil { animation: tm-read 1.8s ease-in-out infinite; }
-.tm-bot[data-state='working'] .tm-bot-foot-l { animation: tm-step .45s ease-in-out infinite alternate; }
-.tm-bot[data-state='working'] .tm-bot-foot-r { animation: tm-step .45s ease-in-out infinite alternate-reverse; }
+.tm-bot[data-state='failed'] .tm-bot-tilt { rotate: -6deg; translate: 0 3px; scale: 1 .95; }
+.tm-bot[data-state='failed'] .tm-bot-antenna { rotate: 34deg; }
+.tm-bot[data-state='failed'] .tm-bot-body { filter: saturate(.5) brightness(.95); }
+.tm-bot[data-state='failed'] .tm-bot-lid { opacity: 1; filter: saturate(.5) brightness(.95); }
+.tm-bot[data-state='failed'] .tm-bot-sweat { opacity: 1; animation: tm-sweat 1.8s ease-in infinite; }
+/* Working, at every size: swaying in thought, eyes up and to the side, a
+   thought bubble ticking and the antenna pulsing. This is the working
+   signal; a bot wears no ring for it. */
+.tm-bot[data-state='working'] .tm-bot-pupil { translate: 2px -2.6px; }
+.tm-bot[data-state='working'] .tm-bot-hop { animation: tm-bob 2.6s ease-in-out infinite; }
+.tm-bot[data-state='working'] .tm-bot-tilt { animation: tm-sway 2.4s ease-in-out infinite; }
+.tm-bot[data-state='working'] .tm-bot-think { opacity: 1; }
 .tm-bot[data-state='working'] .tm-bot-bulb { animation: tm-pulse .9s ease-in-out infinite; }
-.tm-bot-lid { fill: #3a3a46; stroke: #8a8a99; stroke-width: 1.2; }
-.tm-bot-base { fill: #9a9aa8; }
-.tm-bot-logo { fill: color-mix(in oklab, var(--c) 55%, white); transform-box: fill-box; transform-origin: center; animation: tm-glow 1.8s ease-in-out infinite; }
-.tm-bot-hand { fill: color-mix(in oklab, var(--c) 82%, black); stroke: rgb(0 0 0 / .18); stroke-width: .6; transform-box: fill-box; }
-.tm-bot-hand-l { animation: tm-type .22s ease-in-out infinite alternate; }
-.tm-bot-hand-r { animation: tm-type .22s ease-in-out .11s infinite alternate; }
 .tm-bot[data-lively][data-state='waiting'] .tm-bot-hop { animation: tm-hop-wait 2.8s ease-in-out infinite; }
 
 /* The moves. */
@@ -479,12 +492,17 @@
 .tm-bot[data-move^='walk'] .tm-bot-shadow { animation: tm-walk 2.2s ease-in-out; }
 .tm-bot[data-move^='walk'] .tm-bot-tilt { animation: tm-walk-lean 2.2s ease-in-out; }
 .tm-bot[data-move^='walk'] .tm-bot-pupil { animation: tm-walk-eyes 2.2s ease-in-out; }
-.tm-bot[data-move^='walk'] .tm-bot-foot-l { animation: tm-step .275s ease-in-out 8 alternate; }
-.tm-bot[data-move^='walk'] .tm-bot-foot-r { animation: tm-step .275s ease-in-out 8 alternate-reverse; }
 .tm-bot[data-move='wiggle'] .tm-bot-tilt { animation: tm-wiggle .62s ease-in-out; }
 .tm-bot[data-move='wiggle'] .tm-bot-antenna { animation: tm-wiggle .62s ease-in-out reverse; }
 .tm-bot[data-move='twirl'] .tm-bot-hop { animation: tm-twirl-up .8s ease-in-out; }
 .tm-bot[data-move='twirl'] .tm-bot-tilt { animation: tm-twirl .8s ease-in-out; }
+/* Done: happy eyes and a grin, two jumps and a fall of confetti. */
+.tm-bot[data-move='cheer'] .tm-bot-eyes, .tm-bot[data-move='cheer'] .tm-bot-mouth { opacity: 0; }
+.tm-bot[data-move='cheer'] .tm-bot-happy, .tm-bot[data-move='cheer'] .tm-bot-grin { opacity: 1; }
+.tm-bot[data-move='cheer'] .tm-bot-cheek { opacity: .7; }
+.tm-bot[data-move='cheer'] .tm-bot-hop { animation: tm-jump .85s ease-in-out 2; }
+.tm-bot[data-move='cheer'] .tm-bot-confetti { opacity: 1; }
+.tm-bot[data-move='cheer'] .tm-bot-confetti rect { animation: tm-fall 1.5s linear both; }
 
 @keyframes tm-blink { 50% { transform: scaleY(.1); } }
 @keyframes tm-glance { 20%, 75% { transform: translateX(var(--tm-dx)); } }
@@ -513,16 +531,22 @@
   78% { transform: translateY(-9px) scale(.95, 1.06); }
   88% { transform: scale(1.06, .94); }
 }
-@keyframes tm-bob { 50% { transform: translateY(-3px); } }
-@keyframes tm-type { to { transform: translateY(-2.4px); } }
-@keyframes tm-glow { 50% { opacity: .45; } }
-@keyframes tm-rock {
-  25% { transform: rotate(-4deg); }
-  75% { transform: rotate(4deg); }
+@keyframes tm-jump {
+  0%, 100% { transform: scale(1.05, .95); }
+  45% { transform: translateY(-9px) scale(.96, 1.05); }
 }
-@keyframes tm-read {
-  0%, 100% { transform: translateX(-2px); }
-  45%, 55% { transform: translateX(2px); }
+@keyframes tm-fall {
+  0% { transform: translateY(-12px); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(44px) rotate(160deg); opacity: 0; }
+}
+@keyframes tm-bob { 50% { transform: translateY(-2px); } }
+@keyframes tm-sway { 50% { transform: rotate(-4deg); } }
+@keyframes tm-dot { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes tm-sweat {
+  0% { transform: translateY(0); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(8px); opacity: 0; }
 }
 @keyframes tm-pulse { 50% { transform: scale(1.3); filter: brightness(1.25); } }
 @keyframes tm-walk { 40%, 60% { transform: translateX(var(--tm-dx)); } }
@@ -535,7 +559,6 @@
   5%, 40% { transform: translateX(calc(var(--tm-dx) * .23)); }
   60%, 95% { transform: translateX(calc(var(--tm-dx) * -.23)); }
 }
-@keyframes tm-step { to { transform: translateY(-2.5px); } }
 @keyframes tm-wiggle {
   20% { transform: rotate(-8deg); }
   40% { transform: rotate(8deg); }

@@ -47,6 +47,7 @@ function formFrom(t, others, dir) {
     role: t.role,
     color,
     mark,
+    props: t.props || [],
     instructions: t.instructions,
     lead: !!t.lead && !others.some((m) => m.lead),
     dir,
@@ -62,7 +63,7 @@ export function TeammateStep({ settings, set, guide, Footer }) {
   const made = setupTeammate(settings);
   const others = list.filter((m) => m.id !== made?.id);
   const [form, setForm] = useState(() => (made
-    ? { template: 'made', name: made.name, role: made.role || '', color: colorOf(made.color, made.id), mark: markOf(made.mark, made.id), instructions: made.instructions || '', lead: !!made.lead, dir: made.dir }
+    ? { template: 'made', name: made.name, role: made.role || '', color: colorOf(made.color, made.id), mark: markOf(made.mark, made.id), props: made.props || [], instructions: made.instructions || '', lead: !!made.lead, dir: made.dir }
     : null));
   const [tried, setTried] = useState(false);
   const [refused, setRefused] = useState(null);
@@ -76,14 +77,14 @@ export function TeammateStep({ settings, set, guide, Footer }) {
   const looks = useRef(0);
   useEffect(() => {
     if (!form) { guide({ say: 'Pick a starter. Each one comes with a job and a way of working.' }); return; }
-    guide({ face: { id: made?.id || 'draft', name: form.name || '?', color: form.color, mark: form.mark }, cue: `hop:${faceKey}`, say: LOOKS[looks.current++ % LOOKS.length] });
+    guide({ face: { id: made?.id || 'draft', name: form.name || '?', color: form.color, mark: form.mark, props: form.props }, cue: `hop:${faceKey}`, say: LOOKS[looks.current++ % LOOKS.length] });
   }, [faceKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!form) return;
     const name = form.name.trim();
     const role = form.role.trim();
     guide({
-      face: { id: made?.id || 'draft', name: form.name || '?', color: form.color, mark: form.mark },
+      face: { id: made?.id || 'draft', name: form.name || '?', color: form.color, mark: form.mark, props: form.props },
       say: name ? `Hi, I am ${name}${role ? `, your ${role.toLowerCase()}` : ''}. Change anything you like.` : 'What should I be called?',
     });
   }, [form?.name, form?.role, form?.template]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,7 +122,7 @@ export function TeammateStep({ settings, set, guide, Footer }) {
       if (res?.error) { setRefused({ dir: res.error }); return false; }
       dir = res.dir;
     }
-    const face = { name: form.name.trim(), role: form.role.trim(), color: form.color, mark: form.mark, instructions: form.instructions, lead: !!form.lead, dir };
+    const face = { name: form.name.trim(), role: form.role.trim(), color: form.color, mark: form.mark, props: form.props || [], instructions: form.instructions, lead: !!form.lead, dir };
     const res = made
       ? await window.conn.teammates.update(made.id, face).catch((e) => ({ error: e.message }))
       : await window.conn.teammates.create({

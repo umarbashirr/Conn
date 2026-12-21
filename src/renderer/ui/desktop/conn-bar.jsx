@@ -34,7 +34,7 @@ function Face({ mate, size = 22, state }) {
       </span>
     );
   }
-  return <TeammateBot mark={mate.mark} hex={mate.color} size={size} state={state} still />;
+  return <TeammateBot mark={mate.mark} hex={mate.color} props={mate.props} size={size} state={state} still />;
 }
 
 const base = (p) => (typeof p === 'string' ? p.split(/[\\/]/).filter(Boolean).pop() || '' : '');
