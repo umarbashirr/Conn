@@ -17,7 +17,25 @@ import { cn } from '@/lib/utils';
 import { initial, shown, step } from './bar-state.js';
 import { act, useDesktop } from './use-desktop.js';
 
-const TAB = 'w-[440px] rounded-b-[16px] border border-t-0 border-line-2 bg-sheet text-fg';
+// A black notch hanging from the top of the screen.
+const TAB = 'relative w-[440px] rounded-b-[14px] bg-black text-fg shadow-[inset_0_-1px_0_rgb(255_255_255/.04)]';
+
+/* The concave shoulders where the notch meets the screen top, one each side.
+   Inside the data-shape box, so main's cut keeps them. */
+const SHOULDER = 8;
+function Shoulder({ side }) {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute top-0"
+      style={{
+        width: SHOULDER,
+        height: SHOULDER,
+        [side]: 0,
+        background: `radial-gradient(circle at ${side === 'left' ? '0' : '100%'} 100%, transparent ${SHOULDER - 0.5}px, #000 ${SHOULDER}px)`,
+      }} />
+  );
+}
 
 function Face({ mate, size = 22, state }) {
   if (!mate) {
@@ -239,15 +257,18 @@ export function ConnBar() {
   const mateOf = (id) => team.teammates?.find((t) => t.id === id) || null;
   const frame = (children, extra) => (
     <div className="flex w-screen justify-center">
-      <div
-        data-shape
-        data-slot="conn-bar"
-        data-mode={view.mode}
-        data-kind={view.kind || 'idle'}
-        onPointerEnter={() => send({ type: 'hold' })}
-        onPointerLeave={() => send({ type: 'release', now: Date.now() })}
-        className={cn(TAB, 'animate-in fade-in-0 duration-150 motion-reduce:animate-none', extra)}>
-        {children}
+      <div data-shape className="relative" style={{ paddingInline: SHOULDER }}>
+        <Shoulder side="left" />
+        <Shoulder side="right" />
+        <div
+          data-slot="conn-bar"
+          data-mode={view.mode}
+          data-kind={view.kind || 'idle'}
+          onPointerEnter={() => send({ type: 'hold' })}
+          onPointerLeave={() => send({ type: 'release', now: Date.now() })}
+          className={cn(TAB, 'animate-in fade-in-0 duration-150 motion-reduce:animate-none', extra)}>
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -275,10 +296,10 @@ export function ConnBar() {
         </div>
         <Card key={row.id} need={row} />
       </>,
-      'p-2.5',
+      'rounded-b-[20px] p-2.5',
     );
   }
-  if (kind === 'reply' && view.mode === 'open') return frame(<ReplyBox key={row.chat} reply={row} mate={mate} name={name} send={send} />, 'p-2.5');
+  if (kind === 'reply' && view.mode === 'open') return frame(<ReplyBox key={row.chat} reply={row} mate={mate} name={name} send={send} />, 'rounded-b-[20px] p-2.5');
 
   if (kind === 'need') {
     return frame(
