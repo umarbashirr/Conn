@@ -17,6 +17,7 @@ Watcher = {
   source: Source,
   every: minutes,             // at least the kind's minEvery
   prompt: string,             // what the teammate is asked to do on a change
+  chat: { kind: 'keep', session?, chat? } | { kind: 'new' },  // where wakes land
   paused: boolean,
   created: ms, updated: ms,
   since: ms,                  // states checked before this are ignored: a new baseline
@@ -28,6 +29,10 @@ Source =
   | { kind: 'feed', url }               // RSS or Atom
   | { kind: 'file', path }
 ```
+
+`chat` is a routine's `chat` (spec 05): `keep` sends every wake to one chat, which the first wake's
+chat becomes when its turn ends, and `new` starts a new chat each time. A watcher saved without the
+field reads as `keep`.
 
 A deleted watcher stays as `{ id, deleted: true, updated }` for a day, so a stale copy in another
 window cannot bring it back. Two copies merge by id and the newer `updated` wins, as routines do.
@@ -43,13 +48,15 @@ State = {
   error: string,          // the last check's error, '' when it went through
   fails: number,          // failed checks in a row
   detail: object | null,  // what the kind needs to say what changed next time
-  wake: { at, id, chat?, error? } | null,  // the last wake handed to the window
+  wake: { at, id, chat?, pid?, error?, ended? } | null,  // the last wake handed to the window
+  held: ms | null,        // a change found while the last wake was still going, since when
 }
 ```
 
 Both files are written the way `routines.js` writes: to a temporary file that is renamed, a
 corrupt file set aside before the first save, and a save that reads the file first and merges by
-id. State entries merge by the newer `checked`.
+id. State entries merge by the later of `checked` and `wake.ended`, since the window that ran a wake
+writes its end.
 
 ## 2. Kinds
 
@@ -78,28 +85,54 @@ source backs off to sixteen times its interval and comes back to its interval af
 | --- | --- | --- | --- |
 | `print` null | ok | `print` set, `error` '' | No: the first check is the baseline |
 | `print` set | ok, same print | `checked` moves, `fails` 0, `error` '' | No |
-| `print` set | ok, new print | `print`, `changed`, `detail` move | Yes |
+| `print` set | ok, new print, last wake over | `print`, `changed`, `detail` move, `held` cleared | Yes |
+| `print` set | ok, new print, last wake going | `held` set (kept if already set), `print` and `detail` kept | No |
 | any | failed | `error` set, `fails` + 1, `print` kept | No |
+
+A held change keeps the print at what the last wake saw, so the wake after it says everything that
+changed since the last wake, not just since the last check. A source that changes back clears
+`held`.
 
 Changing a watcher's source, and turning a paused watcher back on, moves its `since` to now. Every
 window ignores a state checked before `since`, so the next check is a new baseline wherever it
 runs. A change made while a watcher was paused is never reported.
 
+### The last wake still going
+
+A wake is going from the moment it is handed to the window until its turn ends: `wake` has no
+`error` and no `ended`. Main marks `ended` when the chat's turn sends its `result` (the same place a
+routine run ends), when the person presses Stop, or when the wake's message is taken out of the
+queue. A turn of the person's ahead of the wake in a kept chat does not end it: the wake is tied to
+its chat only when its own message goes.
+
+When the wake ends and `held` is set, that watcher is checked at once, outside the timer. A change
+wakes the teammate once, in the same kept chat, with what changed since the last wake.
+
+A wake whose turn never reports an end must not hold the watcher forever. It stops counting as
+going when the process that ran it is gone (`pid`), which covers a crash or Conn quitting, and two
+hours after it started, which covers a window closed under a live process. Two hours is longer
+than an unattended turn runs and shorter than a person waits to hear about a change. A change held
+past the bound wakes at the next check that is due.
+
 ## 4. One process checks
 
 Only the process that holds `routines.lock` checks on the timer, so two windows never wake a
 teammate twice. The watcher module asks the routines module whether it holds the lock and never
-takes the lock itself. The timer looks every 30 seconds, like the scheduler. A pass reads every due
-source at the same time, then saves all their states in one write. A watcher still being checked is
-not checked again until that check ends.
+takes the lock itself. The timer looks every 30 seconds, like the scheduler. A look runs two passes
+side by side, one over the local kinds (folder, file, git) and one over the network kinds (url,
+feed, `net` in KINDS), so a page that takes its full 15 s never holds up a folder. Each pass reads
+its due sources at the same time, then saves their states in one write. A watcher still being
+checked is not checked again until that check ends.
 
 Check now runs one watcher in whichever window it was pressed. It reads the state file first, so a
 change the scheduler already woke the teammate for is not woken again.
 
 ## 5. Waking the teammate
 
-A change hands the window a run through the same `start(run)` relay routines use, with a new chat
-each time. The message is a `<conn-routine>` block with `watch="1"`, so the chat draws it as a
+A change hands the window a run through the same `start(run)` relay routines use, with the
+watcher's `chat`. The window places it by the routines' rule: the kept chat if it still has it, else
+the kept session opened in the background, else a new chat (and the next wake keeps that one). With
+`new`, a new chat each time. The message is a `<conn-routine>` block with `watch="1"`, so the chat draws it as a
 "Watcher · <name>" line rather than as something the person typed. What changed goes under the
 prompt, in the part the line unfolds, so the person can read it too:
 
@@ -123,16 +156,23 @@ editor. A teammate that is deleted takes its watchers with it.
 
 The teammate editor has a Watchers section for a saved teammate. Each watcher is a row in the
 routine panel's bordered list: its name, the source in words and how often it is checked, then
-when it was last checked, the last change, or the error. Each row has a switch (on when not
+when it was last checked, the last change, the error, or that a change is held until the
+teammate's turn on the last one ends. Each row has a switch (on when not
 paused), Check now, Edit and Delete. Add watcher opens the same small form inline: kind, the
-path or address, the ref or selector where the kind takes one, how often, name and prompt.
+path or address, the ref or selector where the kind takes one, how often, name, prompt, and Each
+wake: Keep one chat (the default) or New chat each time. Switching away from Keep one chat and back
+starts a fresh kept chat, as a routine's does.
 
 ## 7. Checks
 
 - `scripts/watchers-check.mjs`: each kind's fingerprint changes on a real change and not on a no-op
   touch; the first check is a baseline; a change wakes once with the summary in the message; a
   failing source records the error, backs off, and recovers; two processes do not wake twice;
-  merge by id; a corrupt file is set aside.
-- Live: in the driven app, a folder watcher on a temp folder; a file written into it; the
-  teammate's chat gets the wake message within one interval.
+  merge by id; a corrupt file is set aside; a watcher without `chat` reads as keep; two changes
+  during one wake give one follow-up wake, in the same chat, saying both; new chat each time still
+  waits for the wake; a wake that never ends holds only until the bound, and not at all once its
+  process is gone; a slow feed does not hold up a folder in the same look.
+- Live: in the driven app with the real claude CLI, a folder watcher on a temp folder; a file
+  written into it wakes the teammate; two more changes while that turn runs are held; when the turn
+  ends one follow-up wake lands in the same chat and session, saying both changes.
 - Perf: one check pass over 50 folder watchers under 200 ms, with the timer stubbed.
