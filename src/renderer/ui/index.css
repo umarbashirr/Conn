@@ -305,6 +305,21 @@
   .conn-fold { transition: none; }
 }
 
+/* Everything that floats over the window, menus, popovers, selects and
+   tooltips, is frosted glass: the popover fill at 72% over a blur of what is
+   under it, and a 1px catch of light along the top edge. The fill sits in a
+   layer, so a panel that asks for another background still gets it. */
+@layer components {
+  .conn-glass {
+    --glass-hi: rgb(0 0 0 / .04);
+    background-color: hsl(var(--popover) / .72);
+    backdrop-filter: blur(24px) saturate(1.4);
+  }
+  [data-theme="dark"] .conn-glass { --glass-hi: rgb(255 255 255 / .06); }
+}
+/* Outside the layer and over styles.css's floating shadow, which it repeats. */
+[data-slot].conn-glass { box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow); }
+
 /* A finished turn's "done in 1.2s · Trace" is detail: it fades in while the
    reply above it or the line itself is hovered or holds focus, and the
    latest turn's always shows. The child fades, not the row, since the row's
