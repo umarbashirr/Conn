@@ -506,6 +506,36 @@ function ModeMenu({ agent, meta = false }) {
 const isCut = (bar) => bar.scrollWidth > bar.clientWidth
   || [...bar.querySelectorAll('[data-fold]')].some((el) => !el.hidden && el.scrollWidth > el.clientWidth);
 
+/* The box grows and shrinks with the draft. Its height follows the text on
+   its own, and a height the content sets never transitions, so each change
+   is measured: the box is pinned at the height it had, then let go to the
+   new one, and handed back to the content once it lands. */
+function useGrow(seat, deps) {
+  const last = useRef(0);
+  useLayoutEffect(() => {
+    const box = seat.current?.querySelector('[data-slot="input-group"]');
+    if (!box) return;
+    // Mid-move the box is pinned, and where it is now is where to go on from.
+    const from = box.style.height ? box.getBoundingClientRect().height : last.current;
+    box.style.height = '';
+    const to = box.getBoundingClientRect().height;
+    last.current = to;
+    if (!from || Math.abs(from - to) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    box.style.height = `${from}px`;
+    box.style.overflow = 'clip';
+    box.getBoundingClientRect();
+    box.style.height = `${to}px`;
+    const land = (e) => {
+      if (e.target !== box || e.propertyName !== 'height') return;
+      box.style.height = '';
+      box.style.overflow = '';
+      box.removeEventListener('transitionend', land);
+    };
+    box.addEventListener('transitionend', land);
+    return () => box.removeEventListener('transitionend', land);
+  }, deps);
+}
+
 function useFold(ref, iconsOnly) {
   useLayoutEffect(() => {
     const bar = ref.current;
@@ -1179,6 +1209,7 @@ export function Composer({
     const el = seat.current?.querySelector('.conn-input');
     if (!stacked && el && (text.includes('\n') || el.scrollHeight > el.clientHeight + 2 || el.scrollHeight > (float ? 46 : 52))) setStacked(true);
   }, [text, stacked, float]);
+  useGrow(seat, [text, stacked, attachments.length]);
   useFold(toolbar, float);
   useFold(meta, false);
   const ready = !!text.trim() || attachments.length > 0;
@@ -1506,6 +1537,7 @@ export function Composer({
           // The box has focus nearly all the time, so its focus state is a
           // firmer border and a lift, not the 3px ring a form field gets.
           className={cn(
+            'conn-composer',
             // A floating pill, in the chat and over a page alike: one row,
             // opaque, lifted off whatever is under it. Attachments wrap onto a
             // line of their own above the row.
@@ -1513,7 +1545,6 @@ export function Composer({
             // A rounded rectangle on the sheet's own fill, set off by its ring
             // and a small shadow rather than a raised grey.
             '[&_[data-slot=input-group]]:rounded-[14px] [&_[data-slot=input-group]]:border-line [&_[data-slot=input-group]]:bg-sheet!',
-            '[&_[data-slot=input-group]]:transition-[border-color]',
             // Floating, the view around the box leaves a few pixels for its
             // shadow, and a wider one would be cut off square.
             float ? '[&_[data-slot=input-group]]:shadow-md' : '[&_[data-slot=input-group]]:shadow-sm',
