@@ -33,6 +33,7 @@ const githubTool = require('../shared/github-tool');
 const { createGmailApp, registerGmailIpc, DENIED: GMAIL_DENIED } = require('./gmail-app');
 const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
+const { createAppApprovals, registerAppApprovalsIpc } = require('./app-approvals');
 const { Updates } = require('./updates');
 const shellEnv = require('./shell-env');
 const { applyMenu } = require('./menu');
@@ -140,6 +141,7 @@ const isDev = process.argv.includes('--dev');
 let win = null;
 let github = null;
 let gmail = null;
+let appApprovals = null;
 let mobileGate = {
   card() { return { status: 'off', note: 'Phone link is off.' }; },
   renew() { return this.card(); },
@@ -2283,7 +2285,8 @@ function settleBridge(id, decision, chat = null) {
   if (chat !== null && entry.chat !== chat) return false;
   bridgePending.delete(id);
   clearTimeout(entry.timer);
-  if (decision === 'always' && entry.computer) computerGrants.add(entry.chat, entry.computer.tool, entry.computer.args);
+  if (decision === 'always' && entry.always) entry.always();
+  else if (decision === 'always' && entry.computer) computerGrants.add(entry.chat, entry.computer.tool, entry.computer.args);
   else if (decision === 'always') pageGrants.add(entry.chat);
   send('agent:decided', { chat: entry.chat, id, decision });
   entry.resolve(decision === 'allow' || decision === 'always');
@@ -2306,22 +2309,24 @@ function stopBridgeChat(chat) {
 
 // A card whose caller gave up, or whose batch was stopped, is denied. A batch
 // step's card says which step of which batch, since it has no call id the
-// transcript could find its row by.
-function askBridge(chat, tool, args, { reason, signal, batch }) {
+// transcript could find its row by. An app card (spec 15) brings its own
+// title and what Always does.
+function askBridge(chat, tool, args, { reason, signal, batch, app }) {
   const computer = computerTool(tool) ? { tool, args } : null;
   return new Promise((resolve) => {
     const id = `b${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     const timer = setTimeout(() => settleBridge(id, 'deny'), 5 * 60 * 1000);
-    bridgePending.set(id, { resolve, timer, chat, computer });
+    bridgePending.set(id, { resolve, timer, chat, computer, always: app?.always });
     routines.waiting(chat, true);
     signal?.addEventListener('abort', () => settleBridge(id, 'deny'), { once: true });
     send('agent:permission', {
       chat,
       id,
-      tool: computer ? tool : `browser_${tool}`,
+      tool: computer || app ? tool : `browser_${tool}`,
       input: args,
       reason,
-      agent: { id: 'bridge', label: computer ? 'computer' : 'preview' },
+      ...(app && { title: app.title }),
+      agent: { id: 'bridge', label: app?.name || (computer ? 'computer' : 'preview') },
       batch,
     });
   });
@@ -2341,6 +2346,12 @@ async function readAppForChat(chat, key, app, denied, access, args, signal) {
     return access && session && !session.closed && session[key] === access
       && teammateOfChat(chat, session.sessionId || session.resume)?.id === access.teammate;
   };
+  if (!authorized()) throw new Error(denied);
+  // Approval rules (spec 15): a call the person denies never reaches the app.
+  await appApprovals.gate({
+    teammate: access.teammate, app: key === 'gmailAccess' ? 'gmail' : 'github', args,
+    ask: (card) => askBridge(chat, card.tool, args, { reason: card.reason, signal, app: card }),
+  });
   if (!authorized()) throw new Error(denied);
   const result = await app.run(access.teammate, access.grant, args, signal);
   if (!authorized()) throw new Error(denied);
@@ -4343,6 +4354,11 @@ function registerIpc() {
     openExternal: (url) => shell.openExternal(url),
   });
   registerGmailIpc(ipcMain, gmail, contents, rendererUrl);
+  appApprovals = createAppApprovals({
+    file: path.join(app.getPath('userData'), 'apps', 'app-approvals.json'),
+    teammate: (id) => teammates.hasSaved(id),
+  });
+  registerAppApprovalsIpc(ipcMain, appApprovals, contents, rendererUrl);
   installInboxTriage(library);
   // Where all of this actually lives, for the About panel and for anyone who
   // would rather edit the file than click.

@@ -65,6 +65,8 @@ function createAppApprovals({ file, teammate = () => true, now = Date.now }) {
     if (A.decisionFor(rules, id, app, action) === 'allow') return;
     const { name, tool } = A.APPS[app];
     const ok = await ask({
+      name,
+      tool: tool.NAME,
       title: `${tool.ACTIONS[action].label} in ${name}?`,
       reason: rules[A.keyOf({ teammate: id, app, action })] ? `You set ${name} to ask before this.` : `${name} asks before anything that changes data.`,
       always: () => {
