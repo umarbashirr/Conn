@@ -75,3 +75,61 @@ its id, whose day names the file.
 ## Network
 
 None added.
+
+## Backup models
+
+A teammate can name models to fall back on. When its model is unavailable,
+the turn is sent again on the next one, and the chat says which model
+answers.
+
+### Data shape
+
+```
+teammate.models = [{ provider, model }, ...]   // ordered, first is the teammate's own
+```
+
+The first entry is always the teammate's `provider` and `model`, which stay
+the fields every older reader uses. A file from before this has no `models`;
+it is read as the one entry those fields make, and nothing is rewritten. The
+rest are the backups, at most four, an entry equal to an earlier one dropped.
+
+### When it falls back
+
+Only on an error that says the model cannot be reached at all, never on a
+refusal, a tool error or a turn the person stopped. The classifier is a table
+of `{ reason, test(error) }` rows over the trace's error (`kind`, `message`,
+`detail`):
+
+| reason | matches |
+| --- | --- |
+| `not_signed_in` | kind `auth` |
+| `rate_limited` | kind `rate_limit` |
+| `overloaded` | overloaded, 529, 503, "at capacity", "temporarily unavailable" |
+| `cli_missing` | "No <cli> on your PATH", not installed, ENOENT, command not found |
+
+The next model is the entry after the chat's current choice in the list. A
+chat whose choice is not in the list (the person picked another model) does
+not fall back, and the last entry has nowhere to go, so a chain ends.
+
+### Wiring
+
+- Main decides: the turn's trace gets `fallback: { from, to, reason }`, and
+  `agent:fallback` goes to the window after the failing result. A session
+  that could not start (CLI missing) is decided in `deliverTurn` the same way,
+  without a trace, since no turn ran.
+- The window does: once the chat is idle it switches the chat to the backup
+  with the model picker's own path (a switch across CLIs is a handoff, as
+  when the person picks it), adds a line naming the unavailable model, the
+  reason and the model now answering, and sends the last message again.
+- The editor's Backup models section lists the backups in order, with add,
+  remove and move up.
+
+### Checks
+
+- `scripts/backup-models-check.mjs`: the classifier table row by row (refusal,
+  tool error, stop and network do not fall back), the next model along a
+  chain and at its end, the read-time migration, and a stub session that
+  fails on its first model and answers on the second.
+- Live: a teammate with a backup, a fake turn that fails rate limited; the
+  chat switches to the backup, says so, sends again, and the failed turn's
+  trace names the fallback.
