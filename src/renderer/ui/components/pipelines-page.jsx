@@ -148,7 +148,7 @@ function PipelineFlow() {
             <li key={f.id} className="flex w-[100px] flex-col items-center gap-1.5">
               <span className="grid h-[60px] place-items-center">
                 {f.mark ? (
-                  <TeammateBot mark={f.mark} hex={f.hex} size={52} state={live ? 'working' : 'idle'} cue={done ? `hop:${f.id}:${phase}` : undefined} lively={false} />
+                  <TeammateBot mark={f.mark} hex={f.hex} size={44} state={live ? 'working' : 'idle'} cue={done ? `hop:${f.id}:${phase}` : undefined} lively={false} />
                 ) : (
                   <span className={cn('grid size-9 place-items-center rounded-full border bg-sheet transition-colors', live ? 'border-needs text-needs' : 'border-line text-fg-3')}>
                     <PauseIcon className="size-4" />

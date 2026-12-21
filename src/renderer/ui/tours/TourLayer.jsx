@@ -108,7 +108,7 @@ function Bubble({ tour, index, hole, bubble }) {
       )}
       style={{ transform: pos ? `translate(${Math.round(pos.x)}px, ${Math.round(pos.y)}px)` : undefined, opacity: pos ? 1 : 0 }}>
       <div className="flex gap-3">
-        <TeammateBot mark="guide" hex="hsl(var(--brand))" size={46} cue={cue} lively className="mt-0.5" />
+        <TeammateBot mark="guide" hex="hsl(var(--brand))" size={40} cue={cue} lively className="mt-0.5" />
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold text-[15px] leading-snug">{step.title}</h2>
           <p className="mt-1 text-[13.5px] text-fg-2 leading-relaxed">{step.body}</p>
@@ -195,7 +195,7 @@ function TourPicker({ open }) {
     <Dialog open={open} onOpenChange={(next) => { if (!next) closeTourPicker(); }}>
       <DialogContent data-slot="tour-picker" className="max-w-[440px] sm:max-w-[440px]">
         <DialogHeader className="flex-row items-center gap-3 text-left">
-          <TeammateBot mark="guide" hex="hsl(var(--brand))" size={44} lively />
+          <TeammateBot mark="guide" hex="hsl(var(--brand))" size={40} lively />
           <div className="flex flex-col gap-1">
             <DialogTitle>Take a tour</DialogTitle>
             <DialogDescription>Conn’s guide walks you through the real app.</DialogDescription>
