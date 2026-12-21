@@ -8,7 +8,7 @@
    bridge's address and token, and answers GET /sessions on that bridge. */
 const state = require('../../cli/state');
 
-// A window that does not answer in this long is skipped for this round.
+// How long a window gets to answer before it counts as silent.
 const PEER_TIMEOUT_MS = 1500;
 const MAX_SESSIONS = 500;
 const SESSION = /^[A-Za-z0-9_.:-]{1,200}$/;
@@ -22,7 +22,9 @@ function createPeers({ windows = state.windows, pid = process.pid } = {}) {
   const others = () => windows().filter((w) => w.pid !== pid);
 
   return {
-    // Every session another window is running, its earlier agents' included.
+    // Every session another window is running, its earlier agents' included,
+    // or null when a running window did not answer: then any session may be
+    // live there, and the caller must resume none.
     async sessions() {
       const answers = await Promise.all(others().map(async (w) => {
         try {
@@ -30,13 +32,12 @@ function createPeers({ windows = state.windows, pid = process.pid } = {}) {
             headers: { 'x-conn-token': w.token },
             signal: AbortSignal.timeout(PEER_TIMEOUT_MS),
           });
-          if (!res.ok) return [];
-          return cleanSessions((await res.json())?.sessions);
+          return res.ok ? cleanSessions((await res.json())?.sessions) : null;
         } catch {
-          return [];
+          return null;
         }
       }));
-      return [...new Set(answers.flat())];
+      return answers.includes(null) ? null : [...new Set(answers.flat())];
     },
   };
 }

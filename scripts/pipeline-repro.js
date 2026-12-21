@@ -148,6 +148,7 @@ async function main() {
     await say(s, '1. Add a stack flag\n2. Apply coupons in order');
     const gated = await until(async () => { const r = await runCard('Feature'); return r?.status === 'waiting' && r; });
     check('a-gate-stops-the-run', !!gated && gated.stages.plan === 'gated' && gated.stages.build === 'pending', J(gated || await runCard('Feature')));
+    check('the-gated-chat-is-in-needs-you', !!(await until(async () => (await rowState('Feature · Plan')) === 'needs')), J(await rowState('Feature · Plan')));
     check('the-pipelines-button-counts-the-gate', (await js(`document.querySelector('[data-slot="pipelines-needs"]')?.innerText`)) === '1', 'badge');
     await shot(s, path.join(SHOTS, 'pipeline-gate.png'));
 

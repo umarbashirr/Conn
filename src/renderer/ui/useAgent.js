@@ -16,6 +16,7 @@ import { bucketOf } from '@/lib/tools';
 import { account, blankUsage, byModel, storedContext, totals, withStop } from '@/lib/usage';
 import { hasOpenProposal, hasUndecidedPerm } from './shell/chat-attention.js';
 import { getSkillsVersion, openProposals, subscribeSkills } from './shell/skills-store.js';
+import { gatedChats, getRunsVersion, subscribeRuns } from './shell/pipeline-store.js';
 import { toast } from './shell/toast';
 import { buildHandoff, handoffItems, labelOf, windowFor } from '../../shared/handoff';
 import { owedAfter, rowDelivered } from '../../shared/handoff-delivery';
@@ -38,6 +39,11 @@ import { workNote } from '../../shared/work-tool';
 import { splitRoutine } from '../../shared/routine';
 import { routinesNote } from '../../shared/routine-tool';
 import { hireNote } from '../../shared/hire-tool';
+
+/* The sessions other windows are running, from main. null means a window did
+   not answer, so any session may be live there and none is resumed here. */
+const LIVE_ANYWHERE = { has: () => true };
+const liveElsewhere = (list) => (Array.isArray(list) ? new Set(list) : LIVE_ANYWHERE);
 
 /* Whether a chat's last turn ended in an error. The turn's end is the note
    useAgent pushes when the result arrives; a later message starts a new turn,
@@ -1189,6 +1195,8 @@ export function useAgent() {
   // A teammate's open skill suggestion counts as needing the person, so the
   // rail hears again when the library changes.
   const skillsVersion = useSyncExternalStore(subscribeSkills, getSkillsVersion, getSkillsVersion);
+  // A pipeline stopping at a gate, or going on, moves its chat in and out of Needs you.
+  const runsVersion = useSyncExternalStore(subscribeRuns, getRunsVersion, getRunsVersion);
 
   // The main process routes `conn ask` at whatever is on screen.
   useEffect(() => {
@@ -1196,6 +1204,7 @@ export function useAgent() {
   }, [activeKey, active?.session]);
 
   useEffect(() => {
+    const gated = gatedChats();
     window.connRail?.sync?.({
       active: activeKey,
       // Said apart from the list, which leaves out a chat nobody has typed in,
@@ -1209,8 +1218,9 @@ export function useAgent() {
         title: c.title,
         renamed: !!c.renamed,
         busy: c.busy,
-        // An open skill suggestion needs the person as a card does (phase 6).
-        waiting: hasUndecidedPerm(c.items) || hasOpenProposal(c.key, openProposals()),
+        // An open skill suggestion (phase 6) or a pipeline stopped at a gate in
+        // this chat needs the person as a card does.
+        waiting: hasUndecidedPerm(c.items) || hasOpenProposal(c.key, openProposals()) || gated.has(c.key),
         agents: c.items.filter((it) => it.kind === 'agent' && it.status === 'running').length,
         shells: c.items.filter((it) => it.kind !== 'agent' && isRunning(it)).length,
         failed: lastTurnFailed(c.items),
@@ -1230,7 +1240,7 @@ export function useAgent() {
         workId: c.workTurn?.id || delegatedByOf({ key: c.key, head: headOf(c) })?.work || null,
       })),
     });
-  }, [chats, activeKey, skillsVersion]);
+  }, [chats, activeKey, skillsVersion, runsVersion]);
 
   useEffect(() => {
     const due = chats.filter((c) => c.toastDue && !c.busy && (c.toastDue === 'error' || !c.items.some(outlivesTurn)));
@@ -2444,7 +2454,7 @@ export function useAgent() {
   useEffect(() => conn().team?.onDeliver?.(async ({ id, to = {}, text, team, elsewhere } = {}) => {
     try {
       if (typeof text !== 'string' || !team?.id) throw new Error('nothing to deliver');
-      const key = await teamTarget(to, new Set(Array.isArray(elsewhere) ? elsewhere : []));
+      const key = await teamTarget(to, liveElsewhere(elsewhere));
       const chat = key && chatsRef.current.find((c) => c.key === key);
       if (!chat) throw new Error('no chat to put it in');
       const ahead = chat.queued.length;
@@ -2566,7 +2576,7 @@ export function useAgent() {
   useEffect(() => conn().routines?.onDeliver?.(async ({ id, run, teammate, routine, text, elsewhere } = {}) => {
     try {
       if (typeof text !== 'string' || typeof run !== 'string' || !routine) throw new Error('nothing to run');
-      const { key, replaced } = await routineTarget({ teammate, routine }, new Set(Array.isArray(elsewhere) ? elsewhere : []));
+      const { key, replaced } = await routineTarget({ teammate, routine }, liveElsewhere(elsewhere));
       const chat = key && chatsRef.current.find((c) => c.key === key);
       if (!chat) throw new Error('no chat to run it in');
       const ahead = chat.queued.length;

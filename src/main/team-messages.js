@@ -327,14 +327,12 @@ function createTeamMessages({
 
       // A chat of the receiver's that another window is running is not
       // resumed here a second time; the window starts a new one instead.
-      const busyElsewhere = await Promise.race([
-        Promise.resolve().then(elsewhere).catch(() => []),
-        new Promise((r) => setTimeout(() => r([]), 1500)),
-      ]);
+      // null when that could not be told, and then nothing is resumed.
+      const busyElsewhere = await Promise.resolve().then(elsewhere).catch(() => null);
       const res = await relay.forward({
         kind: 'request',
         to: { teammate: to.id },
-        elsewhere: Array.isArray(busyElsewhere) ? busyElsewhere : [],
+        elsewhere: Array.isArray(busyElsewhere) ? busyElsewhere : null,
         text: wrapTeamMessage({ id: entry.id, from: from.label, kind: 'request', terminal: !chat, text }),
         team: { id: entry.id, kind: 'request', from: from.label, teammate: from.teammate, ...(!chat && { terminal: true }) },
       });

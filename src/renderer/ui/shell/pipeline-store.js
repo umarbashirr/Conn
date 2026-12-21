@@ -29,6 +29,10 @@ let version = 0;
 export const getRunsVersion = () => version;
 export const runsState = () => state;
 
+// The chats a run stopped at a gate is waiting on you in, by chat key.
+export const gatedChats = () => new Set(state.runs.filter((r) => r.status === 'waiting')
+  .flatMap((r) => r.stages.filter((s) => s.status === 'gated' && s.chat).map((s) => s.chat)));
+
 export function subscribeRuns(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);

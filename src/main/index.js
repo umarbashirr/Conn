@@ -2863,11 +2863,7 @@ const routineRelay = createRelay({
 // A run or a wake for the window. The sessions other windows are running go
 // along, so a kept chat live elsewhere is not resumed here a second time.
 async function relayRun(payload) {
-  const busyElsewhere = await Promise.race([
-    peers.sessions().catch(() => []),
-    new Promise((r) => setTimeout(() => r([]), 1500)),
-  ]);
-  return routineRelay.forward({ ...payload, elsewhere: busyElsewhere });
+  return routineRelay.forward({ ...payload, elsewhere: await peers.sessions() });
 }
 const routines = createRoutines({
   teammates,
