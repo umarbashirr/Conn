@@ -2,3 +2,13 @@
    main cuts the window to the boxes marked data-shape. */
 html, body, #root { background: transparent !important; overflow: hidden; }
 body { margin: 0; user-select: none; }
+
+/* The dock's fills. Near-black just above the ground, so the strip and the
+   chat card read as one dark piece on any wallpaper; the bar is pure black
+   like a notch. */
+:root {
+  --dock: #0e0e0f;
+  --dock-raised: #1f1f21;
+  --dock-field: #1c1c1e;
+  --dock-hover: #212121;
+}
