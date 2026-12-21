@@ -25,6 +25,15 @@ const KINDS = {
     size: { width: 360, height: 160 },
     place: (area, size) => ({ x: area.x + area.width - size.width - MARGIN, y: area.y + MARGIN }),
   },
+  /* The Conn bar: a tab hanging from the top centre of the work area, room
+     below it for an open card. Focusable for its text fields (Linux decides
+     that when the window is made). */
+  bar: {
+    on: (prefs) => !!prefs.bar,
+    size: { width: 480, height: 460 },
+    place: (area, size) => ({ x: area.x + Math.round((area.width - size.width) / 2), y: area.y }),
+    focusable: true,
+  },
 };
 
 /* Why the overlays cannot open here, or null. Native Wayland gives a client
