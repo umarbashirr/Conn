@@ -1450,7 +1450,7 @@ function BotMessage({ item, steps, who, agent }) {
       <Message from="assistant" className="relative w-full max-w-full">
         <MessageContent
           data-bot-bubble={bubble || undefined}
-          className={cn('text-[15px] leading-[1.6]', bubble ? 'conn-bot-bubble max-w-[85%] rounded-[22px] px-3 py-2' : 'w-full max-w-full')}>
+          className={cn('text-[15px] leading-[1.6]', bubble ? 'conn-bot-bubble max-w-[85%] rounded-[22px] px-[12px] py-[8px]' : 'w-full max-w-full')}>
           <MessageResponse>{item.text}</MessageResponse>
         </MessageContent>
       </Message>
