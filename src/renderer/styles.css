@@ -105,7 +105,7 @@
      further down, so the terminal follows the page. app.js reads these and
      hands them to xterm, and anything the app paints on top of the terminal
      reads the same values. */
-  --term-bg: #141415;
+  --term-bg: #191919;
   --term-fg: #d7dce6;
   --term-cursor: #6ea8fe;
   --term-selection: #2a3550;
@@ -123,14 +123,17 @@
 }
 
 [data-theme="dark"] {
+  /* Wider steps between the levels than light's, so the sheet stands off the
+     ground and a card off the sheet by shade alone, and the hairlines can drop
+     to nearly nothing. Light keeps its lines, because white sheets need them. */
   --ground: 0 0% 4.5%;
-  --sheet: 0 0% 8%;
-  --list: 0 0% 6.9%;
-  --raised: 0 0% 11.4%;
+  --sheet: 0 0% 9.8%;
+  --list: 0 0% 8.2%;
+  --raised: 0 0% 13.7%;
   --fg: 0 0% 92.9%;
   --hover: var(--fg) / .07;
-  --line: var(--fg) / .06;
-  --line-2: var(--fg) / .12;
+  --line: var(--fg) / .035;
+  --line-2: var(--fg) / .07;
   --fg-2: var(--fg) / .65;
   --fg-3: var(--fg) / .42;
   --brand-default: 16 100% 56.1%;
