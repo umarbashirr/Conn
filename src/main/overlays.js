@@ -13,6 +13,7 @@
 const crypto = require('crypto');
 const { ipcMain, screen, globalShortcut } = require('electron');
 const { createOverlayWindow } = require('./overlay-window');
+const { withWorkArea } = require('./work-areas');
 
 const MARGIN = 12;
 
@@ -174,9 +175,10 @@ function createOverlays({ team, prefs, look, handlers, env = process.env, ozone 
   const byWc = (sender) => [...open.values()].find((o) => o.owns(sender)) || null;
 
   function displaysFor(where) {
-    if (where === 'all') return screen.getAllDisplays();
-    if (where === 'cursor') return [screen.getDisplayNearestPoint(screen.getCursorScreenPoint())];
-    return [screen.getPrimaryDisplay()];
+    const pick = where === 'all' ? screen.getAllDisplays()
+      : where === 'cursor' ? [screen.getDisplayNearestPoint(screen.getCursorScreenPoint())]
+        : [screen.getPrimaryDisplay()];
+    return pick.map(withWorkArea);
   }
 
   // Opens what the settings want, closes what they do not, and fits the rest.
