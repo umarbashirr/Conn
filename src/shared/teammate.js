@@ -156,6 +156,23 @@ function normalizeProjects(raw) {
   return out;
 }
 
+/* The models a teammate runs on, in order (spec 16, Backup models): its own
+   provider and model first, always, then the backups the file names. A file
+   from before backups is read as the one entry, and nothing is rewritten. */
+const BACKUPS_MAX = 4;
+const sameModel = (a, b) => a.provider === b.provider && (a.model || '') === (b.model || '');
+function normalizeModels(raw, provider, model) {
+  const out = [{ provider, model }];
+  for (const m of Array.isArray(raw) ? raw.slice(1) : []) {
+    if (!m || typeof m !== 'object' || !AGENTS.includes(m.provider)) continue;
+    const entry = { provider: m.provider, model: clean(m.model, 200) };
+    if (out.some((x) => sameModel(x, entry))) continue;
+    out.push(entry);
+    if (out.length > BACKUPS_MAX) break;
+  }
+  return out;
+}
+
 /* A teammate as it may be stored: every field present, every value of the
    right kind, nothing the file did not mean. Null when the entry cannot be a
    teammate at all, so a hand-edited file loses that entry and not the list. */
@@ -178,6 +195,7 @@ function normalize(raw) {
     pinned: raw.pinned === true,
     provider: raw.provider || 'claude',
     model: clean(raw.model, 200),
+    models: normalizeModels(raw.models, raw.provider || 'claude', clean(raw.model, 200)),
     mode: MODES.has(raw.mode) ? raw.mode : 'ask',
     effort: clean(raw.effort, 40),
     dir,
@@ -245,6 +263,7 @@ function splitInstructions(text) {
 }
 
 module.exports = {
+  BACKUPS_MAX, normalizeModels, sameModel,
   PROJECTS_MAX, normalizeProjects, projectName, folderName,
   COLORS, MARKS, hexOf, colorOf, markOf, NAME_MAX, ROLE_MAX, INSTRUCTIONS_MAX, ID, AGENTS, isAbsolute, initials, problems, normalize, clip,
   NATIVE_INSTRUCTIONS, takesInstructions, withInstructions, splitInstructions,
