@@ -932,8 +932,8 @@ export function useAgent() {
     // mode whether or not anyone touched the picker.
     offs.push(conn().agent.onMode?.(({ chat, mode: m }) => edit(chat, (c) => ({ ...c, mode: m }))) ?? (() => {}));
 
-    offs.push(conn().agent.onDecided?.(({ chat, id, decision }) =>
-      patch(chat || activeRef.current, id, { decided: decision })) ?? (() => {}));
+    offs.push(conn().agent.onDecided?.(({ chat, id, decision, answers }) =>
+      patch(chat || activeRef.current, id, { decided: decision, ...(answers && { answers }) })) ?? (() => {}));
 
     offs.push(conn().agent.onError(({ chat, error }) => {
       const key = chat || activeRef.current;

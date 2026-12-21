@@ -156,7 +156,7 @@ Every agent event of every chat, as the desktop window hears it.
 { "op": "live", "channel": "agent:message", "payload": { "chat": "h:claude:93fb7eea-…", "msg": { "type": "assistant", "message": { "content": [] } }, "teammate": "tm_ad9f1951a505" } }
 ```
 
-`channel` is one of `agent:message`, `agent:permission`, `agent:echo`, `agent:ready`, `agent:decided`, `agent:error`, `agent:closed`. `payload.chat` is the chat's phone name. New: `payload.teammate` is set when the chat is a teammate's (also on a teammate's first turn, before the desktop has filed it). New: a permission answered from the phone also comes back as `agent:decided`.
+`channel` is one of `agent:message`, `agent:permission`, `agent:echo`, `agent:ready`, `agent:decided`, `agent:error`, `agent:closed`. `payload.chat` is the chat's phone name. New: `payload.teammate` is set when the chat is a teammate's (also on a teammate's first turn, before the desktop has filed it). New: a permission answered from the phone also comes back as `agent:decided`, and one answered from the phone or a desktop overlay carries the question's `answers` when it had any.
 
 ## Ops (phone to desktop)
 
