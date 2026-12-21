@@ -280,7 +280,7 @@ Keys: `op`, `id`, `labels`, `other`, `dismissed`, `nonce`. Answers an `ask_perso
 { "op": "ack", "of": "answer", "nonce": "a2", "id": "act_e83fc7", "error": "That card was already answered.", "already": true, "state": "answered", "by": "home" }
 ```
 
-`already: true` means someone answered it first (desktop chat, Home, or an earlier phone answer); `state` is `answered`, `dismissed` or `expired`, `by` is `chat`, `home` or `phone`. Show it as settled, not as a failure. Others: `"That card is gone."` with `gone: true`, `"Pick an option."`, `"Another window is saving an answer. Try again."`, `"bad answer"`.
+`already: true` means someone answered it first (desktop chat, Home, or an earlier phone answer); `state` is `answered`, `dismissed` or `expired`, `by` is `chat`, `home`, `phone` or `desktop` (the Conn bar). Show it as settled, not as a failure. Others: `"That card is gone."` with `gone: true`, `"Pick an option."`, `"Another window is saving an answer. Try again."`, `"bad answer"`.
 
 ### `run` (new)
 

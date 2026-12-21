@@ -99,6 +99,7 @@ const { MCP_GALLERY } = require('../shared/mcp-gallery');
 const completed = require('./completed');
 const { phoneChat, phoneFolders } = require('./phone-folders');
 const { createPhoneTeam } = require('./phone-team');
+const { createOverlays } = require('./overlays');
 const { chatTitle } = require('../shared/chat-title');
 const prState = require('./pr-state');
 const pinned = require('./pinned');
@@ -2711,6 +2712,8 @@ async function createWindow() {
   win.on('focus', () => win.flashFrame(false));
 
   win.on('closed', () => {
+    // Nothing keeps Conn running once its window is gone for good.
+    desktop.stop();
     overlays.box.dispose();
     composerFloat.dispose();
     for (const t of terms.values()) t.kill();
@@ -2960,11 +2963,42 @@ phoneTeam = createPhoneTeam({
   })),
 });
 
+/* The Conn bar and the teammate rail (overlays.js): they draw the phone's
+   team view and act through the phone's own handlers. */
+const desktop = createOverlays({
+  team: () => phoneTeam.snapshot(),
+  prefs: () => settings.get('desktop'),
+  look: () => overlayLook(),
+  ozone: app.commandLine.getSwitchValue('ozone-platform'),
+  handlers: {
+    answer: (p) => answerForPhone({ ...p, by: 'desktop' }),
+    decide: (d) => (deliverDecision({ ...d, from: 'desktop' }) ? {} : { already: true }),
+    send: async (p) => {
+      const project = p.project ? path.resolve(p.project) : null;
+      if (!p.teammate && !known(project)) return { error: 'That folder is not open in Conn.' };
+      const res = await phoneTurn({ ...p, project, images: [], provider: p.teammate ? null : 'claude' });
+      return res?.error ? res : { ...res, chat: p.chat };
+    },
+    stop: ({ chat }) => interruptChat(chat),
+    run: ({ routine }) => {
+      const res = routines.runNow(routine);
+      return res.error ? res : { run: res.run };
+    },
+    dismiss: ({ id }) => phoneTeam.dismiss(id),
+    open: ({ chat }) => {
+      showWindow();
+      if (chat) send('agent:reveal', { chat });
+      return {};
+    },
+  },
+});
+settings.on('changed', () => { desktop.sync(); desktop.push(); });
+
 /* A card answered from the phone. actions.js takes the decision once under
    its lock; a card answered elsewhere first comes back as `already`. */
-async function answerForPhone({ id, labels, other, dismissed }) {
+async function answerForPhone({ id, labels, other, dismissed, by = 'phone' }) {
   if (!actions.get(id)) return { error: 'That card is gone.', gone: true };
-  const res = await actions.answer(id, { labels, other, dismissed, by: 'phone' });
+  const res = await actions.answer(id, { labels, other, dismissed, by });
   phoneTeam.dirty();
   if (res?.ok) return { delivered: !!res.delivered, ...(res.error && { warning: res.error }) };
   const now = actions.get(id);
@@ -3795,6 +3829,19 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
   }
 }
 
+/* The person pressed Stop, in the window or on an overlay: a routine run in
+   this chat is stopped, whether or not the agent still sends a result for
+   the turn, and a project session's work turn reports the person stopped it. */
+async function interruptChat(chat) {
+  routines.turnEnded({ chat, stopped: true });
+  watchers.turnEnded({ chat });
+  delegations.stopping(chat);
+  stopBridgeChat(chat);
+  await sessions.get(chat)?.interrupt();
+  releaseChatEverywhere(chat);
+  return { ok: true };
+}
+
 /* The person's answer to a card, from the window or the phone, for the chat
    it names: only that chat's own cards can be answered by it, bridge cards
    included. Nothing an agent sends reaches here. */
@@ -3809,9 +3856,9 @@ function deliverDecision({ chat, id, decision, input, from = null }) {
   if (settleBridge(id, decision, owner)) return true;
   const ok = sessions.get(owner)?.decide(id, decision, input) === true;
   if (ok) settleWaiting(owner);
-  // The window draws its own answers; one from the phone it has to be told,
-  // or its copy of the card would wait for an answer already given.
-  if (ok && from === 'phone') send('agent:decided', { chat: owner, id, decision });
+  // The window draws its own answers; one from the phone or an overlay it
+  // has to be told, or its copy of the card would wait for an answer already given.
+  if (ok && from) send('agent:decided', { chat: owner, id, decision });
   if (ok) phoneTeam?.dirty();
   // A project session's card answered anywhere: the relayed copy in its
   // teammate's chat goes, and the work line is no longer amber (phase 6c).
@@ -3828,6 +3875,7 @@ function registerIpc() {
     root: ROOT,
   }));
   ipcMain.handle('phone:card', () => mobileGate.card());
+  ipcMain.handle('desktop:status', () => desktop.status());
   ipcMain.handle('phone:renew', () => { const card = mobileGate.renew(); send('phone:card', card); return card; });
 
   // --- window frame ---
@@ -4087,18 +4135,7 @@ function registerIpc() {
       return { error: e.message };
     }
   });
-  ipcMain.handle('agent:interrupt', async (_e, { chat } = {}) => {
-    // The person pressed Stop: a routine run in this chat is stopped, whether
-    // or not the agent still sends a result for the turn.
-    routines.turnEnded({ chat, stopped: true });
-    watchers.turnEnded({ chat });
-    // A project session's work turn: its report says the person stopped it.
-    delegations.stopping(chat);
-    stopBridgeChat(chat);
-    await sessions.get(chat)?.interrupt();
-    releaseChatEverywhere(chat);
-    return { ok: true };
-  });
+  ipcMain.handle('agent:interrupt', (_e, { chat } = {}) => interruptChat(chat));
   // Stopping one agent, not the turn it belongs to. `id` is the task id, which
   // is what task_started and the permission callback both call the agent.
   ipcMain.handle('agent:stopTask', async (_e, { chat, id } = {}) => {
@@ -5764,9 +5801,11 @@ app.whenReady().then(async () => {
     }),
     projectFacts: factsForPhone,
   });
-  phoneTeam.onPush(() => mobileGate.pushTeam());
+  phoneTeam.onPush(() => { mobileGate.pushTeam(); desktop.push(); });
   registerIpc();
   await createWindow();
+  desktop.start();
+  nativeTheme.on('updated', () => desktop.push());
   console.log(`[conn] bridge listening on ${bridge.url}`);
   // The scheduler, once there is a window to hand runs to. A sleep is
   // recorded so runs it swallowed are said to be missed for that reason, and
@@ -5835,6 +5874,7 @@ app.on('before-quit', (e) => {
   mcpRegistry.stopSignIns();
   bridge?.stop();
   mobileGate.stop();
+  desktop.stop();
   AppServer.closeAll();
   AcpRpc.closeAll();
   for (const row of registry?.all() || []) row.history?.close?.();

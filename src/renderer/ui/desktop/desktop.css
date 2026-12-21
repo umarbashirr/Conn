@@ -1,0 +1,4 @@
+/* The window is a transparent canvas: only what an overlay draws shows, and
+   main cuts the window to the boxes marked data-shape. */
+html, body, #root { background: transparent !important; overflow: hidden; }
+body { margin: 0; user-select: none; }
