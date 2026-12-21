@@ -141,8 +141,8 @@ const handlers = Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, as
   assert.equal(rail.focusable, true, 'the floating chat types');
   const right = fitInto(area, rail.size, rail.place, { edge: 'right' });
   const left = fitInto(area, rail.size, rail.place, { edge: 'left' });
-  assert.equal(right.x + right.width, area.x + area.width - 12, 'flush to the right edge, a margin in');
-  assert.equal(left.x, area.x + 12, 'flush to the left edge, a margin in');
+  assert.equal(right.x + right.width, area.x + area.width, 'on the right edge itself');
+  assert.equal(left.x, area.x, 'on the left edge itself');
   assert.equal(right.y, area.y + Math.round((area.height - rail.size.height) / 2), 'centred down the edge');
   const short = fitInto({ x: 0, y: 0, width: 1024, height: 600 }, rail.size, rail.place, { edge: 'right' });
   assert.deepEqual([short.y, short.height], [0, 600], 'a short screen gets the whole height');
