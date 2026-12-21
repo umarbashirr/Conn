@@ -124,19 +124,19 @@
 }
 
 [data-theme="dark"] {
-  /* Wider steps between the levels than light's, so the sheet stands off the
-     ground and a card off the sheet by shade alone, and the hairlines can drop
-     to nearly nothing. Light keeps its lines, because white sheets need them. */
-  --ground: 0 0% 4.5%;
-  --sheet: 0 0% 9.8%;
-  --list: 0 0% 8.2%;
-  --raised: 0 0% 13.7%;
-  --fg: 0 0% 92.9%;
+  /* Ember: warm charcoal under soft cream text, the dark twin of Paper.
+     Near-black under near-white glared, and lines at 3.5% left panels with
+     no edges. The levels still step so a card stands off the sheet. */
+  --ground: 30 7% 8.5%;
+  --sheet: 32 7% 13%;
+  --list: 32 7% 11.5%;
+  --raised: 32 7% 17%;
+  --fg: 38 20% 87%;
   --hover: var(--fg) / .07;
-  --line: var(--fg) / .035;
-  --line-2: var(--fg) / .07;
-  --fg-2: var(--fg) / .65;
-  --fg-3: var(--fg) / .42;
+  --line: var(--fg) / .08;
+  --line-2: var(--fg) / .14;
+  --fg-2: var(--fg) / .66;
+  --fg-3: var(--fg) / .46;
   --brand-default: 16 100% 56.1%;
   --working: 151 49.8% 53.1%;
   --needs: 36 90.5% 62.7%;

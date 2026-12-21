@@ -603,7 +603,7 @@ function Row({ chat, current, onDelete, onRename, mixed = false }) {
             data-activity={activity.state}
             data-state-chip={chip?.tone}
             className={cn(
-              'h-8 gap-2 rounded-lg py-0 pl-2.5 font-normal text-fg data-[active=true]:bg-hover data-[active=true]:font-normal',
+              'h-8 gap-2 rounded-lg py-0 pl-2.5 font-normal text-fg data-[active=true]:bg-primary/12 data-[active=true]:font-medium data-[active=true]:shadow-[inset_2px_0_0_hsl(var(--brand))]',
               ROW_END,
               // While the actions show, the row gives them their width so the
               // title truncates before them instead of running under them.
