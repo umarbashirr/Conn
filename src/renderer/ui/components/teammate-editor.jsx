@@ -25,6 +25,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { ProviderLogo } from '@/components/provider-logo';
+import { BackupModelsField } from '@/components/backup-models';
 import { PROVIDERS } from '@/components/settings-panel';
 import { MODES } from '@/components/composer';
 import { TeammateAvatar, tintStyle } from '@/components/teammate-avatar';
@@ -217,6 +218,7 @@ function EditorDialog({ editing, template }) {
       effort: form.effort, dir, instructions: form.instructions, lead: !!form.lead, hires: !!form.hires,
       memory: form.memory !== false, review: form.review !== false, history: form.history !== false,
       fullSetup: !!form.fullSetup, bot: !!form.bot,
+      models: [{ provider: form.provider, model: form.model || '' }, ...(form.models || []).slice(1)],
       projects: (form.projects || []).map(({ dir, name, provider }) => ({ dir, name, ...(provider ? { provider } : {}) })),
       // Docker being away today does not take the computer off a teammate
       // that had one; only the switch does. Nor does a template turn one on
@@ -469,6 +471,8 @@ function EditorDialog({ editing, template }) {
                 className="max-h-60 resize-none text-[13px]"
                 onChange={(e) => set('instructions')(clip(e.target.value, INSTRUCTIONS_MAX))} />
             </Field>
+
+            <BackupModelsField form={form} set={set} providers={catalog.providers} models={catalog.models} />
 
             <ProjectsField form={form} set={set} others={others} home={home} providers={catalog.providers} error={errors.projects} />
 

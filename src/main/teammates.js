@@ -86,6 +86,7 @@ class Teammates extends EventEmitter {
       pinned: pick('pinned'),
       provider: pick('provider'),
       model: pick('model'),
+      models: pick('models'),
       mode: pick('mode'),
       effort: pick('effort'),
       dir: pick('dir'),
