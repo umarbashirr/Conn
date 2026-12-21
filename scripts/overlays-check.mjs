@@ -86,16 +86,17 @@ const handlers = Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, as
 }
 
 {
-  assert.deepEqual(DEFAULTS.desktop, { bar: true, rail: true, idleVisible: true, x11: false, edge: 'right', display: 'primary', hideShortcut: 'CommandOrControl+Alt+O', railHidden: [] });
+  assert.deepEqual(DEFAULTS.desktop, { bar: true, rail: true, idleVisible: true, x11: false, edge: 'right', display: 'primary', hideShortcut: 'CommandOrControl+Alt+O', railHidden: [], railY: 0.5 });
   assert.deepEqual(normalize({}).desktop, DEFAULTS.desktop);
   assert.deepEqual(normalize(null).desktop, DEFAULTS.desktop);
-  const kept = { bar: false, rail: false, idleVisible: false, x11: true, edge: 'left', display: 'all', hideShortcut: 'Ctrl+Shift+F12', railHidden: ['tm_a'] };
+  const kept = { bar: false, rail: false, idleVisible: false, x11: true, edge: 'left', display: 'all', hideShortcut: 'Ctrl+Shift+F12', railHidden: ['tm_a'], railY: 0.2 };
   assert.deepEqual(normalize({ desktop: kept }).desktop, kept);
   assert.equal(normalize({ desktop: { display: 'cursor' } }).desktop.display, 'cursor');
   const junk = normalize({ desktop: { bar: 'yes', rail: 1, idleVisible: null, x11: 'on', edge: 'top', display: 'second', hideShortcut: 'O', railHidden: 'tm_a', extra: 1 } }).desktop;
   assert.deepEqual(junk, DEFAULTS.desktop);
   assert.equal(normalize({ desktop: { hideShortcut: '' } }).desktop.hideShortcut, '', 'empty is no shortcut');
   assert.deepEqual(normalize({ desktop: { railHidden: ['tm_a', 7, '', '../x', 'tm_a', 'tm_b'] } }).desktop.railHidden, ['tm_a', 'tm_b'], 'only teammate ids, once each');
+  for (const bad of [-0.1, 1.5, '0.3', NaN, null]) assert.equal(normalize({ desktop: { railY: bad } }).desktop.railY, 0.5, `railY ${bad} falls back`);
   pass('desktop settings: defaults, kept values, junk falls back');
 }
 
@@ -143,10 +144,10 @@ const handlers = Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, as
   const left = fitInto(area, rail.size, rail.place, { edge: 'left' });
   assert.equal(right.x + right.width, area.x + area.width, 'on the right edge itself');
   assert.equal(left.x, area.x, 'on the left edge itself');
-  assert.equal(right.y, area.y + Math.round((area.height - rail.size.height) / 2), 'centred down the edge');
+  assert.deepEqual([right.y, right.height], [area.y, area.height], 'the whole height of the edge, for the strip to move in');
   const short = fitInto({ x: 0, y: 0, width: 1024, height: 600 }, rail.size, rail.place, { edge: 'right' });
   assert.deepEqual([short.y, short.height], [0, 600], 'a short screen gets the whole height');
-  pass('the rail goes on the edge the settings name, centred, and fits a short screen');
+  pass('the rail goes on the edge the settings name, the whole height, and fits a short screen');
 }
 
 console.log(`\n${passed} checks passed`);

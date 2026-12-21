@@ -186,6 +186,7 @@ const DEFAULTS = {
   // nothing is happening; `display` is where they go; `hideShortcut` is an
   // Electron accelerator that hides and shows both, empty for none.
   // `railHidden` is the teammates the person took off the rail, by id.
+  // `railY` is where the rail sits down its edge: 0 the top, 1 the bottom.
   // `x11` runs Conn through XWayland on a Wayland login, read once at start
   // (index.js), since native Wayland cannot place or raise these windows.
   desktop: {
@@ -197,6 +198,7 @@ const DEFAULTS = {
     display: 'primary',
     hideShortcut: 'CommandOrControl+Alt+O',
     railHidden: [],
+    railY: 0.5,
   },
   // Which editor the toolbar button opens. Empty until someone picks one, and
   // ignored if that editor is no longer installed.
@@ -321,6 +323,8 @@ function normalize(raw) {
   if (!['left', 'right'].includes(out.desktop.edge)) out.desktop.edge = DEFAULTS.desktop.edge;
   if (!['primary', 'cursor', 'all'].includes(out.desktop.display)) out.desktop.display = DEFAULTS.desktop.display;
   if (out.desktop.hideShortcut && !isAccelerator(out.desktop.hideShortcut)) out.desktop.hideShortcut = DEFAULTS.desktop.hideShortcut;
+  const railY = out.desktop.railY;
+  out.desktop.railY = typeof railY === 'number' && railY >= 0 && railY <= 1 ? railY : DEFAULTS.desktop.railY;
   const railHidden = out.desktop.railHidden;
   out.desktop.railHidden = Array.isArray(railHidden) ? [...new Set(railHidden.filter((v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v)))] : [];
   // Starting at login only means something while background mode is on.

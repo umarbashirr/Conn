@@ -48,7 +48,7 @@ const ICON = 'size-4 shrink-0 text-fg-3';
 
 function Section({ title, action, children, slot }) {
   return (
-    <section data-session-section={slot} className="mx-2 my-1 flex flex-col gap-0.5 rounded-xl border border-line bg-list px-1 py-2 first:mt-2">
+    <section data-session-section={slot} className="mx-2 my-1 flex flex-col gap-0.5 rounded-xl bg-list px-1 py-2 first:mt-2">
       <div className="flex h-7 items-center px-2 font-semibold text-[13px] text-foreground">
         <span className="flex-1">{title}</span>
         {action}

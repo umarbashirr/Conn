@@ -35,18 +35,20 @@ const KINDS = {
     place: (area, size) => ({ x: area.x + Math.round((area.width - size.width) / 2), y: area.y }),
     focusable: true,
   },
-  /* The teammate rail: a column of faces on the edge the settings name,
-     centred down it, on a canvas wide enough for the floating chat a face
-     opens beside it. Focusable from the start, for the chat's text field.
+  /* The teammate rail: a column of faces on the edge the settings name, on
+     a canvas the work area's full height and wide enough for the floating
+     chat a face opens beside it. The page puts the strip down the edge where
+     its grip was dragged (prefs.railY); the rest of the canvas lets clicks
+     through. Focusable from the start, for the chat's text field.
      It sits on the edge itself, no margin in, because the strip it draws is
      fused to the screen edge and a gap would leave it floating. */
   rail: {
     on: (prefs) => prefs.rail === true,
-    size: { width: 472, height: 720 },
+    size: { width: 472, height: 4320 },
     focusable: true,
     place: (area, size, prefs) => ({
       x: prefs?.edge === 'left' ? area.x : area.x + area.width - size.width,
-      y: area.y + Math.round((area.height - size.height) / 2),
+      y: area.y,
     }),
   },
 };
@@ -147,6 +149,8 @@ const ACTIONS = {
   },
   // Take a teammate off the rail (Settings > Desktop puts it back).
   hideTeammate: { keys: ['teammate'], parse: (a) => (mate(a.teammate) ? { teammate: a.teammate } : null) },
+  // The rail dragged by its grip: where it now sits down the edge, 0 to 1.
+  railY: { keys: ['y'], parse: (a) => (typeof a.y === 'number' && a.y >= 0 && a.y <= 1 ? { y: a.y } : null) },
 };
 
 /* Parse, then run. Anything unknown or malformed is refused before a handler

@@ -3032,6 +3032,10 @@ const desktop = createOverlays({
       if (!hidden.includes(teammate)) send('settings:changed', settings.patch({ desktop: { railHidden: [...hidden, teammate] } }));
       return {};
     },
+    railY: ({ y }) => {
+      send('settings:changed', settings.patch({ desktop: { railY: Math.round(y * 1000) / 1000 } }));
+      return {};
+    },
   },
 });
 settings.on('changed', () => { desktop.sync(); desktop.push(); });

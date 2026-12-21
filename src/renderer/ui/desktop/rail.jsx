@@ -41,7 +41,14 @@ export function TeammateRail() {
   const [open, setOpen] = useState(null); // { id, y, closing }: whose chat, beside which face
   const [hover, setHover] = useState(null); // { id, y }
   const strip = useRef(null);
-  const span = useSpan(strip, !!s && !s.hidden);
+  // Where the strip sits down the edge, 0 to 1: the saved place, or where the
+  // grip is while it is being dragged.
+  const [dragY, setDragY] = useState(null);
+  const saved = s?.prefs?.railY;
+  const railY = dragY ?? (typeof saved === 'number' ? saved : 0.5);
+  const [stripH, setStripH] = useState(0);
+  const offset = stripH ? Math.round((railY - 0.5) * Math.max(0, window.innerHeight - stripH)) : 0;
+  const span = useSpan(strip, !!s && !s.hidden, offset, setStripH);
   const hidden = useMemo(() => new Set(s?.prefs?.railHidden || []), [s?.prefs?.railHidden]);
   const mates = useMemo(() => (s?.team?.teammates || []).filter((t) => !hidden.has(t.id)).map(asTeammate), [s?.team?.teammates, hidden]);
   const shown = open && mates.find((t) => t.id === open.id);
@@ -73,7 +80,18 @@ export function TeammateRail() {
           {card && <Blob key={shown.id} left={left} card={card} y={open.y} closing={!!open.closing} onClosed={settle} />}
         </Liquid>
       )}
-      <Strip left={left} boxRef={strip}>
+      <Strip
+        left={left}
+        boxRef={strip}
+        offset={offset}
+        grip={(
+          <Grip
+            stripH={stripH}
+            y={railY}
+            onStart={() => setOpen(null)}
+            onMove={setDragY}
+            onEnd={(y) => { act('railY', { y }); setDragY(null); }} />
+        )}>
         {mates.map((t) => (
           <Face
             key={t.id}
@@ -159,14 +177,16 @@ const stripPath = (h) => {
   ].join(' ');
 };
 
-// The strip box's top and height in the window, kept as it resizes or moves.
-function useSpan(ref, on) {
+// The strip box's top and height in the window, kept as it resizes or moves
+// (`offset` is where the grip put it).
+function useSpan(ref, on, offset, onHeight) {
   const [span, setSpan] = useState(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!on || !el) return undefined;
     const fit = () => {
       const r = el.getBoundingClientRect();
+      onHeight?.(r.height);
       setSpan((s) => (s && s.top === r.top && s.height === r.height ? s : { top: r.top, height: r.height }));
     };
     const sizes = new ResizeObserver(fit);
@@ -174,7 +194,7 @@ function useSpan(ref, on) {
     window.addEventListener('resize', fit);
     fit();
     return () => { sizes.disconnect(); window.removeEventListener('resize', fit); };
-  }, [ref, on]);
+  }, [ref, on, offset, onHeight]);
   return span;
 }
 
@@ -247,7 +267,63 @@ function Blob({ left, card, y, closing, onClosed }) {
 // A seat on the strip; how it grows and shrinks is .dock-seat in desktop.css.
 const SEAT = 'dock-seat relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full';
 
-function Strip({ boxRef, children }) {
+/* The grip at the top of the strip: drag it to move the rail up or down its
+   edge, where it stays. Double-click puts it back in the middle; with the
+   keyboard, the arrows nudge it and Home and End send it to either end. The
+   pointer is captured for the drag, so the pointer leaving the strip's shape
+   does not drop it. */
+function Grip({ stripH, y, onStart, onMove, onEnd }) {
+  const drag = useRef(null);
+  const room = () => Math.max(1, window.innerHeight - stripH);
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+  const down = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { from: e.clientY, y, last: y };
+    onStart();
+  };
+  const move = (e) => {
+    const d = drag.current;
+    if (!d) return;
+    d.last = clamp(d.y + (e.clientY - d.from) / room());
+    onMove(d.last);
+  };
+  const up = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d) onEnd(d.last);
+  };
+  const key = (e) => {
+    const to = { ArrowUp: y - 0.05, ArrowDown: y + 0.05, Home: 0, End: 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    onEnd(clamp(to));
+  };
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      data-slot="rail-grip"
+      aria-label="Move the rail"
+      aria-orientation="vertical"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(y * 100)}
+      title="Drag to move the rail. Double-click to centre it."
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onDoubleClick={() => onEnd(0.5)}
+      onKeyDown={key}
+      className="group/grip flex h-5 w-full shrink-0 cursor-grab touch-none items-center justify-center outline-none active:cursor-grabbing">
+      <span className="h-1 w-5 rounded-full bg-white/25 transition-all duration-150 group-hover/grip:w-7 group-hover/grip:bg-white/55 group-focus-visible/grip:w-7 group-focus-visible/grip:bg-white/55 group-active/grip:w-8 group-active/grip:bg-white/80" />
+    </div>
+  );
+}
+
+function Strip({ boxRef, offset = 0, grip, children }) {
   const seats = useRef(null);
   const [over, setOver] = useState(false);
   useEffect(() => {
@@ -258,7 +334,8 @@ function Strip({ boxRef, children }) {
     return () => sizes.disconnect();
   }, []);
   return (
-    <div ref={boxRef} data-shape className="relative flex max-h-full shrink-0 flex-col" style={{ width: STRIP_W, paddingBlock: FLARE }}>
+    <div ref={boxRef} data-shape className="relative flex max-h-full shrink-0 flex-col" style={{ width: STRIP_W, paddingBlock: FLARE, top: offset }}>
+      {grip}
       <nav
         ref={seats}
         data-slot="teammate-rail"
