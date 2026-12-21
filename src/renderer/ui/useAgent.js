@@ -872,6 +872,8 @@ export function useAgent() {
               // The Session tab adds these up into the chat's active time.
               ms: msg.duration_ms || 0,
               ...(turnError && { turnError }),
+              // Main's record of the turn (spec 16), opened from the footer.
+              ...(msg.traceId && { trace: msg.traceId }),
             }],
           };
         });
