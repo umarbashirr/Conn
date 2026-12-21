@@ -2287,6 +2287,33 @@ export function useAgent() {
     if (typeof res?.long === 'boolean') setLongContext({ on: res.long, capable: !!res.longCapable });
   }, [models, switchChatTo]);
 
+  /* Backup models (spec 16): main found this chat's model out of reach and
+     named the next one. Once the chat is idle it moves there the way a pick
+     in the picker does, says which model answers now, and sends the last
+     message again. A switch the picker refused leaves the chat as it was. */
+  const fallback = useRef(null);
+  fallback.current = async ({ chat: key, from, to, said } = {}) => {
+    if (!key || !to?.provider) return;
+    let chat = null;
+    for (let i = 0; i < 100; i++) {
+      chat = chatsRef.current.find((c) => c.key === key);
+      if (!chat || !chat.busy) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (!chat || chat.busy) return;
+    const name = (m) => (m.model ? modelName(models, m.model, m.provider) : `${labelOf(m.provider)} (default)`);
+    await serial.current(key, () => pickModel(key, to.model || (to.provider === 'claude' ? 'default' : ''), to.provider));
+    chat = chatsRef.current.find((c) => c.key === key);
+    if (!chat || chat.provider !== to.provider) return;
+    const user = chat.items.findLast((it) => it.kind === 'user' && !it.parent);
+    edit(key, (c) => ({
+      ...c,
+      items: [...c.items, { id: uid('f'), kind: 'note', fallback: true, text: `${name(from)} was ${said || 'unavailable'}. ${name(to)} answers instead.` }],
+    }));
+    if (user) sendTo(key, user.text, user.images || [], { resent: 'retry' });
+  };
+  useEffect(() => conn().agent.onFallback?.((p) => fallback.current?.(p)), []);
+
   // One chat's picks run in the order they were made.
   const changeModel = useCallback((value, provider) => {
     const key = activeRef.current;

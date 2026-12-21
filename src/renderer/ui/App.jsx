@@ -2774,6 +2774,7 @@ function Item({ item, agent, mark, calls, who }) {
   }
 
   if (item.turnError) return <TurnErrorRow item={item} agent={agent} />;
+  if (item.fallback) return <MetaLine data-fallback>{item.text}</MetaLine>;
 
   return (
     <div className={cn('font-mono text-[11px]', item.error ? 'text-destructive' : 'text-fg-3')}>

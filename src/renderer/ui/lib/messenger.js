@@ -85,6 +85,8 @@ export function messengerRows(items, { busy = false, memTurns = null, days = nul
         if (place) { out.push({ kind: place, id: it.id, item: it }); continue; }
       }
       if (it.kind === 'note' && (it.turnError || it.error)) { out.push({ kind: 'error', id: it.id, item: it }); continue; }
+      // A backup model taking over (spec 16) says so in the chat.
+      if (it.kind === 'note' && it.fallback) { out.push({ kind: 'line', id: it.id, item: it }); continue; }
       steps.push(it);
     }
     // A turn with no message (still running, or it only sent a card) keeps
