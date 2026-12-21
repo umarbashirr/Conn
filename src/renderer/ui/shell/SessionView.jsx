@@ -58,6 +58,33 @@ function Section({ title, action, children, slot }) {
   );
 }
 
+/* A long list shows its first rows and "Show N more", so every section stays
+   in view without scrolling past one. A row `keep` picks (a connector that
+   needs you, the step under way) shows folded or not. Opening or folding is
+   remembered per section. One or two past the fold just show. */
+const FOLD_AT = 5;
+const foldKey = (slot) => `conn.session.unfolded.${slot}`;
+function Folded({ slot, items, keep = () => false, children }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(foldKey(slot)) === '1'; } catch { return false; } });
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    try { if (next) localStorage.setItem(foldKey(slot), '1'); else localStorage.removeItem(foldKey(slot)); } catch {}
+  };
+  if (items.length <= FOLD_AT + 2) return items.map(children);
+  const shown = open ? items : items.filter((it, i) => i < FOLD_AT || keep(it));
+  const hidden = items.length - shown.length;
+  return (
+    <>
+      {shown.map(children)}
+      <button type="button" data-session-fold={slot} aria-expanded={open} className={cn(ROW, LINK, 'text-[13px] text-fg-2')} onClick={toggle}>
+        <ChevronRightIcon className={cn(ICON, 'transition-transform', open ? '-rotate-90' : 'rotate-90')} />
+        <span>{open ? 'Show less' : `Show ${hidden} more`}</span>
+      </button>
+    </>
+  );
+}
+
 // A label on the left and what it says on the right; a row with an onClick
 // is a button and gets a chevron.
 function Row({ icon: Icon, label, value, title, onClick, mono }) {
@@ -291,7 +318,7 @@ function Plan({ agent }) {
   const done = plan.entries.filter((e) => e.status === 'completed').length;
   return (
     <Section title="Plan" slot="plan" action={<span className="text-[13px] font-normal tabular-nums text-fg-3">{done}/{plan.entries.length}</span>}>
-      {plan.entries.map((e, i) => {
+      <Folded slot="plan" items={plan.entries} keep={(e) => e.status === 'in_progress'}>{(e, i) => {
         const Icon = e.status === 'completed' ? CircleCheckIcon : e.status === 'in_progress' ? CircleDotIcon : CircleIcon;
         return (
           // eslint-disable-next-line react/no-array-index-key
@@ -302,7 +329,7 @@ function Plan({ agent }) {
             </span>
           </div>
         );
-      })}
+      }}</Folded>
     </Section>
   );
 }
@@ -316,6 +343,8 @@ const MCP_STATE = {
   configured: ['bg-fg-3/50', 'Configured'],
   absent: ['bg-fg-3/50', 'Not in this chat'],
 };
+// Never folded away: these want the person.
+const NEEDS_YOU = new Set(['failed', 'needs-auth']);
 
 // The MCP servers this folder gives a chat, with what the session says of each.
 function Connectors({ onAct }) {
@@ -327,7 +356,7 @@ function Connectors({ onAct }) {
       slot="connectors"
       action={<button type="button" className="rounded px-1 font-normal text-[13px] text-fg-2 transition-colors hover:text-foreground" onClick={manage}>Manage</button>}>
       {!catalog.mcp.length && <div className={cn(ROW, 'text-fg-2')}>No MCP servers</div>}
-      {catalog.mcp.map((m) => {
+      <Folded slot="connectors" items={catalog.mcp} keep={(m) => NEEDS_YOU.has(m.status)}>{(m) => {
         const [dot, word] = MCP_STATE[m.status] || MCP_STATE.configured;
         return (
           <button key={`${m.scope}:${m.name}`} type="button" data-connector={m.name} data-state={m.status} className={cn(ROW, LINK)} onClick={manage} title={m.error || word}>
@@ -336,7 +365,7 @@ function Connectors({ onAct }) {
             <span className="shrink-0 text-[13px] text-fg-2">{word}</span>
           </button>
         );
-      })}
+      }}</Folded>
     </Section>
   );
 }
@@ -348,7 +377,7 @@ function Outputs({ agent, mine }) {
   return (
     <Section title="Outputs" slot="outputs">
       {!files.length && <div className={cn(ROW, 'text-fg-2')}>Nothing written yet</div>}
-      {files.map((f) => {
+      <Folded slot="outputs" items={files}>{(f) => {
         const Icon = f.added && !f.removed ? FileIcon : FilePenIcon;
         const body = (
           <>
@@ -366,7 +395,7 @@ function Outputs({ agent, mine }) {
         return mine
           ? <button key={f.rel} type="button" data-session-file={f.rel} title={f.rel} className={cn(ROW, LINK)} onClick={() => runCommand('openFile', f.rel)}>{body}</button>
           : <div key={f.rel} title={f.rel} className={ROW}>{body}</div>;
-      })}
+      }}</Folded>
     </Section>
   );
 }
