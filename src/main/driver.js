@@ -105,8 +105,10 @@ function claudeBinary() {
 // not on the CLI, and nothing on this machine can see which plan someone is on.
 // Each `since` is the release whose changelog entry added the model.
 const CATALOG = [
+  { value: 'claude-sonnet-5-6', displayName: 'Sonnet 5.6', since: '2.1.354' },
   { value: 'claude-sonnet-5-5', displayName: 'Sonnet 5.5', since: '2.1.284' },
   { value: 'claude-sonnet-5', displayName: 'Sonnet 5' },
+  { value: 'claude-opus-5-6', displayName: 'Opus 5.6', since: '2.1.354' },
   { value: 'claude-opus-5-5', displayName: 'Opus 5.5', since: '2.1.280' },
   { value: 'claude-opus-5', displayName: 'Opus 5', since: '2.1.219' },
   { value: 'claude-fable-5-2', displayName: 'Fable 5.2', since: '2.1.321' },
@@ -145,6 +147,11 @@ const takesThinkingDisplay = (version) => !!version && compareVersions(version, 
 // Those CLIs, and one whose version is unknown, get them on the command line.
 const MCP_INITIALIZE_SINCE = '2.1.326';
 const mcpServersDelivery = (version) => (version && compareVersions(version, MCP_INITIALIZE_SINCE) >= 0 ? 'initialize' : 'argv');
+
+// The same for the inline settings Conn starts a session with. Said outright
+// because the SDK is about to change which one it picks.
+const SETTINGS_INITIALIZE_SINCE = '2.1.327';
+const settingsDelivery = (version) => (version && compareVersions(version, SETTINGS_INITIALIZE_SINCE) >= 0 ? 'initialize' : 'argv');
 
 /* Claude Code names the long-context variant of a model by suffixing its id:
    `opus` is the ordinary window, `opus[1m]` is the million-token one. The CLI
@@ -331,7 +338,8 @@ function standsFor(alias, rows) {
 const versioned = (m) => /^(.+?)(?: with 1M context)?\s+·/.exec(m.description || '')?.[1] || null;
 
 // "Opus 5.5 with 1M context · Best for complex work" -> "Best for complex work".
-const blurb = (m) => /·\s*([^·]+)/.exec(m.description || '')?.[1].trim() || null;
+// Never the price some CLIs put there, which is not what the model is for.
+const blurb = (m) => (m.description || '').split('·').slice(1).map((s) => s.trim()).find((s) => s && !s.startsWith('$')) || null;
 
 const clean = (models) => pickable(models).map((m) => ({
   value: m.value,
@@ -589,7 +597,7 @@ class Driver {
 
 module.exports = {
   Driver, claudeBinary, systemBinary, preferBinary,
-  modelsFor, withCatalog, compareVersions, parseVersion, probeVersion, probeModels, takesThinkingDisplay, mcpServersDelivery,
+  modelsFor, withCatalog, compareVersions, parseVersion, probeVersion, probeModels, takesThinkingDisplay, mcpServersDelivery, settingsDelivery,
   isLong, withLong, withoutLong, hasLong, withVariants,
   endpoint, CATALOG,
 };

@@ -1,7 +1,7 @@
 /* With an old Claude CLI the picker's Default is that CLI's default (Opus 4.8
-   on 2.1.175, while Opus 5.5 is current). The label stays true to what runs,
+   on 2.1.175, while Opus 5.6 is current). The label stays true to what runs,
    the row says which update brings the newer model, the catalogue knows the
-   5.5 models from the releases that added them, and a model the CLI already
+   5.5 and 5.6 models from the releases that added them, and a model the CLI already
    names is not listed a second time from the catalogue.
 
    The rows below are what real CLIs answered to supportedModels(). */
@@ -28,6 +28,13 @@ const CLI_2_1_346 = [
   { value: 'claude-fable-5[1m]', displayName: 'Fable', description: 'Fable 5 · Most capable for your hardest and longest-running tasks · Uses your limits ~2× faster than Opus', resolvedModel: 'claude-fable-5' },
   { value: 'sonnet', displayName: 'Sonnet', description: 'Sonnet 5.5 · Most efficient for simpler tasks', resolvedModel: 'claude-sonnet-5-5' },
   { value: 'haiku', displayName: 'Haiku', description: 'Haiku 5.5 · Fastest for quick answers', resolvedModel: 'claude-haiku-5-5' },
+];
+const CLI_2_1_355 = [
+  { value: 'default', displayName: 'Default (recommended)', description: 'Use the default model (currently Opus 5.6) · $4/$20 per Mtok', resolvedModel: 'claude-opus-5-6' },
+  { value: 'opus', displayName: 'Opus', description: 'Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok', resolvedModel: 'claude-opus-5-6' },
+  { value: 'fable', displayName: 'Fable', description: 'Fable 5.2 · For your toughest challenges · $8/$40 per Mtok', resolvedModel: 'claude-fable-5-2' },
+  { value: 'sonnet', displayName: 'Sonnet', description: 'Sonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok', resolvedModel: 'claude-sonnet-5-6' },
+  { value: 'haiku', displayName: 'Haiku', description: 'Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts over 100k)', resolvedModel: 'claude-haiku-5-5' },
 ];
 
 const failures = [];
@@ -62,13 +69,15 @@ check('the catalogue has the 5.5 models from the releases that added them', () =
   assert.ok(!values('2.1.283').includes('claude-sonnet-5-5') && values('2.1.284').includes('claude-sonnet-5-5'), 'Sonnet 5.5 from 2.1.284');
   assert.ok(!values('2.1.292').includes('claude-haiku-5-5') && values('2.1.293').includes('claude-haiku-5-5'), 'Haiku 5.5 from 2.1.293');
   assert.equal(modelsFor('2.1.293')[0].value, 'claude-sonnet-5-5', 'Sonnet still leads');
+  for (const id of ['claude-opus-5-6', 'claude-sonnet-5-6']) assert.ok(!values('2.1.353').includes(id) && values('2.1.354').includes(id), `${id} from 2.1.354`);
+  assert.equal(modelsFor('2.1.354')[0].value, 'claude-sonnet-5-6', 'the newest Sonnet leads');
 });
 
-check('an old CLI\'s Default stays what it runs and says which update brings Opus 5.5', () => {
+check('an old CLI\'s Default stays what it runs and says which update brings the newest Opus', () => {
   const { models } = driverOn('2.1.175', CLI_2_1_175).current({ refresh: false });
   const row = def(models);
   assert.equal(row.displayName, 'Default (Opus 4.8 (1M context))', 'the label is what 2.1.175 runs');
-  assert.equal(row.blurb, 'Update Claude Code (2.1.175) for Opus 5.5');
+  assert.equal(row.blurb, 'Update Claude Code (2.1.175) for Opus 5.6');
 });
 
 check('an old CLI\'s models are each listed once', () => {
@@ -78,11 +87,18 @@ check('an old CLI\'s models are each listed once', () => {
   for (const n of ['Opus 4.8', 'Opus 4.8 (1M context)', 'Sonnet 4.6', 'Haiku 4.5', 'Opus 4.7', 'Opus 4.6']) assert.ok(list.includes(n), `${n} is offered`);
 });
 
-check('a current CLI shows Opus 5.5 as Default with its own words', () => {
-  const { models } = driverOn('2.1.346', CLI_2_1_346).current({ refresh: false });
-  const row = def(models);
+check('a CLI from before Opus 5.6 keeps its Default and names the update', () => {
+  const row = def(driverOn('2.1.346', CLI_2_1_346).current({ refresh: false }).models);
   assert.equal(row.displayName, 'Default (Opus 5.5)');
-  assert.equal(row.blurb, 'For complex work and everyday tasks');
+  assert.equal(row.blurb, 'Update Claude Code (2.1.346) for Opus 5.6');
+});
+
+check('a current CLI shows Opus 5.6 as Default with no update named, and each model once', () => {
+  const { models } = driverOn('2.1.355', CLI_2_1_355).current({ refresh: false });
+  const row = def(models);
+  assert.equal(row.displayName, 'Default (Opus 5.6)');
+  assert.equal(row.blurb, undefined, 'neither an update nor a price');
+  assert.equal(models.find((m) => m.value === 'opus').blurb, 'For complex work and everyday tasks');
   const list = names(models);
   assert.deepEqual(list.filter((n, i) => list.indexOf(n) !== i), []);
 });
@@ -94,14 +110,14 @@ check('a CLI that names Opus 5.5 without its id gets no second Opus 5.5', () => 
   assert.equal(list.filter((n) => n === 'Sonnet 5.5').length, 1, list.join(', '));
 });
 
-check('a Sonnet default on an old CLI points at Sonnet 5.5', () => {
+check('a Sonnet default on an old CLI points at the newest Sonnet', () => {
   const sonnetFirst = [
     { value: 'default', displayName: 'Default (recommended)', description: 'Sonnet 4.6 · Efficient for routine tasks' },
     ...CLI_2_1_175.slice(1),
   ];
   const row = def(driverOn('2.1.175', sonnetFirst).current({ refresh: false }).models);
   assert.equal(row.displayName, 'Default (Sonnet 4.6)');
-  assert.equal(row.blurb, 'Update Claude Code (2.1.175) for Sonnet 5.5');
+  assert.equal(row.blurb, 'Update Claude Code (2.1.175) for Sonnet 5.6');
 });
 
 for (const dir of tmps) fs.rmSync(dir, { recursive: true, force: true });
