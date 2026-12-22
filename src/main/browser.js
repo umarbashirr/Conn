@@ -691,9 +691,9 @@ class BrowserPane extends EventEmitter {
     }
   }
 
-  /* A capture of the whole page lays it out at its full length and unscaled
-     for as long as it takes, on screen too: in a device frame the page jumped
-     to another size with a gap beside it. A picture of the page as it was
+  /* A capture through the debugger draws the page unscaled for as long as it
+     takes, on screen too, and one of the whole page at its full length: in a
+     device frame the page jumped to another size with a gap beside it. A picture of the page as it was
      stands in front of it until it is drawn right again. Only a web view is
      ever drawn above another one, so the picture is a page of its own. */
   async #covered(fn) {
@@ -889,8 +889,8 @@ class BrowserPane extends EventEmitter {
       // move after the first was lost there.
       const cdp = this.debuggerAttached;
       const send = (type, x, y, buttons) => (cdp
-        ? this.wc.debugger.sendCommand('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 })
-        : (this.wc.sendInputEvent({ type: { mouseMoved: 'mouseMove', mousePressed: 'mouseDown', mouseReleased: 'mouseUp' }[type], x, y, button: 'left', clickCount: 1, ...(buttons && type === 'mouseMoved' ? { modifiers: ['leftbuttondown'] } : {}) }), Promise.resolve()));
+        ? this.wc.debugger.sendCommand('Input.dispatchMouseEvent', { type, ...this.#inView({ x, y }), button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 })
+        : (this.wc.sendInputEvent({ type: { mouseMoved: 'mouseMove', mousePressed: 'mouseDown', mouseReleased: 'mouseUp' }[type], ...this.#inView({ x, y }), button: 'left', clickCount: 1, ...(buttons && type === 'mouseMoved' ? { modifiers: ['leftbuttondown'] } : {}) }), Promise.resolve()));
       // A hidden tab only takes input while it draws, and a woken view stops
       // drawing after one frame. A screencast, acknowledged frame by frame,
       // keeps it drawing for the length of the drag (as a recording does).
@@ -982,11 +982,35 @@ class BrowserPane extends EventEmitter {
     return b.x >= w || b.y >= h || b.x + b.width <= 0 || b.y + b.height <= 0;
   }
 
+  // Two frames at one width. A pane just opened again draws a few while the
+  // page is still laid out at no size, with every element somewhere else.
   #drawn() {
     return this.#js(`Promise.race([
-      new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))),
+      new Promise((r) => {
+        let was = 0;
+        const frame = () => {
+          if (innerWidth > 1 && innerWidth === was) return r(true);
+          was = innerWidth;
+          requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }),
       new Promise((r) => setTimeout(() => r(false), 2000)),
     ])`);
+  }
+
+  /* Where a point of the page is in its view, which is what sendInputEvent
+     and the debugger both take. A page with a size of its own is drawn scaled
+     to the frame, so its button at 857 is at 278 there, and a press sent to
+     857 landed far from it. A borrowed view is laid out unscaled (#awake). */
+  #inView({ x, y }) {
+    const k = this.viewport && !this.borrowed ? this.#scale() : 1;
+    return { x: Math.round(x * k), y: Math.round(y * k) };
+  }
+
+  #scale() {
+    const frame = this.bounds?.width;
+    return frame > 0 ? frame / this.viewport.width : 1;
   }
 
   /* A double or triple click is that many presses, each counting up, the
@@ -996,7 +1020,7 @@ class BrowserPane extends EventEmitter {
      the page's handlers with shiftKey and ctrlKey set. */
   async #press(target, { button = 'left', clickCount = 1, modifiers = [], x, y }) {
     const p = await this.#where(target || { x, y }, 'click');
-    const base = { x: p.x, y: p.y, button, modifiers: [...modifiers] };
+    const base = { ...this.#inView(p), button, modifiers: [...modifiers] };
     const n = Math.max(1, Math.min(3, Math.floor(Number(clickCount) || 1)));
     this.wc.sendInputEvent({ type: 'mouseMove', ...base });
     for (let i = 1; i <= n; i++) {
@@ -1004,13 +1028,13 @@ class BrowserPane extends EventEmitter {
       this.wc.sendInputEvent({ type: 'mouseUp', ...base, clickCount: i });
     }
     await sleep(120);
-    return { ok: true, clicked: target || `${p.x},${p.y}`, at: base };
+    return { ok: true, clicked: target || `${p.x},${p.y}`, at: { ...base, ...p } };
   }
 
   async hover(target) {
     return this.#awake(async () => {
       const p = await this.#js(`window.__conn.point(${JSON.stringify(target)}, "move")`);
-      this.wc.sendInputEvent({ type: 'mouseMove', x: Math.round(p.x), y: Math.round(p.y) });
+      this.wc.sendInputEvent({ type: 'mouseMove', ...this.#inView(p) });
       await sleep(80);
       return { ok: true };
     });
@@ -1122,15 +1146,27 @@ class BrowserPane extends EventEmitter {
     }
   }
 
-  // The visible page, or `clip` of it. A woken view is read through the
-  // debugger, which asks the renderer for a frame rather than copying one the
-  // compositor may not have yet.
+  /* The visible page, or `clip` of it, a box in the page's own pixels. A woken
+     view is read through the debugger, which asks the renderer for a frame
+     rather than copying one the compositor may not have yet. So is a page with
+     a size of its own: the view shows it scaled to the frame, and a copy of the
+     view is a 1280 page at 415, with nothing where the page says a box is. */
   async #grab(clip, woken) {
-    if (!woken) return this.wc.capturePage(clip);
-    const res = await this.wc.debugger.sendCommand('Page.captureScreenshot', {
-      format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}),
+    if (!woken && !(this.viewport && this.debuggerAttached)) return this.wc.capturePage(clip);
+    const res = await this.#covered(() => this.wc.debugger.sendCommand('Page.captureScreenshot', { format: 'png' }));
+    const image = nativeImage.createFromBuffer(Buffer.from(res.data, 'base64'));
+    if (!clip) return image;
+    // Cut from the whole, in the picture's pixels, which a device's density
+    // makes more of than the page's.
+    const { width, height } = image.getSize();
+    const k = width / (this.viewport || this.box).width;
+    const x = Math.min(width - 1, Math.round(clip.x * k));
+    const y = Math.min(height - 1, Math.round(clip.y * k));
+    return image.crop({
+      x, y,
+      width: Math.max(1, Math.min(width - x, Math.round(clip.width * k))),
+      height: Math.max(1, Math.min(height - y, Math.round(clip.height * k))),
     });
-    return nativeImage.createFromBuffer(Buffer.from(res.data, 'base64'));
   }
 
   // `clip` is a box in the viewport, { x, y, w, h }, for an area picked by hand.
@@ -1215,8 +1251,7 @@ class BrowserPane extends EventEmitter {
      comes out cropped and a phone size leaves a gutter. */
   async #emulate() {
     const { width, height } = this.viewport;
-    const frame = this.bounds?.width;
-    const scale = frame > 0 ? frame / width : 1;
+    const scale = this.#scale();
     await this.wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
       width, height, deviceScaleFactor: this.emulation?.deviceScaleFactor || 0, mobile: !!this.emulation?.mobile, scale,
     });

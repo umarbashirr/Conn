@@ -22,6 +22,7 @@
 
    Images are counted as the model reads them: w*h/750 tokens after fitting
    the long side to 1568. Needs a built renderer: `npx vite build`. */
+// Run for a change to 'src/main/browser.js' or 'src/main/tools.js' (check.mjs).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
