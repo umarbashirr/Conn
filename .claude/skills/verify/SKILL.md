@@ -7,6 +7,26 @@ description: Boot Conn, the Electron app that puts a terminal, an agent chat and
 
 `drive.mjs` in this folder boots one Conn instance and drives it. Every instance gets its own HOME, user-data dir and debug ports, so any number can run at once. By default no real agent runs. You play the agent with `say`, `perm` and `invoke`, and you play the user with `click`, `key` and `type`. With `--claude` the real claude CLI runs instead, against a scripted stand-in for the Messages API. See A real Claude turn.
 
+## The short way
+
+Most proofs need three commands, in this order.
+
+1. `npx vite build`, only when something under `src/renderer` or `src/shared` changed.
+2. `node scripts/check.mjs`. It runs the checks the changed files reach, side by side and with no screen, and says which failures are yours. `--list` names them without running. Do not pick checks by hand, and do not run `--all` unless the change reaches everywhere.
+3. One `do` run that drives the feature that changed. It boots a hidden instance, runs every line of stdin as a step, and stops the instance, whatever happens.
+
+```
+node .claude/skills/verify/drive.mjs do <<'STEPS'
+say "On it." --open --prompt "Fix the header"
+until "document.querySelector('[data-slot=chat-title]')?.innerText === 'Fix the header'"
+shot --out /tmp/verify-evidence/title.png
+STEPS
+```
+
+A step is any command below except `boot`, `stop` and `sessions`, quoted as a shell would, without `--session`. Two more exist only here: `until <expression>` waits for it to be true (`--main` and `--float` as for `js`, `--timeout <ms>`, 10 seconds by default) and fails if it never is, and `wait <ms>`. The run stops at the first step that fails and exits 1. `do` takes boot's options, such as `--claude`, and with `--session <session>` it uses an instance that is already up and leaves it up. Each separate command costs about a second to start, so put the steps in one `do` rather than one command each.
+
+Prove the thing that changed, in the state where it was wrong. A run that only opens the shop page or drags a divider proves nothing about another change. `scripts/verify-skill-check.mjs` tests this driver and nothing else, so run it only when a file in this folder changed; `check.mjs` picks it then. Do not make a recording unless the person asks for one.
+
 All commands run from the repo root as `node .claude/skills/verify/drive.mjs <command>`.
 
 This skill runs on Linux only. `stop`, `doctor` and `sessions` read `/proc` to find an instance's processes, and nothing here has been tried on macOS or Windows.
@@ -38,7 +58,7 @@ Copy the `session` path. Every other command needs it as `--session <path>`. She
 
 The instance has one open project, `shop`, a copy of `fixtures/shop` that is also a committed git repo. The window is 1440 by 900. Boot options:
 
-- `--xvfb` runs the window on a hidden X display, so nothing appears on the person's screen. Rendering is in software, and screenshots look the same as from a normal boot. Use it when you run many instances.
+- `--screen` opens the window on the person's own screen. Use it only when they ask to watch. Every other run is on a hidden X display (`xvfb-run`), so nothing appears in front of them. Rendering there is in software, and screenshots look the same. `--xvfb`, the old way to ask for that, is still accepted.
 - `--root <checkout>` boots a different checkout, such as a trunk worktree, with this same driver.
 - `--claude` runs Conn's real Claude session and the claude CLI from your PATH, pointed at `claude-api.mjs` in this folder. No account is used. See A real Claude turn.
 - `--onboarding` opens on first-run setup, the way a new install does. Without it the throwaway HOME's settings mark setup done, so a run starts at the app.
@@ -65,7 +85,7 @@ Pass the instance with `--session <session>` on each command below.
 | `perm [tool]` | Announces a tool call and asks permission for it, like the agent does. The tool is `Edit`, `Write` or `Bash`. `--input <json>`, `--id <id>`, `--agent <json>` and `--bare` (no call row) adjust it. Prints the permission id. |
 | `decided [id]` | With an id, prints the decision the app sent back (`allow`, `always` or `deny`) and exits 1 if there is none after 3 seconds. Without one, prints every decision. |
 | `invoke <tool> [json]` | Calls one browser tool as the agent would. The second argument is one JSON object of the tool's arguments, and it is left out when the tool takes none. See Browser tools. `--actor <json>` acts as a subagent. |
-| `click <target>` | A real mouse click. A bare name matches a visible button, link, tab or menu item by its text, `aria-label` or title. `css=<selector>` and `xy=<x>,<y>` also work. It waits up to 3 seconds for the target. The target is looked for in the window, then in the floating chat box (see Full width), and the keyboard moves into whichever it lands in. `--native` clicks through the X server instead, so the window system picks the view under the pointer the way it does for a person. It needs an instance booted with `--xvfb`, and `python3`. |
+| `click <target>` | A real mouse click. A bare name matches a visible button, link, tab or menu item by its text, `aria-label` or title. `css=<selector>` and `xy=<x>,<y>` also work. It waits up to 3 seconds for the target. The target is looked for in the window, then in the floating chat box (see Full width), and the keyboard moves into whichever it lands in. `--native` clicks through the X server instead, so the window system picks the view under the pointer the way it does for a person. It needs a hidden instance, and `python3`. |
 | `hover <target>` | Moves the mouse onto the target without clicking, with the same targets as `click`. Use it to show what a row shows on hover. |
 | `drag <x0> <y0> <x1> <y1>` | A real mouse drag. It presses at the first point, moves to the second in 20 steps, and releases, all as mouse events. Use it on dividers, for example `drag 944 450 824 450` pulls the column divider 120 px left. Find a divider with `js "[...document.querySelectorAll('[role=separator]')].map((e) => JSON.stringify(e.getBoundingClientRect()))"`. |
 | `key <chord>` | A real key press, such as `Ctrl+Shift+B`, `Enter`, `Escape` or `Alt+Down`. It goes where the keyboard is: the floating chat box when it has focus, else the window. |
@@ -207,7 +227,7 @@ Typed into the composer, the steps go on one line separated by ` ;; `, because `
 To show a plain prompt in the chat while the turn still follows a script, as for a screenshot, write the steps one per line to `<session>/script.txt` and type any prompt. The stand-in reads that file in place of every prompt until you delete it. The stand-in answers a step in milliseconds, so put a `wait` between steps when you want to catch the turn mid-way. `record` cannot draw the browser pane's page while the agent is driving it (those frames come out black), so for a GIF of a turn take `shot`s at each stage instead.
 
 ```
-node .claude/skills/verify/drive.mjs boot --xvfb --claude
+node .claude/skills/verify/drive.mjs boot --claude
 node .claude/skills/verify/drive.mjs js --session <session> "document.querySelector('#composer [contenteditable=\"true\"]').focus()"
 node .claude/skills/verify/drive.mjs type --session <session> "edit index.html: <h1>Your cart</h1> => <h1>Your basket</h1>" --enter
 node .claude/skills/verify/drive.mjs click --session <session> Allow
@@ -253,7 +273,7 @@ node .claude/skills/verify/drive.mjs stop --session <session>
 
 It prints `stopped` and exits 0 when the instance is gone. If a process survives `SIGKILL` it exits 1 and names the process ids, and the session folder stays.
 
-Run it when you finish and after every failed attempt. It ends every process that belongs to the instance and deletes the session folder, which holds the HOME, the user-data dir and the project copy. Screenshots and videos you saved elsewhere stay. For an instance booted with `--xvfb` it also removes the `xvfb-run.*` folder in the temp dir that the instance's own Xvfb names, which killing `xvfb-run` leaves behind.
+Run it when you finish and after every failed attempt. It ends every process that belongs to the instance and deletes the session folder, which holds the HOME, the user-data dir and the project copy. Screenshots and videos you saved elsewhere stay. For a hidden instance it also removes the `xvfb-run.*` folder in the temp dir that the instance's own Xvfb names, which killing `xvfb-run` leaves behind.
 
 `stop` works in two steps. It first signals the whole process group that `boot` started, `SIGTERM` and then `SIGKILL`, so Electron, its helpers and a terminal's jobs go together. It does that only while the group's leader has this session's `--user-data-dir` on its command line, so a hand-edited state file cannot aim the signal at another group. It then looks for stragglers and signals them by pid. The app launches provider agents into process groups of their own, and Codex starts a `git fetch` at startup that can outlive the app and keep a debug port bound, so a group kill alone misses them.
 

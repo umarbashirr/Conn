@@ -56,7 +56,9 @@ await check('no value is carried out of a state update in useAgent', () => {
     const update = /(set[A-Z]\w*|edit)\(\w*,?\s*\(?\w*\)? =>/.exec(after);
     if (update && new RegExp(`\\b${m[1]}\\s*=[^=>]`).test(after.slice(update.index))) bad.push(`${i + 1}: ${l.trim()}`);
   });
-  assert.deepEqual(bad.filter((b) => !/let st = /.test(b)), []);
+  // `st` is a stream's own state, and sendTo's `chat` is set beside its edits,
+  // never inside one.
+  assert.deepEqual(bad.filter((b) => !/let (st = |chat = committed)/.test(b)), []);
 });
 
 await check('the newest segment learns its session, and what is written comes from that state', () => {
@@ -301,7 +303,7 @@ await check('a pick names its CLI, and the name alone is only a fallback', () =>
   assert.ok(/onPick\(long && all\.has\(m\.value \+ LONG\) \? m\.value \+ LONG : m\.value, m\.provider\)/.test(composer), 'the picker hands over the row\'s CLI');
   const main = fs.readFileSync(path.join(ROOT, 'src/main/index.js'), 'utf8');
   assert.ok(/const nextProvider = isProviderId\(picked\) \? picked :/.test(main), 'main takes the CLI it is given');
-  assert.equal((agentSource.match(/agent\.setModel\([^)]*\)/g) || []).filter((c) => !/, want\)$/.test(c)).length, 0, 'every pick passes its CLI to main');
+  assert.equal((agentSource.match(/agent\.setModel\([^)]*\)/g) || []).filter((c) => !/, (want|'claude')\)$/.test(c)).length, 0, 'every pick passes its CLI to main');
 });
 
 await check('a refused switch puts back what the next session starts on, busy or not', () => {
@@ -383,7 +385,13 @@ await check('the phone cache stamp for a transcript on disk is its size and time
   assert.notEqual(history.stamp(cwd, A), one, 'a write in the same second still moves the size');
   assert.equal(history.stamp(cwd, 'zzzzzzzz-none'), null);
   const main = fs.readFileSync(path.join(ROOT, 'src/main/index.js'), 'utf8');
-  assert.ok(/agent\.on\('message', \(m\) => \{\n    wrote\(agent\.sessionId\);/.test(main), 'every message a session sends here moves its stamp');
+  // A running command's output so far is not in the transcript, so it alone
+  // may leave before the stamp moves.
+  const heard = main.slice(main.indexOf("agent.on('message', (m) => {"));
+  const before = heard.slice(0, heard.indexOf('wrote(agent.sessionId);'));
+  assert.ok(before.length < 2500, 'the message handler moves the stamp');
+  assert.equal((before.match(/\breturn;/g) || []).length, 1, 'every other message a session sends here moves its stamp');
+  assert.match(before, /if \(m\?\.type === 'tool_output'\) \{[^}]*\}?[^}]*return;/);
 });
 
 await check('a phone message is ok only once the window has it, and an error otherwise', async () => {

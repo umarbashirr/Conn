@@ -1,5 +1,5 @@
 /* The verify skill, run for real. Two instances boot at once on throwaway
-   HOMEs, one on the screen and one under Xvfb, and must not share a port or a
+   HOMEs, both hidden (`--screen` puts the first on the real one), and must not share a port or a
    data dir. Each must paint a window the skill can photograph, and say, perm
    and click must reach the app and its main process. With the preview open on
    the shop page, a shot and a recording must hold the page's pixels inside
@@ -157,7 +157,7 @@ async function main() {
   const strays = [];
   const servers = [];
   try {
-    const booted = await Promise.allSettled([boot(), boot({ xvfb: true })]);
+    const booted = await Promise.allSettled([boot({ xvfb: !process.argv.includes('--screen') }), boot()]);
     sessions.push(...booted.filter((r) => r.status === 'fulfilled').map((r) => r.value));
     const failed = booted.find((r) => r.status === 'rejected');
     if (failed) throw failed.reason;

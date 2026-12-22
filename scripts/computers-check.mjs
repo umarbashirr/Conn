@@ -254,7 +254,8 @@ await check('minor-vnc-password-not-in-the-environment', () => {
   const args = runArgs({ key: ID, mounts: MOUNT, image: 'i' });
   const envs = flag(args, '--env');
   assert.ok(!envs.some((e) => e.startsWith('CONN_VNC_PASSWORD')), 'the password is not named at all');
-  assert.deepEqual(envs.filter((e) => !e.startsWith('CONN_')), [], 'nothing of the host environment is named');
+  // The person's time zone is the one thing given on purpose, for the clock.
+  assert.deepEqual(envs.filter((e) => !/^(CONN_|TZ=)/.test(e)), [], 'nothing else of the host environment is named');
 });
 
 // ------------------------------------------------------------ lifecycle
@@ -1069,9 +1070,11 @@ await check('finding-4-acp-trusts-names-not-titles', async () => {
 
 await check('computer-instructions', () => {
   const text = computerInstructions('mcp__conn__');
-  for (const bit of [/own Linux computer/, /Chromium/, /sign-ins persist/, /\/workspace/, /mcp__conn__computer_screenshot/, /Ask the person before paying/, /preview browser/]) {
+  for (const bit of [/own Linux computer/, /Chromium/, /sign-ins persist/, /\/workspace/, /mcp__conn__computer_screenshot/, /Ask the person before paying/, /Do web tasks there, in its Chromium/]) {
     assert.match(text, bit);
   }
+  // It has no pane tools, and once told of the pane it browsed there.
+  assert.doesNotMatch(text, /preview browser/);
   const agent = fs.readFileSync(path.join(ROOT, 'src/main/agent.js'), 'utf8');
   assert.match(agent, /this\.computer \? COMPUTER_INSTRUCTIONS : ''/, 'Claude appends them');
   const index = fs.readFileSync(path.join(ROOT, 'src/main/index.js'), 'utf8');

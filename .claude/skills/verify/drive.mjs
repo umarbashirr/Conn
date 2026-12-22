@@ -242,8 +242,13 @@ async function claudeApi(s) {
   };
 }
 
-export async function boot({ root = ROOT, xvfb = false, claude = false, onboarding = false, noAgents = false, tours = false } = {}) {
+const hasXvfb = () => (process.env.PATH || '').split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, 'xvfb-run')));
+
+// Hidden unless asked for: a test that opens its window on the person's screen
+// takes the screen and the keyboard from what they are doing.
+export async function boot({ root = ROOT, xvfb = true, claude = false, onboarding = false, noAgents = false, tours = false } = {}) {
   if (!fs.existsSync(path.join(root, 'build', 'renderer', 'index.html'))) throw new Error('no renderer build: run `npx vite build` first');
+  if (xvfb && !hasXvfb()) throw new Error('xvfb-run is not installed, and a run is hidden by default: install xvfb, or boot with --screen to use the real screen');
   const began = Date.now();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conn-verify-'));
   const s = { dir, root, driver: HERE, startedAt: new Date().toISOString(), home: path.join(dir, 'home'), project: path.join(dir, 'shop'), userData: path.join(dir, 'userdata'), claude, xvfb };
@@ -307,13 +312,17 @@ export async function boot({ root = ROOT, xvfb = false, claude = false, onboardi
     const ready = await until(() => { alive(); return page(s, (c) => c.run('!!window.connChat')).catch(() => false); }, 45000);
     if (!ready) throw new Error('the chat never mounted');
     // The boot splash stays up at least 3 s and takes every click until it
-    // starts to fade (src/renderer/ui/main.jsx).
+    // starts to fade (src/renderer/ui/main.jsx). The app under it is ready, so
+    // only a run that is about what follows the splash waits it out.
+    if (!onboarding && !tours) await page(s, (c) => c.run(`document.querySelector('#boot')?.remove()`));
     const unveiled = await until(() => page(s, (c) => c.run(`!document.querySelector('#boot:not(.bs-out)')`)).catch(() => false), 15000);
     if (!unveiled) throw new Error('the boot splash never went away');
     await evaluate(s, standIn(claude), { main: true });
     // The app's window, not a desktop overlay (src/main/overlays.js).
     await evaluate(s, 'electron.BrowserWindow.getAllWindows().find((w) => /index\\.html/.test(w.webContents.getURL())).setContentSize(1440, 900)', { main: true });
-    await sleep(1000);
+    // Laid out at that size, and still for a moment after.
+    await until(() => page(s, (c) => c.run('Math.abs(outerWidth - 1440) < 3')).catch(() => false), 1000, 50);
+    await sleep(300);
   } catch (e) {
     await stop(s).catch(() => {});
     throw e;
@@ -367,7 +376,7 @@ export async function doctor(s, { root = s?.root || ROOT } = {}) {
     need(source <= newestFile(path.join(root, 'build', 'renderer')).mtime, `build/renderer is older than ${path.relative(root, file)}; run \`npx vite build\``);
   });
   await row('electron-installed', () => createRequire(path.join(root, 'package.json'))('electron'));
-  await row('display', () => need(process.env.DISPLAY || process.env.WAYLAND_DISPLAY, 'no DISPLAY; boot with --xvfb'));
+  await row('display', () => need(hasXvfb() || process.env.DISPLAY || process.env.WAYLAND_DISPLAY, 'no xvfb-run and no screen; install xvfb'));
   await row('ffmpeg-for-record', () => { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); });
   await row('sharp-for-the-preview', () => { sharpOf({ root }); });
   if (s) {
@@ -549,7 +558,7 @@ async function locate(s, target, wait, verb) {
    views a point belongs to. Hidden displays only, since on a real one it
    would move the person's own mouse. */
 async function nativeClick(s, c, hit) {
-  if (!s.xvfb) throw new Error('--native needs an instance booted with --xvfb');
+  if (!s.xvfb) throw new Error('--native needs a hidden instance, one booted without --screen');
   const inMain = (expression) => evaluate(s, expression, { main: true });
   const display = await inMain('globalThis.__display()');
   const origin = await inMain('globalThis.__contentOrigin()');
@@ -783,7 +792,7 @@ export async function record(s, { seconds = 10, out = path.join(SHOTS, `${path.b
   return out;
 }
 
-const BOOLEAN = new Set(['smoke', 'xvfb', 'claude', 'open', 'bare', 'main', 'float', 'enter', 'no-preview', 'native']);
+const BOOLEAN = new Set(['smoke', 'xvfb', 'screen', 'claude', 'open', 'bare', 'main', 'float', 'enter', 'no-preview', 'native']);
 
 function parse(argv) {
   const pos = [];
@@ -801,9 +810,82 @@ function parse(argv) {
 
 const stdin = async () => { let t = ''; for await (const c of process.stdin) t += c; return t; };
 
+// --xvfb is what a hidden run was asked for with before it was the default.
+const bootFlags = (flags) => ({
+  xvfb: !flags.screen, claude: !!flags.claude, onboarding: !!flags.onboarding, noAgents: !!flags['no-agents'], tours: !!flags.tours,
+  ...(flags.root && { root: path.resolve(flags.root) }),
+});
+
+// One step per line, its words split and quoted the way a shell does it.
+export function words(line) {
+  const out = [];
+  let cur = null;
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      else if (ch === '\\' && quote === '"' && /["\\]/.test(line[i + 1] || '')) cur += line[++i];
+      else cur += ch;
+    } else if (ch === '"' || ch === "'") { quote = ch; cur ??= ''; }
+    else if (ch === '\\' && i + 1 < line.length) cur = (cur ?? '') + line[++i];
+    else if (/\s/.test(ch)) { if (cur !== null) { out.push(cur); cur = null; } }
+    else cur = (cur ?? '') + ch;
+  }
+  if (quote) throw new Error(`unclosed ${quote} in: ${line}`);
+  if (cur !== null) out.push(cur);
+  return out;
+}
+
+// Steps only a list of steps has a use for.
+const STEPS = {
+  async wait({ pos }) { await sleep(Number(pos[1]) || 0); },
+  // Until the expression is true, or the step fails.
+  async until({ s, pos, flags }) {
+    const ms = Number(flags.timeout) || 10000;
+    const hit = await until(() => evaluate(s, pos[1], { main: !!flags.main, float: !!flags.float, awaitPromise: true }).catch(() => false), ms, 100);
+    if (!hit) throw new Error(`still not true after ${ms} ms: ${pos[1]}`);
+  },
+};
+const NOT_STEPS = new Set(['boot', 'stop', 'sessions', 'do']);
+
+/* A whole test in one process: every line of stdin is one of the commands
+   below, run in order until one fails. Without --session it boots an instance
+   for the run and stops it after, whatever happened. */
+async function runSteps({ s: given, flags }) {
+  const lines = (await stdin()).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  const steps = lines.map((line) => {
+    const a = parse(words(line));
+    const run = STEPS[a.pos[0]] || (!NOT_STEPS.has(a.pos[0]) && COMMANDS[a.pos[0]]);
+    if (!run) throw new Error(`not a step: ${line}`);
+    if (a.pos[1] === '-') throw new Error(`a step has no stdin of its own: ${line}`);
+    return { line, a, run };
+  });
+  if (!steps.length) throw new Error('do reads its steps from stdin, one per line');
+  const s = given || await boot(bootFlags(flags));
+  if (!given) console.log(`ready ${s.bootMs}ms ${s.dir}`);
+  try {
+    for (const { line, a, run } of steps) {
+      const began = Date.now();
+      console.log(`> ${line.length > 160 ? `${line.slice(0, 160)}...` : line}`);
+      try {
+        await run({ ...a, s });
+        if (process.exitCode) throw new Error('the step reported a failure');
+      } catch (e) {
+        throw new Error(`${e.message}\n  at step: ${line}`);
+      }
+      const ms = Date.now() - began;
+      if (ms > 1000) console.log(`  (${ms}ms)`);
+    }
+  } finally {
+    if (!given) await stop(s);
+  }
+}
+
 const COMMANDS = {
+  do: runSteps,
   async boot({ flags }) {
-    const s = await boot({ xvfb: !!flags.xvfb, claude: !!flags.claude, onboarding: !!flags.onboarding, noAgents: !!flags['no-agents'], tours: !!flags.tours, ...(flags.root && { root: path.resolve(flags.root) }) });
+    const s = await boot(bootFlags(flags));
     console.log(`ready inspect=${s.inspect} cdp=${s.cdp} boot=${s.bootMs}ms\nsession ${s.dir}\nproject ${s.project}`);
   },
   async doctor({ s, flags }) {
@@ -870,7 +952,7 @@ const COMMANDS = {
 };
 
 async function smoke({ flags }) {
-  const s = await boot({ xvfb: !!flags.xvfb });
+  const s = await boot(bootFlags(flags));
   try {
     console.log(`ready inspect=${s.inspect} cdp=${s.cdp} boot=${s.bootMs}ms`);
     console.log(`png ${await shot(s, flags.out || path.join(SHOTS, `smoke-${path.basename(s.dir)}.png`))}`);
@@ -887,7 +969,7 @@ async function cli(argv) {
   const dir = a.flags.session || process.env.CONN_VERIFY_SESSION;
   if (!['boot', 'sessions'].includes(name)) {
     if (dir) a.s = load(path.resolve(dir));
-    else if (name !== 'doctor') throw new Error('name the instance with --session <dir>, the path boot printed');
+    else if (!['doctor', 'do'].includes(name)) throw new Error('name the instance with --session <dir>, the path boot printed');
   }
   return COMMANDS[name](a);
 }
