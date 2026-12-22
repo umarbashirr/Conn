@@ -25,6 +25,8 @@ const SUMMARY = {
   Grep: (i) => i.pattern,
   WebFetch: (i) => i.url,
   WebSearch: (i) => i.query,
+  // An MCP server asking for a page to be opened, or for a yes.
+  MCP: (i) => i.url || i.message,
   Agent: (i) => i.description,
   Task: (i) => i.description,
   // Which earlier items of this chat it asked for.

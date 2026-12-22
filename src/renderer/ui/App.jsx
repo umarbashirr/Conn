@@ -8,7 +8,7 @@ import { Conversation, ConversationContent, useTurnPin } from '@/components/ai-e
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from '@/components/ai-elements/message';
 import { DiffView, FileDiffs } from '@/components/diff-view';
 import { RawOutput, TestResults, TestSummary } from '@/components/test-results';
-import { BatchSteps, BrowserStrip, InputFields, InputFold, PermMark, ShownShot, Thumb, ToolOutput, ToolRow, ToolStrip } from '@/components/tool-row';
+import { LiveOutput, BatchSteps, BrowserStrip, InputFields, InputFold, PermMark, ShownShot, Thumb, ToolOutput, ToolRow, ToolStrip } from '@/components/tool-row';
 import { browserSentence, browserShots, isBrowser } from '@/lib/browser-steps';
 import { AgentRow } from '@/components/agent-row';
 import { PlanRow } from '@/components/plan-row';
@@ -595,7 +595,7 @@ export default function App() {
         ...a,
         { id: `el${Date.now()}`, kind: 'element', hit, shotPath, note: hit.note || '' },
       ]);
-    window.sendToAgent = (t) => agent.send(t);
+    window.sendToAgent = (t, opts) => agent.send(t, [], opts);
     window.connChat = {
       open: (chat) => { showChat(); return agent.open(chat); },
       // The spaces rail's Chats: back from whichever page is up.
@@ -873,8 +873,8 @@ export default function App() {
   // Offered once the turn has ended and the box is empty: typing anything means
   // the person already knows what comes next.
   const steps = useMemo(
-    () => (empty || agent.busy || agent.queued.length ? [] : nextSteps(agent.items, { mode: agent.mode })),
-    [empty, agent.busy, agent.queued.length, agent.items, agent.mode],
+    () => (empty || agent.busy || agent.queued.length ? [] : nextSteps(agent.items, { mode: agent.mode, guess: agent.suggestion })),
+    [empty, agent.busy, agent.queued.length, agent.items, agent.mode, agent.suggestion],
   );
   const shownSteps = text.trim() ? [] : steps;
   const takeStep = (step) => {
@@ -1706,6 +1706,11 @@ function TurnHead({ who, at }) {
 
 const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+// How long a command runs before its output opens by itself.
+const LIVE_AFTER_MS = 2000;
+// A command still running that has printed something.
+const liveOf = (item) => !!item.live && item.state === 'input-available';
+
 /* A turn's working, as one quiet line at prose size with a trailing `›`, the
    way Claude Desktop says it ("Ran 2 commands ›"). Shut, it says how much of
    what; open, the rows it stands for are drawn under it as they always were,
@@ -1713,7 +1718,8 @@ const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric',
    now, with the spinner inline. Status rides on the line in its own tone, so
    folding never hides it: "Blocked" while a card waits on the person (the card
    itself always shows, under the line), "Denied" for a call they refused, and
-   the count of calls that failed. */
+   the count of calls that failed. A command that is taking its time shows its
+   output under the line as it comes, since the row it belongs to is folded. */
 function FoldLine({ turn, open, onToggle, blocked = false }) {
   const live = turn.live && turn.items.some((it) => it.kind === 'tool' && (it.state === 'input-streaming' || it.state === 'input-available'));
   // A turn that only used the browser says what it did there, present tense
@@ -1722,6 +1728,7 @@ function FoldLine({ turn, open, onToggle, blocked = false }) {
   const tools = turn.items.filter((it) => it.kind === 'tool' || it.kind === 'agent');
   const browsing = tools.length > 0 && tools.every(isBrowser);
   const doing = live && !browsing && !blocked ? doingNow(turn.items) : '';
+  const slow = !open && live ? turn.items.findLast((it) => liveOf(it) && Date.now() - it.at > LIVE_AFTER_MS) : null;
   const failed = failedIn(turn.items);
   const denied = deniedIn(turn.items);
   // A turn whose only call was refused names that call, since nothing ran.
@@ -1752,6 +1759,7 @@ function FoldLine({ turn, open, onToggle, blocked = false }) {
           className={cn('-ml-0.5 size-4 shrink-0 text-fg-3 transition-transform duration-(--dur-fast) group-hover/fold:text-fg-2 motion-reduce:transition-none', open && 'rotate-90')} />
       </button>
       {!open && shown && <ShownShot block={shown} className="ml-0" />}
+      {slow && <LiveOutput key={slow.id} text={slow.live} />}
     </div>
   );
 }
@@ -2621,7 +2629,9 @@ function Item({ item, agent, mark, calls, who }) {
           // "Read 6 earlier items" says what came back better than a verb and the tool's name.
           title={label === 'conn_thread_read' ? threadReadTitle(item.state, item.output) : historyTitle(label, item.state, item.output)}
           thumb={images.at(-1) ?? null}
-          defaultOpen={item.state === 'output-error' || !!run?.failed || !!recording}
+          // A command that is taking its time opens onto its output, and shuts
+          // again when it is done.
+          defaultOpen={item.state === 'output-error' || !!run?.failed || !!recording || (liveOf(item) && Date.now() - item.at > LIVE_AFTER_MS)}
           right={(
             <>
               {run && <TestSummary run={run} />}
@@ -2649,6 +2659,7 @@ function Item({ item, agent, mark, calls, who }) {
           {!run && failed && text && <ToolOutput text={text} error className="mt-0" project={agent.project} />}
           {steps && <BatchSteps actions={steps} />}
           {!steps && !failed && !run && !found.length && <InputFields input={item.input} />}
+          {liveOf(item) && <LiveOutput text={item.live} />}
           {!failed && found.length > 0 && <SourceList sources={found} className="mt-1" />}
           {recording && (
             <video
@@ -2768,6 +2779,17 @@ function Item({ item, agent, mark, calls, who }) {
 
   if (item.turnError) return <TurnErrorRow item={item} agent={agent} />;
   if (item.fallback) return <MetaLine data-fallback>{item.text}</MetaLine>;
+  if (item.notice) {
+    return (
+      <div
+        data-notice={item.notice}
+        role={item.notice === 'warning' ? 'alert' : 'status'}
+        title={item.detail}
+        className={cn('px-6 py-1 text-center text-[12px] text-balance break-words', item.notice === 'warning' ? 'text-needs' : 'text-fg-3')}>
+        {item.notice === 'retry' ? <Shimmer as="span">{item.text}</Shimmer> : item.text}
+      </div>
+    );
+  }
 
   return (
     <div className={cn('font-mono text-[11px]', item.error ? 'text-destructive' : 'text-fg-3')}>

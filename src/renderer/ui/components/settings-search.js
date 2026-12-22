@@ -2,7 +2,7 @@
    them. A row added to a section is added here, or search cannot find it. */
 export const SETTINGS_ROWS = {
   appearance: ['Theme', 'Light or dark', 'Accent', 'Interface size', 'Zoom', 'Fit to window'],
-  chat: ['Text size', 'Font family', 'Dictation', 'Speech model', 'Microphone', 'Fix project words', 'Custom command', 'Hidden chats', 'Guided tours', 'Show all tours again'],
+  chat: ['Text size', 'Font family', 'Suggest a next message', 'Dictation', 'Speech model', 'Microphone', 'Fix project words', 'Custom command', 'Hidden chats', 'Guided tours', 'Show all tours again'],
   keyboard: ['Shortcuts', 'Command palette', 'Send the message', 'New line', 'Stop the turn'],
   notifications: ['Notify when a chat finishes or needs you', 'Sound', 'Tell me when a routine finishes'],
   terminal: ['Font size', 'Font family'],

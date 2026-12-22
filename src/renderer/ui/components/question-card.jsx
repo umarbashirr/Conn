@@ -82,11 +82,13 @@ export function QuestionCard({ input, titleId, name, onAnswer, onSkip }) {
   const last = at === questions.length - 1;
   const multi = !!q.multiSelect;
   const chosen = [].concat(picked[q.question] || []);
-  const answered = !!reply.answers[q.question];
+  const answered = q.optional || !!reply.answers[q.question];
+  // One with nothing to pick from is typed straight into.
+  const typedOnly = !q.options.length;
 
   const options = [
     ...q.options.map((o) => ({ ...o, value: o.label })),
-    { label: 'Other', description: 'Answer in your own words', value: OTHER },
+    ...(q.only ? [] : [{ label: 'Other', description: 'Answer in your own words', value: OTHER }]),
   ];
 
   const rows = options.map((option, oi) => (
@@ -102,7 +104,10 @@ export function QuestionCard({ input, titleId, name, onAnswer, onSkip }) {
   return (
     <div className={DECISION_CARD}>
       <span id={titleId} className="sr-only">{name ? `${name} is asking` : 'The agent is asking'}</span>
-      <NeedsYou name={name}>{questions.length > 1 && `${at + 1} of ${questions.length}`}</NeedsYou>
+      <NeedsYou name={input.from || name}>{questions.length > 1 && `${at + 1} of ${questions.length}`}</NeedsYou>
+
+      {/* What an MCP server said it wants these for. */}
+      {input.note && <p className="whitespace-pre-line pt-2 text-[14px] leading-snug">{input.note}</p>}
 
       {/* Every question already answered, one click away. Nothing is sent until
           the last one is done, so changing an earlier answer costs nothing. */}
@@ -137,7 +142,7 @@ export function QuestionCard({ input, titleId, name, onAnswer, onSkip }) {
         )}
         <p className="pb-2.5 text-[14px] leading-snug">{q.question}</p>
 
-        {multi ? (
+        {typedOnly ? null : multi ? (
           <div className="grid gap-1">{rows}</div>
         ) : (
           <RadioGroup
@@ -148,15 +153,17 @@ export function QuestionCard({ input, titleId, name, onAnswer, onSkip }) {
           </RadioGroup>
         )}
 
-        {chosen.includes(OTHER) && (
+        {(typedOnly || chosen.includes(OTHER)) && (
           <Input
-            autoFocus
-            className="mt-2 h-8 text-[13px]"
+            key={q.question}
+            autoFocus={!typedOnly || at > 0}
+            aria-label={q.question}
+            className={cn('h-8 text-[13px]', !typedOnly && 'mt-2')}
             placeholder="Your answer"
             value={typed[q.question] || ''}
             onChange={(e) => setTyped((cur) => ({ ...cur, [q.question]: e.target.value }))}
             onKeyDown={(e) => {
-              if (e.key !== 'Enter' || !reply.answers[q.question]) return;
+              if (e.key !== 'Enter' || !answered) return;
               e.preventDefault();
               if (last) { if (reply.complete) onAnswer(reply); } else goTo(at + 1);
             }} />

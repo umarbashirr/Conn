@@ -22,12 +22,19 @@ import {
   Maximize2Icon,
   Minimize2Icon,
   RotateCwIcon,
+  ScanSearchIcon,
   SparklesIcon,
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
@@ -47,6 +54,7 @@ import {
   MARK,
   openInFiles,
   refresh,
+  reviewChanges,
   selectFile,
   setMode,
   setSince,
@@ -400,6 +408,27 @@ function Nothing() {
   );
 }
 
+// ------------------------------------------------------------------ review
+
+// What the chat's agent is asked to look over, sent to it as a message.
+function ReviewMenu({ uncommitted, base }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="xs" data-slot="review-menu" className="text-muted-foreground" title="Ask this chat's agent to review the changes">
+          <ScanSearchIcon />
+          Review
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem disabled={!uncommitted} onSelect={() => reviewChanges('uncommittedChanges')}>Uncommitted changes</DropdownMenuItem>
+        {base && <DropdownMenuItem onSelect={() => reviewChanges('baseBranch')}>Everything since {base}</DropdownMenuItem>}
+        <DropdownMenuItem onSelect={() => reviewChanges('commit')}>The latest commit</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 // -------------------------------------------------------------------- pane
 
 export default function ChangesView() {
@@ -452,6 +481,7 @@ export default function ChangesView() {
           </ToggleGroup>
         )}
 
+        {s.repo && <ReviewMenu uncommitted={!!s.files.length} base={s.base} />}
         <Button variant="ghost" size="icon" className={ICON_BUTTON} title="Re-read the working tree" onClick={() => refresh()}>
           <RotateCwIcon />
         </Button>

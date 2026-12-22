@@ -320,6 +320,18 @@ export function askAboutChange() {
   window.sendToAgent?.(`Review my uncommitted changes to \`${changesState.selected}\` and tell me what they do.`);
 }
 
+/* A review of the change as a whole. Codex runs its own reviewer for it (see
+   reviewTarget in main); any other agent is asked in the same words. */
+export function reviewChanges(type) {
+  const { base } = changesState;
+  const what = {
+    uncommittedChanges: 'my uncommitted changes',
+    baseBranch: `everything this branch changed since \`${base}\``,
+    commit: 'the latest commit',
+  }[type];
+  window.sendToAgent?.(`Review ${what} for bugs. List what you find, most serious first, and change nothing.`, { review: { type, ...(type === 'baseBranch' && { branch: base }) } });
+}
+
 export async function copyPatch() {
   if (!changesState.patch?.patch) return;
   await navigator.clipboard.writeText(changesState.patch.patch);

@@ -22,6 +22,7 @@ import { SubagentStream, useSubagentTranscript } from '@/components/subagent-str
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { activityOf, isLive, isShell, nameOf, shellOutputFile, statusOf } from '@/lib/subagents';
+import { toolText } from '@/lib/tools';
 import { cn } from '@/lib/utils';
 import { Items } from '../App';
 import { onProject, project } from '../../project.js';
@@ -142,7 +143,11 @@ function useShellOutput(item, showing) {
 }
 
 function ShellDetail({ item, agent, showing }) {
-  const { file, text, cut, missing, error } = useShellOutput(item, showing);
+  const read = useShellOutput(item, showing);
+  // Claude writes a shell's output to a file. Codex sends it, as it comes and
+  // then whole with the command's end.
+  const own = read.file || !item.input?.command ? null : item.live ?? toolText(item.output);
+  const { file, text, cut, missing, error } = own === null ? read : { file: true, text: own };
   const box = useRef(null);
   const pinned = useRef(true);
   // Follows the end while the person has not scrolled up to read.

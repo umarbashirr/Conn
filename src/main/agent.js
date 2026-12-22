@@ -23,7 +23,9 @@ const { computerTools, computerTool, computerGrant, COMPUTER_INSTRUCTIONS } = re
 const { refusal: guardRefusal } = require('../shared/project-guard');
 const botMode = require('../shared/bot-mode');
 const { viewSkills } = require('./skills/plugin-view');
-const { claudeBinary, takesThinkingDisplay, mcpServersDelivery } = require('./driver');
+const { claudeBinary, takesThinkingDisplay, mcpServersDelivery, settingsDelivery } = require('./driver');
+const { claudeNotice } = require('../shared/cli-notice');
+const { formOf } = require('../shared/mcp-form');
 const { SDK_MODE, isMode, normalizeMode, decide } = require('./modes');
 const { ruleFor, hookWatch, toolLists } = require('./permission-rules');
 const shellEnv = require('./shell-env');
@@ -50,12 +52,13 @@ const FULL_TOOLS = [
 ];
 
 class AgentSession extends EventEmitter {
-  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, env, vault, pane, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot }) {
+  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, env, vault, pane, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
     super();
     this.cwd = cwd;
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
     this.env = env || {};              // vault secrets for this chat
     this.resume = resume || null;      // session id to continue, from history.js
+    this.suggest = suggest === true;   // ask for a likely next prompt after each turn
     this.queue = [];
     this.waiting = null;
     this.closed = false;
@@ -209,7 +212,10 @@ class AgentSession extends EventEmitter {
         mcpServersDelivery: mcpServersDelivery(this.cliVersion),
         systemPrompt: { type: 'preset', preset: 'claude_code', ...(this.#appended() ? { append: this.#appended() } : {}) },
         permissionMode: this.permissionMode,
-        ...(settings ? { settings } : {}),
+        ...(settings ? { settings, settingsDelivery: settingsDelivery(this.cliVersion) } : {}),
+        // Off, an MCP server that asks the person something is turned away.
+        onElicitation: (request, { signal } = {}) => this.elicit(request, signal),
+        ...(this.suggest ? { promptSuggestions: true } : {}),
         ...(this.plugins.length ? { plugins: this.plugins } : {}),
         ...(this.model ? { model: this.model } : {}),
         // No setter for this one, so it is settled when the session starts and
@@ -535,6 +541,8 @@ class AgentSession extends EventEmitter {
         this.#track(msg);
         if (msg.type === 'result') this.busy = false;
         this.emit('message', msg);
+        const said = claudeNotice(msg);
+        if (said) this.emit('message', said);
       }
     } catch (err) {
       if (!this.closed) this.emit('error', err?.message || String(err));
@@ -653,7 +661,10 @@ class AgentSession extends EventEmitter {
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve) => {
       this.pending.set(id, { resolve, input, suggestions, tool: name });
-      signal?.addEventListener('abort', () => this.decide(id, 'deny'), { once: true });
+      signal?.addEventListener('abort', () => {
+        // Withdrawn rather than answered, so the card on screen is told.
+        if (this.decide(id, 'deny')) this.emit('decided', { id, decision: 'deny' });
+      }, { once: true });
       this.emit('permission', {
         id, tool: name, input, reason, title, displayName,
         agent: from && from.id !== 'main' ? from : null,
@@ -661,6 +672,33 @@ class AgentSession extends EventEmitter {
         batch,
       });
     });
+  }
+
+  /* An MCP server asking the person something: fields to fill in, a page to
+     open, or a plain yes or no. No mode answers for them, so it is always a
+     card. A value the server's schema refuses brings the card back saying
+     what is wrong with it. */
+  async elicit({ serverName: server, message = '', mode, url, requestedSchema: schema }, signal) {
+    if (signal?.aborted) return { action: 'cancel' };
+    if (mode === 'url') {
+      const { behavior } = await this.#ask('MCP', { server, message, url }, { title: `${server} wants to open a page in your browser`, signal });
+      if (behavior !== 'allow') return { action: 'decline' };
+      this.emit('open-url', url);
+      return { action: 'accept' };
+    }
+    let problem = '';
+    for (;;) {
+      const form = formOf({ server, message, schema }, problem);
+      if (!form) {
+        const { behavior } = await this.#ask('MCP', { server, message }, { title: `${server} is asking`, signal });
+        return behavior === 'allow' ? { action: 'accept', content: {} } : { action: 'decline' };
+      }
+      const said = await this.#ask('AskUserQuestion', form.input, { signal });
+      if (said.behavior !== 'allow') return { action: 'decline' };
+      const read = form.read(said.updatedInput?.answers);
+      if (read.content) return { action: 'accept', content: read.content };
+      problem = read.problem;
+    }
   }
 
   // Stopping one agent rather than the whole turn, and handing a blocking one

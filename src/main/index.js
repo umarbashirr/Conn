@@ -1912,6 +1912,8 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     model: runs === 'claude' && prefs.model === 'default' ? null : prefs.model,
     mode: prefs.mode,
     effort: prefs.effort || undefined,
+    // A teammate's chat draws no next steps, so none are asked for.
+    suggest: !mate && settings.get('chat')?.suggestions !== false,
     cwd,
     settings: row.catalogKind === 'claude' ? { ...row.catalog.sessionSettings(cwd), ...(light && { disableClaudeAiConnectors: true }) } : undefined,
     light,
@@ -1982,6 +1984,13 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   agent.on('message', (m) => {
     // Before the trace, the teammate's mirror and delegations write it down.
     m = redact(m);
+    // A running command's output so far. Its whole output comes with the
+    // call's result, so nothing here keeps it, and it is not worth the
+    // phone's data either.
+    if (m?.type === 'tool_output') {
+      if (win && !win.isDestroyed()) win.webContents.send('agent:message', { chat, msg: m });
+      return;
+    }
     // The run trace (spec 16): a result carries its record's id to the window.
     const trace = tracer.feed(m);
     // Backup models (spec 16): an unreachable model hands the turn on.
@@ -2067,6 +2076,12 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // A project session waiting on the person (phase 6c): its teammate's chat
     // shows the card too, and the work line turns amber.
     if (delegations.waiting(chat, true)) send('work:ask', { chat, id: p?.id || null });
+  });
+  // A card the agent took back: nothing waits on it any more.
+  agent.on('decided', (d) => send('agent:decided', { ...d, chat }));
+  // A page an MCP server asked for, once the person has allowed it.
+  agent.on('open-url', (url) => {
+    if (['http:', 'https:'].includes(URL.canParse(url) ? new URL(url).protocol : '')) shell.openExternal(url);
   });
   agent.on('bridge-pass', (p) => { if (p?.tool) grantPass(chat, p.tool); });
   agent.on('mode', (m) => {
@@ -3909,7 +3924,17 @@ async function phoneTurn(turn) {
   return { ...res, project, ...(mate && { teammate: mate.id }) };
 }
 
-async function deliverTurn({ chat, text, images, project, session, provider, from, nonce, handoff: rawHandoff, team, routine, work }) {
+/* What codex's reviewer is pointed at, or null for one it cannot be. The
+   window names a kind and, for a branch, the branch; the commit is looked up. */
+async function reviewTarget(cwd, { type, branch } = {}) {
+  if (type === 'uncommittedChanges') return { type };
+  if (type === 'baseBranch' && typeof branch === 'string' && branch) return { type, branch };
+  if (type !== 'commit') return null;
+  const [sha, ...title] = (await git.lastCommit(cwd)).split(' ');
+  return sha ? { type, sha, title: title.join(' ') || null } : null;
+}
+
+async function deliverTurn({ chat, text, images, project, session, provider, from, nonce, handoff: rawHandoff, team, routine, work, review }) {
   let handoff = handoffOf(rawHandoff);
   try {
     const phone = from === 'phone';
@@ -4025,7 +4050,12 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
     // A review waiting for this chat to go idle waits for this turn instead.
     reviewer.busy(target);
     sessionSize.busy(target);
-    const { forkAt, how } = handoff ? await sendWithHandoff(agent, said, images, handoff) : { forkAt: agent.send(said, images), how: null };
+    // Codex has a reviewer of its own. Any other agent, and a message that
+    // carries more than the words, goes as the plain request it also is.
+    const reviewing = review && agent.review && !agent.busy && !handoff && said === text ? await reviewTarget(cwdOfChat(target), review) : null;
+    if (reviewing) agent.review(text, reviewing);
+    const { forkAt, how } = reviewing ? { forkAt: null, how: null }
+      : handoff ? await sendWithHandoff(agent, said, images, handoff) : { forkAt: agent.send(said, images), how: null };
     // No new thread could be had for a handoff whose inject went unanswered:
     // the session is gone, and the window carries the whole chat next time.
     if (how?.lost) return { error: 'codex stopped while the chat was being handed to it', lost: true };
@@ -4325,7 +4355,7 @@ function registerIpc() {
   // `session` is what the chat was last known as. A chat parked while idle has
   // no session under it any more, so the first message back resumes that
   // transcript rather than opening a second one beside it.
-  ipcMain.handle('agent:send', (_e, { chat, session, text, images, project, provider: on, handoff, team, routine, work }) => deliverTurn({
+  ipcMain.handle('agent:send', (_e, { chat, session, text, images, project, provider: on, handoff, team, routine, work, review }) => deliverTurn({
     chat,
     text,
     images,
@@ -4336,6 +4366,7 @@ function registerIpc() {
     team,
     routine,
     work,
+    review,
   }));
   ipcMain.handle('agent:rewind-files', async (_e, { chat, session, uuid, project, provider: on, dryRun } = {}) => {
     const live = sessions.get(chat);

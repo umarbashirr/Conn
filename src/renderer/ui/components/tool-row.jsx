@@ -376,6 +376,24 @@ export function Pre({ children, className }) {
   );
 }
 
+/* A running command's output as it comes, kept at its end until the reader
+   scrolls up. The call's own output takes its place once it is done. */
+export function LiveOutput({ text }) {
+  const box = useRef(null);
+  const pinned = useRef(true);
+  useEffect(() => { if (pinned.current && box.current) box.current.scrollTop = box.current.scrollHeight; }, [text]);
+  const spans = useMemo(() => parseAnsi(text), [text]);
+  return (
+    <pre
+      ref={box}
+      data-slot="live-output"
+      onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; }}
+      className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-prose text-muted-foreground">
+      <Spans spans={spans} />
+    </pre>
+  );
+}
+
 // Theme-aware: each colour has a shade that reads on a light page and one that
 // reads on a dark one. Black and white are greys, since a true black or white
 // would vanish on one of the two.

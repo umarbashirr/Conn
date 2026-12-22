@@ -50,6 +50,12 @@ function errorOf(result, provider, failure) {
   return classify.stopped(provider, result.subtype);
 }
 
+const AFTER_TURN = new Set(['tool_output', 'notice', 'prompt_suggestion']);
+const afterTurn = (msg) => AFTER_TURN.has(msg.type)
+  || (msg.type === 'system' && /^task_|^background_tasks/.test(msg.subtype || ''))
+  || (msg.type === 'user' && Array.isArray(msg.message?.content) && msg.message.content.length > 0
+    && msg.message.content.every((b) => b?.type === 'tool_result'));
+
 /* `model` is the session's model now, or a function that says it: a picker
    switch mid-session changes it without a new init message. */
 function createTracer({ chat, provider, model = null, session = () => null, now = Date.now, newId } = {}) {
@@ -123,6 +129,9 @@ function createTracer({ chat, provider, model = null, session = () => null, now 
   /* Feeds one message; a result yields the finished Trace, anything else null. */
   function feed(msg) {
     if (!msg || typeof msg !== 'object') return null;
+    // Work left in the background still reports after its turn has ended, and
+    // none of that is the start of the next one.
+    if (!turn && afterTurn(msg)) return null;
     const at = now();
     if (msg.type === 'system' && msg.subtype === 'init' && msg.model) started = msg.model;
     turn ||= begin(at);

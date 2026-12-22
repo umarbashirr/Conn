@@ -262,6 +262,18 @@ browser, wired in already: no MCP config, no restart, no setup step.
   palette saves a chat as Markdown.
 - **Next steps** appear as chips under a finished turn, worked out from what the turn did. A chip
   fills the box and does not send, so you can edit it first. Tab in an empty box takes the first one.
+  In a Claude chat the first chip can be Claude's own guess at your next message, once a chat is under
+  way. That costs a small request after a turn; Settings, Chat, **Suggest a next message** turns it off.
+- **Live output**: in a Codex chat, a command that runs for more than two seconds shows what it prints
+  as it prints it. Codex leaves the first piece out of this view; the finished call has all of it. A
+  command Codex leaves running after its turn, such as a dev server, moves to Background, with its
+  output and a way to stop it.
+- **Notices**: a line in the chat says when the CLI is trying again and why, when another model
+  answered instead of yours, and what Codex warns about in its set-up.
+- **Questions from MCP servers** (Claude and Codex) come up as a card in the chat. A page a server asks
+  you to open is opened only after you allow it, in any mode.
+- **Review** in the Changes tab asks the chat's agent to review your uncommitted changes, everything
+  since the base branch, or the latest commit. In a Codex chat this runs Codex's own reviewer.
 - **Dictation**: `Ctrl+D` records into the chat box. The speech model is an English Whisper that runs
   on your machine, in its own process. Pick Tiny (40 MB), Base (76 MB, the default) or Small
   (248 MB, the most accurate) under Settings, Dictation; it downloads once. Names Whisper cannot

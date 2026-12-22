@@ -50,6 +50,7 @@ function create({ cacheDir, settings }) {
       work: opts.work,
       light: opts.light,
       bot: opts.bot,
+      suggest: opts.suggest,
       // The driver's cached probe, so a session costs no second `--version`
       // spawn. A version read off another binary says nothing about this one.
       cliVersion: driver.snapshot.binaryPath === claudeBinary() ? driver.snapshot.version : null,

@@ -43,6 +43,9 @@ const DEFAULTS = {
     // 13 was the old default rather than a choice. See normalize.
     sizeFrom: 15,
     fontFamily: '"Inter Variable", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif',
+    // Ask Claude for a likely next prompt after each turn, drawn first among
+    // the next steps. Read when a session starts.
+    suggestions: true,
   },
   agent: {
     model: '',              // empty means whatever the CLI picks

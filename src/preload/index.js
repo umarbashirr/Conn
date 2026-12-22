@@ -245,8 +245,10 @@ contextBridge.exposeInMainWorld('conn', {
     // main/routines.js).
     // `work` is { id } for a project work task (phase 6c): main tells its
     // turn from the person's by it.
-    send: (chat, session, text, images, project, provider, handoff, team, routine, work) =>
-      ipcRenderer.invoke('agent:send', { chat, session, text, images, project, provider, ...(handoff && { handoff }), ...(team && { team }), ...(routine && { routine }), ...(work && { work }) }),
+    // `review` is { type, branch } for a review codex's own reviewer can do
+    // (see reviewTarget in main).
+    send: (chat, session, text, images, project, provider, handoff, team, routine, work, review) =>
+      ipcRenderer.invoke('agent:send', { chat, session, text, images, project, provider, ...(handoff && { handoff }), ...(team && { team }), ...(routine && { routine }), ...(work && { work }), ...(review && { review }) }),
     interrupt: (chat) => ipcRenderer.invoke('agent:interrupt', { chat }),
     // A Claude chat cut back to just before one of its messages, as a new
     // session. Null when nothing came before it.

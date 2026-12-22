@@ -1,5 +1,5 @@
 /* Follow-ups offered once a turn has ended, read off what the turn did. No
-   model is asked: every rule looks at the items the chat already holds, so the
+   model is asked here: every rule looks at the items the chat already holds, so the
    chips appear the moment the turn stops and cost nothing.
 
    Every provider's calls arrive under the same few names (Codex and ACP map
@@ -49,7 +49,9 @@ function choicesIn(text) {
 const asksYesNo = (text) => /\b(want me to|should i|shall i|would you like me to|do you want me to|ok to|okay to)\b[^?]*\?\s*$/i
   .test(text.trim().split('\n').slice(-2).join(' '));
 
-export function nextSteps(items, { mode } = {}) {
+/* `guess` is the CLI's own idea of the next message, where it has one. It read
+   the whole chat, so it leads, except over a failure. */
+export function nextSteps(items, { mode, guess = '' } = {}) {
   if (!items?.length) return [];
   const turn = lastTurn(items);
   if (!turn.length) return [];
@@ -62,6 +64,8 @@ export function nextSteps(items, { mode } = {}) {
   if (turn.some((it) => it.kind === 'note' && it.error)) add({ text: 'Try that again' });
   const failed = tools.filter((t) => t.name === 'Bash' && t.state === 'output-error');
   if (failed.length) add({ text: 'Fix the failing command' });
+
+  if (guess) add({ text: guess });
 
   // The reply ended on a question: answering it is the likeliest next message.
   const choices = choicesIn(reply);

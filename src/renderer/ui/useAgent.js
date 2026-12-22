@@ -82,6 +82,10 @@ const toastEnd = (chat, failed) => toast(`${chat.title} ${failed ? 'ended with a
   run: () => openChat(chat),
 }], { duration: 10000 });
 
+// The passing line that says the CLI is trying again.
+const isRetry = (it) => it.notice === 'retry';
+const withoutRetry = (items) => items.filter((it) => !isRetry(it));
+
 const OPEN_CALL = new Set(['input-streaming', 'input-available']);
 
 /* A teammate's message riding in a queue or on a user row: { id, kind, from,
@@ -130,7 +134,7 @@ function outlivingIds(items) {
 function endTurn(items, agentEnd) {
   const outlives = outlivingIds(items);
   const now = Date.now();
-  return items.map((it) => {
+  return withoutRetry(items).map((it) => {
     if (outlives.has(it.id)) return it;
     if (it.kind === 'agent' && it.status === 'running') return { ...it, status: agentEnd, waiting: false };
     if (it.kind === 'tool' && OPEN_CALL.has(it.state)) return { ...it, state: 'output-error', output: 'interrupted' };
@@ -639,6 +643,28 @@ export function useAgent() {
       }
       const st = streamOf(chat, parent);
 
+      // A running command's output so far, whole each time.
+      if (msg.type === 'tool_output') {
+        patch(chat, msg.tool_use_id, { live: msg.text });
+        return;
+      }
+
+      if (msg.type === 'prompt_suggestion') {
+        edit(chat, (c) => (c.busy ? c : { ...c, suggestion: String(msg.suggestion || '').trim() }));
+        return;
+      }
+
+      // What the CLI says about the turn. A retry is one line that is
+      // rewritten by the next and goes once the turn moves on.
+      if (msg.type === 'notice') {
+        const row = { id: uid('n'), kind: 'note', notice: msg.kind, text: msg.text, ...(msg.detail && { detail: msg.detail }) };
+        edit(chat, (c) => ({ ...c, items: [...withoutRetry(c.items), row] }));
+        return;
+      }
+      if ((msg.type === 'stream_event' || msg.type === 'assistant') && chatsRef.current.find((c) => c.key === chat)?.items.some(isRetry)) {
+        edit(chat, (c) => ({ ...c, items: withoutRetry(c.items) }));
+      }
+
       if (msg.type === 'stream_event') {
         const ev = msg.event;
         if (ev?.type?.startsWith('message_')) edit(chat, (c) => ({ ...c, usage: account(c.usage, msg) }));
@@ -723,7 +749,7 @@ export function useAgent() {
             // A shell started with run_in_background reports as a task too.
             // It is still a command, so it keeps its Bash row and gets the
             // task id it can be stopped by.
-            if (it.kind !== 'agent') return { ...it, taskId: msg.task_id, status: 'running', background: true };
+            if (it.kind !== 'agent') return { ...it, taskId: msg.task_id, description: msg.description || it.description, status: 'running', background: true };
             return {
               ...it,
               taskId: msg.task_id,
@@ -850,6 +876,7 @@ export function useAgent() {
           patch(chat, b.tool_use_id, {
             state: b.is_error ? 'output-error' : 'output-available',
             output: b.content,
+            live: undefined,
             end: Date.now(),
             ...(extra || {}),
           });
@@ -858,6 +885,8 @@ export function useAgent() {
       }
 
       if (msg.type === 'result') {
+        // The next turn may well open with the words this one did.
+        st.seen.clear();
         const secs = msg.duration_ms ? `${(msg.duration_ms / 1000).toFixed(1)}s` : '';
         const failed = msg.is_error === true || (msg.subtype && msg.subtype !== 'success');
         const away = chat !== activeRef.current || chatCovered();
@@ -964,7 +993,7 @@ export function useAgent() {
           ...c,
           busy: false,
           endedUnseen: away,
-          items: [...c.items.map((it) => settle(it, now)), { id: uid('e'), kind: 'note', ended: true, error: true, text: turnError.message, turnError }],
+          items: [...withoutRetry(c.items).map((it) => settle(it, now)), { id: uid('e'), kind: 'note', ended: true, error: true, text: turnError.message, turnError }],
         };
       });
       turnEnded({ chat: key, failed: true, error: classify.text(chatsRef.current.find((c) => c.key === key)?.provider, error).message });
@@ -983,7 +1012,7 @@ export function useAgent() {
       const now = Date.now();
       edit(chat, (c) => {
         const cut = c.items.some(isRunning);
-        const items = c.items.map((it) => settle(it, now));
+        const items = withoutRetry(c.items).map((it) => settle(it, now));
         return {
           ...c,
           busy: false,
@@ -1284,7 +1313,7 @@ export function useAgent() {
   // the run's line and main is told which run started the turn.
   // `work` is project work a teammate handed this chat ({ id, teammate,
   // title, name }, phase 6c): main tells its turn from the person's by it.
-  const sendTo = useCallback(async (key, text, images = [], { session, resent, committed, team, routine, work } = {}) => {
+  const sendTo = useCallback(async (key, text, images = [], { session, resent, committed, team, routine, work, review } = {}) => {
     if (!text.trim() && !(images || []).length) return;
     // Mid-switch, the session this would go to is the one being left; while
     // the rest of a transcript is read in, the handoff is about to go with the
@@ -1390,6 +1419,7 @@ export function useAgent() {
       busy: true,
       failure: null,
       stopped: false,
+      suggestion: '',
       title: c.title === 'New chat' ? chatTitle(text).slice(0, TITLE_MAX) : c.title,
       handoff: carry ? null : c.handoff,
       packet: packet ? null : c.packet,
@@ -1427,6 +1457,7 @@ export function useAgent() {
         team ? { id: team.id } : undefined,
         routine ? { id: routine.id } : undefined,
         work ? { id: work.id } : undefined,
+        review,
       );
       // Which way the handoff went, on its row, which says so from now on.
       if (carry && res?.delivery) edit(key, (c) => ({ ...c, items: c.items.map((it) => (it.id === owed.marker ? rowDelivered(it, { carry, whole, res }) : it)) }));
@@ -1461,7 +1492,7 @@ export function useAgent() {
     }
   }, [edit, patch, readWhole]);
 
-  const send = useCallback((text, images = []) => sendTo(activeRef.current, text, images), [sendTo]);
+  const send = useCallback((text, images = [], opts) => sendTo(activeRef.current, text, images, opts), [sendTo]);
   /* Continue in a new chat, from a chat only Conn still has (phase 5b,
      section 1.5): the fresh chat owes its first message the packet main
      built from the kept copy, drawn as a pending handoff row until it goes. */
@@ -2677,6 +2708,8 @@ export function useAgent() {
     rowProviders,
     running,
     busy: active.busy,
+    // What Claude thinks the person may say next, once a turn has ended.
+    suggestion: active.suggestion || '',
     startedAt: active.startedAt || 0,
     session: active.session,
     // A switched chat's first session and its run of sessions, which export

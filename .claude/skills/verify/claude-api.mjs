@@ -14,7 +14,10 @@ export function plan(text, project) {
   // `ctx <tokens>`: every request answering this prompt reports that much
   // input, so Conn's context watch and the CLI both see a full window.
   let ctx = null;
-  const push = (tool, input) => { steps.push({ tool, input, delay }); delay = 0; };
+  // `overloaded <n>`: the next reply is refused that many times first, with the
+  // 529 the CLI retries on its own.
+  let refuse = 0;
+  const push = (tool, input) => { steps.push({ tool, input, delay, refuse }); delay = 0; refuse = 0; };
   for (const line of text.split(/\n| ;; /).map((l) => l.trim())) {
     let m;
     // `edit` reads the file first, because the CLI refuses an edit to a file it has not read.
@@ -32,12 +35,13 @@ export function plan(text, project) {
         break;
       }
     } else if ((m = /^wait (\d+(?:\.\d+)?)$/.exec(line))) delay += Number(m[1]) * 1000;
+    else if ((m = /^overloaded (\d+)$/.exec(line))) refuse += Number(m[1]);
     else if ((m = /^ctx (\d+)$/.exec(line))) ctx = Number(m[1]);
     else if ((m = /^say: (.+)$/.exec(line))) said = m[1];
   }
-  if (!steps.length && said === null && !delay && ctx === null) return null;
+  if (!steps.length && said === null && !delay && !refuse && ctx === null) return null;
   const tag = (step) => (ctx === null ? step : { ...step, ctx });
-  return { steps: steps.map(tag), end: tag({ text: said ?? 'Done.', delay }) };
+  return { steps: steps.map(tag), end: tag({ text: said ?? 'Done.', delay, refuse }) };
 }
 
 const textOf = (content) => (typeof content === 'string' ? content
@@ -78,6 +82,13 @@ const lastUserText = (body) => {
 };
 const isCompaction = (body) => lastUserText(body).includes(COMPACT_MARKER);
 
+// The CLI's own request for a next message, sent after a turn once a chat is
+// under way. Answered with `<session>/suggest.txt`, else with nothing.
+const SUGGESTION_MARKER = '[SUGGESTION MODE:';
+function suggestion(project) {
+  try { return fs.readFileSync(path.join(path.dirname(project), 'suggest.txt'), 'utf8').trim(); } catch { return ''; }
+}
+
 function requestNote(body) {
   const msgs = body?.messages || [];
   let last = null;
@@ -115,6 +126,10 @@ export function reply(body, project) {
   if (isCompaction(body)) {
     note(project, 'api.log', `compact model=${body?.model || ''}\n`);
     return { text: '<summary>Stand-in summary.</summary>', delay: 0, compacted: true };
+  }
+  if (lastUserText(body).includes(SUGGESTION_MARKER)) {
+    note(project, 'api.log', 'suggestion\n');
+    return { text: suggestion(project), delay: 0 };
   }
   const messages = body?.messages || [];
   let done = 0;
@@ -155,6 +170,7 @@ export function serve({ project, port = 0 } = {}) {
   // What a request reports as its input when its prompt set no `ctx`: 10 at
   // first, 2,000 once a compaction has run, until the next `ctx`.
   let base = 10;
+  let refused = 0;
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (d) => { raw += d; });
@@ -173,6 +189,12 @@ export function serve({ project, port = 0 } = {}) {
       // can grep conn-skills:<name>).
       if (body) note(project, 'request.log', `---\n${requestNote(body)}\n`);
       const step = reply(body, project);
+      if (step.refuse > refused) {
+        refused += 1;
+        res.writeHead(529, { 'content-type': 'application/json' });
+        return res.end(J({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }));
+      }
+      refused = 0;
       n += 1;
       let input = base;
       if (step.compacted) base = 2000;

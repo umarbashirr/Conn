@@ -710,7 +710,7 @@ function ChatPrefs({ settings, set }) {
   const custom = known.includes(c.fontFamily) ? null : c.fontFamily;
   return (
     <Section
-      title="Text"
+      title="Chat"
       note="The transcript and the composer. The rail, the toolbar and the terminal keep their own sizes.">
       <Row label="Text size" hint="What the body text is drawn at. Everything in the pane scales with it.">
         <Select
@@ -753,6 +753,14 @@ function ChatPrefs({ settings, set }) {
             {custom && <SelectItem value={custom}>Custom (from settings.json)</SelectItem>}
           </SelectContent>
         </Select>
+      </Row>
+      <Row
+        label="Suggest a next message"
+        hint="Claude guesses what you may ask next after each turn, at a small cost to your plan. New sessions follow it. Conn’s own next steps show either way.">
+        <Switch
+          data-slot="chat-suggestions"
+          checked={c.suggestions !== false}
+          onCheckedChange={(suggestions) => set({ chat: { suggestions } })} />
       </Row>
     </Section>
   );

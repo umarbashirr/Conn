@@ -35,6 +35,8 @@ const { todoInput } = require('../shared/plan');
 const shellEnv = require('./shell-env');
 const { wrapMessage, withDelivery } = require('../shared/handoff');
 const { injectOutcome } = require('../shared/handoff-delivery');
+const { codexNotice } = require('../shared/cli-notice');
+const { formOf } = require('../shared/mcp-form');
 
 
 /* Approval requests, old names and new. codex kept the flat ones working while
@@ -113,6 +115,13 @@ const TOOL_NAME = {
   sleep: 'Bash',
 };
 
+// The end of a command's output, from the start of a line.
+function tailOf(s) {
+  if (s.length <= LIVE_TAIL) return s;
+  const cut = s.slice(-LIVE_TAIL);
+  return cut.slice(cut.indexOf('\n') + 1);
+}
+
 const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v ?? null, null, 2));
 
 /* What the session is told about the preview pane. claude gets the same words
@@ -150,6 +159,22 @@ const CONN_SAID_MS = 1500;
 // treated as one it may or may not have landed on. Appending to a thread is
 // local work, so this is long only next to how fast it normally answers.
 const INJECT_MS = 15000;
+
+/* A running command's output goes to the window as its latest stretch, whole
+   each time and at most this often, rather than as the pieces codex sends:
+   a vault secret cut in two by a piece would pass main's redaction. */
+const LIVE_MS = 150;
+const LIVE_TAIL = 16 * 1024;
+
+// How long a turn's end waits to hear which of its commands are still going.
+const SHELLS_MS = 2000;
+
+// What codex says about how it is set up comes with every session, and is
+// worth reading once.
+const saidOnce = new Set();
+
+// What the model typed, out of the shell codex wraps it in ("zsh -lc '…'").
+const typed = (item) => (item.commandActions || []).map((a) => a.command).filter(Boolean).join(' && ') || item.command || '';
 
 class CodexSession extends EventEmitter {
   // Tests shorten it; see scripts/handoff-inject-repro.mjs.
@@ -194,6 +219,11 @@ class CodexSession extends EventEmitter {
     this.block = null;            // { item, kind: 'text' | 'thinking', summaryIndex }: the one block open
     this.streamed = new Set();    // item ids whose text already went out as deltas this turn
     this.openCalls = new Set();
+    this.commands = new Map();    // running command's item id -> { processId, name, text, timer }
+    this.shells = new Set();      // the ones left running in the background, by item id
+    this.stopping = new Set();    // the ones the person is stopping
+    this.reviewing = false;       // codex's reviewer is at work, see review()
+    this.noticed = new Set();     // warnings already said in this chat
     this.planSeq = 0;
     this.edits = new Map();       // fileChange item id -> its files, for the row and the approval
     this.usage = null;            // last thread/tokenUsage/updated, thread totals
@@ -233,6 +263,7 @@ class CodexSession extends EventEmitter {
     const rpc = this.server({ bin: this.bin, cwd: this.cwd, config: this.#config(), env: this.env });
     this.rpc = rpc;
     this.connStatus = null;
+    this.#dropCommands();
     rpc.on('stderr', (d) => this.emit('stderr', d));
     rpc.on('notification', (m, p) => this.#note(m, p));
     rpc.on('request', (m, p, respond) => this.#ask(m, p, respond));
@@ -564,6 +595,32 @@ class CodexSession extends EventEmitter {
     }
   }
 
+  /* Codex's own review of a change, run in this chat as a turn. `target` is
+     codex's: uncommittedChanges, a baseBranch or a commit. It takes no turn
+     parameters, so the mode, model and effort the composer shows are set on
+     the thread first. `said` is the message the person's row shows. */
+  review(said, target) {
+    if (this.busy) throw new Error('a turn is running');
+    this.preface = null;
+    this.#said(said);
+    this.busy = true;
+    this.startedAt = Date.now();
+    this.starting = (async () => {
+      await this.#connReady();
+      const { threadId, input: _input, ...settings } = this.#turnParams([]);
+      if (Object.keys(settings).length) await this.rpc?.request('thread/settings/update', { threadId, ...settings });
+      return this.rpc?.request('review/start', { threadId, target, delivery: 'inline' });
+    })();
+    this.starting.then((res) => { this.turnId = res?.turn?.id || null; })
+      .catch((e) => {
+        this.busy = false;
+        this.reviewing = false;
+        // The policy may not have landed, so the next turn says it again.
+        this.applied = { sandbox: null, approvalPolicy: null };
+        this.emit('error', e?.message || String(e));
+      });
+  }
+
   // No thread-level setter, and none is needed: turn/start says the model and
   // codex keeps it for every turn after. So this lands on the next message.
   async setModel(model) {
@@ -621,7 +678,25 @@ class CodexSession extends EventEmitter {
   // nothing here reads yet, so there is never an id to look one up by.
   async subagent() { return null; }
 
-  async stopTask() { return { ok: false }; }
+  // A command left running in the background, by codex's id for its process.
+  async stopTask(processId) {
+    const id = [...this.shells].find((i) => this.commands.get(i)?.processId === processId);
+    if (!id) return { error: 'that command is not running any more' };
+    this.stopping.add(id);
+    try {
+      const res = await this.rpc.request('thread/backgroundTerminals/terminate', { threadId: this.sessionId, processId });
+      if (res?.terminated) return { ok: true };
+    } catch (e) {
+      this.stopping.delete(id);
+      return { error: e?.message || String(e) };
+    }
+    this.stopping.delete(id);
+    return { error: 'codex could not stop that command' };
+  }
+
+  // A turn that is over can leave commands running, and they live in this
+  // process, so parking the chat to save memory would take them with it.
+  get working() { return this.busy || (!this.closed && this.shells.size > 0); }
 
   async background() { return { ok: false }; }
 
@@ -662,6 +737,7 @@ class CodexSession extends EventEmitter {
     if (this.closed) return;
     this.closed = true;
     this.busy = false;
+    for (const c of this.commands.values()) clearTimeout(c.timer);
     this.rpc?.close();
   }
 
@@ -760,7 +836,10 @@ class CodexSession extends EventEmitter {
       if (params?.name === 'conn') this.connStatus = params.status;
       return;
     }
+    if (method === 'item/commandExecution/outputDelta') return this.#output(params.itemId, params.delta || '');
     if (method === 'item/agentMessage/delta') {
+      // The reviewer's own draft. What it found comes after, as the reply.
+      if (this.reviewing) return;
       if (params.itemId) this.#write(params.itemId, 'text', params.delta || '');
       return;
     }
@@ -814,22 +893,100 @@ class CodexSession extends EventEmitter {
        anything at all. */
     if (method === 'error') {
       const why = params.error?.message || 'the turn failed';
-      // A retry is not a failure yet, so it goes where the log goes rather than
-      // putting a red card in the transcript for something codex went on to do.
-      if (params.willRetry) this.emit('stderr', `codex is retrying after: ${why}\n`);
+      // A retry is not a failure yet, so it is a passing line rather than a
+      // red card in the transcript for something codex went on to do.
+      if (params.willRetry) this.#notice(method, params);
       else if (this.busy) this.pendingError = params.error || { message: why };
       else this.emit('error', why);
       return;
     }
 
-    // Worth showing, not worth a transcript row of its own.
-    if (method === 'warning' || method === 'configWarning') {
-      this.emit('stderr', `${params.message || params.summary || ''}\n`);
+    if (method === 'warning' || method === 'configWarning' || method === 'deprecationNotice' || method === 'model/rerouted') {
+      this.#notice(method, params);
     }
   }
 
+  // Codex repeats a warning on every turn it still holds for.
+  #notice(method, params) {
+    const said = codexNotice(method, params);
+    if (!said) return;
+    const { once, ...notice } = said;
+    if (notice.kind !== 'retry') {
+      const heard = once ? saidOnce : this.noticed;
+      if (heard.has(notice.text)) return;
+      heard.add(notice.text);
+    }
+    this.#emit(notice);
+  }
+
+  #output(id, delta) {
+    const c = this.commands.get(id);
+    if (!c) return;
+    c.text += delta;
+    if (c.text.length > LIVE_TAIL * 2) c.text = tailOf(c.text);
+    c.timer ||= setTimeout(() => {
+      c.timer = null;
+      this.#emit({ type: 'tool_output', tool_use_id: id, text: tailOf(c.text) });
+    }, LIVE_MS);
+  }
+
+  // Commands codex has a process for, that no answer has come back from.
+  #openCommands() {
+    return [...this.openCalls].filter((id) => this.commands.get(id)?.processId && !this.shells.has(id));
+  }
+
+  /* The commands still running as their turn ends, or as the model moves on
+     to something else. Codex keeps some of them (a dev server it started),
+     and only it knows which: those become background shells, in the shape
+     Claude's have. At a turn's end the rest were cut short with it. */
+  async #leaveRunning(ids) {
+    const listed = await this.rpc.request('thread/backgroundTerminals/list', { threadId: this.sessionId }, SHELLS_MS).catch(() => null);
+    const alive = new Set((listed?.data || []).map((t) => t.itemId));
+    for (const id of ids) {
+      const c = this.commands.get(id);
+      if (!c || !alive.has(id) || this.shells.has(id)) continue;
+      this.openCalls.delete(id);
+      this.shells.add(id);
+      this.#emit({ type: 'system', subtype: 'task_started', task_id: c.processId, tool_use_id: id, task_type: 'shell', description: c.name });
+      this.#result(id, c.text, false);
+    }
+  }
+
+  // A new server knows nothing of the commands the last one ran, which ended
+  // with it.
+  #dropCommands() {
+    for (const [id, c] of this.commands) {
+      clearTimeout(c.timer);
+      if (this.shells.has(id)) this.#emit({ type: 'system', subtype: 'task_notification', task_id: c.processId, tool_use_id: id, status: 'stopped', summary: '' });
+    }
+    this.commands.clear();
+    this.shells.clear();
+    this.stopping.clear();
+  }
+
+  #commandDone(item) {
+    const c = this.commands.get(item.id);
+    clearTimeout(c?.timer);
+    this.commands.delete(item.id);
+    const stopped = this.stopping.delete(item.id);
+    const failed = !stopped && item.exitCode !== 0 && item.exitCode != null;
+    this.#result(item.id, item.aggregatedOutput ?? c?.text ?? '', failed);
+    if (!this.shells.delete(item.id)) return;
+    this.#emit({
+      type: 'system', subtype: 'task_notification', task_id: c?.processId || item.processId, tool_use_id: item.id,
+      status: stopped ? 'stopped' : failed ? 'failed' : 'completed',
+      summary: stopped ? '' : `Exited with code ${item.exitCode ?? 0}`,
+    });
+  }
+
   #itemStarted(item) {
+    if (item.type === 'reasoning' || item.type === 'agentMessage') {
+      const left = this.#openCommands();
+      if (left.length) this.#leaveRunning(left);
+    }
     if (item.type === 'reasoning') return this.#open(item.id, 'thinking');
+    if (item.type === 'enteredReviewMode') { this.reviewing = true; return; }
+    if (item.type === 'commandExecution') this.commands.set(item.id, { processId: item.processId || null, name: typed(item), text: '', timer: null });
     // Kept because the approval that follows a file change names the item and
     // says nothing about what is in it. See #askInput.
     if (item.type === 'fileChange') this.edits.set(item.id, codexFiles(item.changes));
@@ -856,7 +1013,9 @@ class CodexSession extends EventEmitter {
       if (this.block?.item === item.id) this.#close();
       return;
     }
+    if (item.type === 'exitedReviewMode') { this.reviewing = false; return; }
     if (item.type === 'agentMessage') {
+      if (this.reviewing) return;
       if (this.block?.item === item.id) this.#close();
       else if (!this.streamed.has(item.id) && item.text) {
         // No deltas came for this one, so nothing is on screen yet. Happens on a
@@ -875,9 +1034,7 @@ class CodexSession extends EventEmitter {
       return item.text?.trim() ? this.#settled(item.id, 'ExitPlanMode', { plan: item.text }) : undefined;
     }
 
-    if (item.type === 'commandExecution') {
-      return this.#result(item.id, item.aggregatedOutput ?? '', item.exitCode !== 0 && item.exitCode != null);
-    }
+    if (item.type === 'commandExecution') return this.#commandDone(item);
     if (item.type === 'fileChange') {
       const paths = codexFiles(item.changes).map((f) => f.path);
       return this.#result(item.id, paths.length ? paths.join('\n') : (item.status || 'done'), item.status === 'failed');
@@ -890,6 +1047,14 @@ class CodexSession extends EventEmitter {
   }
 
   #turnDone(turn) {
+    const left = this.#openCommands();
+    if (!left.length) return this.#turnOver(turn);
+    // Its end waits on the answer, and nothing else can start meanwhile: the
+    // turn still reads as running.
+    this.#leaveRunning(left).then(() => { if (!this.closed) this.#turnOver(turn); });
+  }
+
+  #turnOver(turn) {
     // A block still open means the last message never got its stop event, and
     // the renderer would leave that bubble spinning for the rest of the chat.
     this.#close();
@@ -898,8 +1063,14 @@ class CodexSession extends EventEmitter {
     // cut short (codex 0.158.0), so that row would run for the rest of the chat.
     for (const id of this.openCalls) this.#result(id, 'interrupted', true);
     this.openCalls.clear();
+    for (const [id, c] of this.commands) {
+      if (this.shells.has(id)) continue;
+      clearTimeout(c.timer);
+      this.commands.delete(id);
+    }
 
     this.busy = false;
+    this.reviewing = false;
     this.compacting = false;
     this.turnId = null;
     this.starting = null;
@@ -942,7 +1113,7 @@ class CodexSession extends EventEmitter {
   }
 
   #input(item) {
-    if (item.type === 'commandExecution') return { command: item.command, description: item.cwd };
+    if (item.type === 'commandExecution') return { command: item.command, ...(item.cwd !== this.cwd && { description: item.cwd }) };
     if (item.type === 'fileChange') return { files: this.edits.get(item.id) };
     if (item.type === 'webSearch') return { query: item.query };
     return {};
@@ -975,6 +1146,11 @@ class CodexSession extends EventEmitter {
     // Conn's own server is the preview pane, which claude drives without a
     // card. codex gets the same: the pane is the point of the chat.
     if (spec.family === 'elicit' && params.serverName === 'conn') return respond(answer.allow(params));
+    if (spec.family === 'elicit') {
+      const form = formOf({ server: params.serverName, message: params.message, schema: params.requestedSchema });
+      if (form) return this.#form(params, respond, form);
+      if (params.mode === 'url') return this.#page(params, respond);
+    }
     const input = this.#askInput(spec, params);
     // A write into one of a teammate's projects is refused whatever the mode.
     if (spec.tool === 'Edit' && guardRefusal(this.guard, 'Edit', input, this.cwd)) return respond(answer.deny(params));
@@ -986,6 +1162,50 @@ class CodexSession extends EventEmitter {
     this.pending.set(id, { respond, answer, params, input, tool: spec.tool });
     this.emit('permission', {
       id, tool: spec.tool, input, reason: params.reason || verdict.reason, agent: null, forId: params.itemId || null,
+    });
+  }
+
+  // A card, and what each answer to it sends back.
+  #card({ tool, input, params, respond, answer, ...rest }) {
+    const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+    this.pending.set(id, { respond, answer, params, input, tool });
+    this.emit('permission', { id, tool, input, agent: null, forId: params.itemId || null, ...rest });
+  }
+
+  /* An MCP server asking for fields to be filled in. No mode answers for the
+     person. A value its schema refuses brings the card back saying why. */
+  #form(params, respond, form) {
+    this.#card({
+      tool: 'AskUserQuestion',
+      input: form.input,
+      params,
+      respond: (reply) => {
+        if (!reply.problem) return respond(reply);
+        this.#form(params, respond, formOf({ server: params.serverName, message: params.message, schema: params.requestedSchema }, reply.problem));
+      },
+      answer: {
+        allow: (_p, given) => {
+          const read = form.read(given?.answers);
+          return read.content ? { action: 'accept', content: read.content, _meta: null } : read;
+        },
+        deny: () => ({ action: 'decline', content: null, _meta: null }),
+      },
+    });
+  }
+
+  // An MCP server asking for a page to be opened, usually to sign in.
+  #page(params, respond) {
+    const open = () => {
+      this.emit('open-url', params.url);
+      return { action: 'accept', content: null, _meta: null };
+    };
+    this.#card({
+      tool: 'MCP',
+      title: `${params.serverName} wants to open a page in your browser`,
+      input: { server: params.serverName, message: params.message, url: params.url },
+      params,
+      respond,
+      answer: { allow: open, always: open, deny: () => ({ action: 'decline', content: null, _meta: null }) },
     });
   }
 

@@ -208,6 +208,9 @@ function gitOut(args, cwd) {
   });
 }
 
+// The newest commit as "<sha> <subject>", or '' in a folder with none.
+const lastCommit = async (dir) => (await gitOut(['log', '-1', '--format=%H %s'], dir) || '').trim();
+
 // Every worktree of the repository `dir` belongs to, the main checkout first,
 // read from git rather than from the folder, so ones made by `claude
 // --worktree` or by hand in a terminal show too. Each linked one carries how
@@ -363,4 +366,4 @@ async function pushToMain(dir, target) {
   return { ...pushed, merged: commits };
 }
 
-module.exports = { githubUrl, addWorktree, mergeWorktree, pushBase, pushToMain, branch, branches, gitDir, listWorktrees, removeWorktree, useBranch };
+module.exports = { githubUrl, addWorktree, mergeWorktree, pushBase, pushToMain, branch, branches, gitDir, lastCommit, listWorktrees, removeWorktree, useBranch };

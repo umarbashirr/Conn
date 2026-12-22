@@ -3,8 +3,11 @@
 const OTHER = '__other__';
 
 /**
+ * A question's `only` means the listed options are all there is, and
+ * `optional` that it may be left unanswered. One with no options is typed.
+ *
  * @typedef {{ label: string, description?: string, preview?: string }} QuestionOption
- * @typedef {{ question: string, header?: string, options: QuestionOption[], multiSelect: boolean }} Question
+ * @typedef {{ question: string, header?: string, options: QuestionOption[], multiSelect: boolean, only?: boolean, optional?: boolean }} Question
  * @typedef {Record<string, string | string[]>} Picked
  * @typedef {Record<string, string>} Typed
  * @typedef {{ answers: Record<string, string>, annotations?: Record<string, { preview: string }>, complete: boolean }} Reply
@@ -49,6 +52,8 @@ function questionsOf(input) {
       ...(typeof item.header === 'string' && item.header !== '' ? { header: item.header } : {}),
       options,
       multiSelect: item.multiSelect === true,
+      ...(item.only === true && options.length && { only: true }),
+      ...(item.optional === true && { optional: true }),
     });
   }
   return questions;
@@ -59,7 +64,7 @@ function replyOf(questions, picked, typed) {
   const answers = {};
   const annotations = {};
   for (const q of questions) {
-    const answer = answerFor(picked[q.question], typed[q.question] || '');
+    const answer = answerFor(q.options.length ? picked[q.question] : OTHER, typed[q.question] || '');
     if (answer) answers[q.question] = answer;
     const chosen = [].concat(picked[q.question] || []);
     const preview = q.options.find((option) => chosen.includes(option.label) && option.preview)?.preview;
@@ -68,7 +73,7 @@ function replyOf(questions, picked, typed) {
   return {
     answers,
     ...(Object.keys(annotations).length ? { annotations } : {}),
-    complete: questions.every((q) => Boolean(answers[q.question])),
+    complete: questions.every((q) => q.optional || Boolean(answers[q.question])),
   };
 }
 

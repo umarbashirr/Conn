@@ -36,7 +36,7 @@ class AppServer extends EventEmitter {
     this.closed = false;
   }
 
-  async start({ clientInfo }) {
+  async start({ clientInfo, capabilities }) {
     const args = ['app-server'];
     // Config overrides are how anything gets into the session that is not a
     // protocol field: the MCP server carrying the preview tools, mostly.
@@ -74,7 +74,7 @@ class AppServer extends EventEmitter {
     this.child.on('error', (e) => this.#die(e.message));
     this.child.on('exit', (code) => this.#die(`codex app-server exited (${code})`));
 
-    return this.request('initialize', { clientInfo }, HANDSHAKE_MS);
+    return this.request('initialize', { clientInfo, ...(capabilities && { capabilities }) }, HANDSHAKE_MS);
   }
 
   #read(chunk) {
