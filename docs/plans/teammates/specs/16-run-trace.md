@@ -111,6 +111,28 @@ The next model is the entry after the chat's current choice in the list. A
 chat whose choice is not in the list (the person picked another model) does
 not fall back, and the last entry has nowhere to go, so a chain ends.
 
+A chat on Default counts as the list's Default entry even after its session
+names the model Default turned out to be (`listedModelOf` in `chat-prefs.js`).
+
+### Automatic backup
+
+`teammate.autoBackup` (boolean, off when the file says nothing, because the
+chat so far goes to another company's agent). When it is on and the list has
+no next model, or the chat's choice is not in the list, `autoModel` picks
+another agent:
+
+- It must be installed, `ready`, not out of reach lately, and not have a
+  whole-plan window (five-hour, weekly, Codex primary or secondary) at 100%.
+  Paid extra usage does not count as plan left.
+- Best first: OpenCode after the rest, an account Conn can see before one it
+  cannot, then the plan with the most left. An unknown plan counts as half used.
+- The model is the teammate's own entry for that agent if it has one, else
+  the one the person last used there, else the first the picker shows.
+
+`createOutages` keeps the agents that failed, in memory: until the limit's
+reset time or at least 30 minutes for a rate limit, 10 minutes otherwise. A
+turn that works clears it. A chain so ends once every agent has been tried.
+
 ### Wiring
 
 - Main decides: the turn's trace gets `fallback: { from, to, reason }`, and

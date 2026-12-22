@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { unavailable, nextModel } = require('../src/main/backup-models.js');
+const { unavailable, nextModel, autoModel, createOutages } = require('../src/main/backup-models.js');
 const { createTracer } = require('../src/main/run-trace.js');
 const { normalize } = require('../src/shared/teammate.js');
+const { createChatPrefs } = require('../src/main/chat-prefs.js');
 const { classify } = require('../src/shared/turn-error.js');
 
 let failed = 0;
@@ -115,6 +116,101 @@ check('a stub session that fails its first model answers on the second', () => {
   assert.equal(traces[1].ok, true);
   assert.equal(traces[1].model, 'sonnet');
   assert.equal(traces[1].steps[0].summary, 'answered on sonnet');
+});
+
+check('a chat on Default is still Default once its session names the model', () => {
+  const p = createChatPrefs();
+  p.setModel('c', '');
+  p.cameUpOn('c', 'codex', 'gpt-5.5');
+  assert.equal(p.modelOf('c'), 'gpt-5.5');
+  assert.equal(p.listedModelOf('c', 'codex', null), '');
+  p.cameUpOn('c', 'codex', 'gpt-5.5');
+  assert.equal(p.listedModelOf('c', 'codex', null), '', 'a second session of the chat');
+  p.setModel('c', 'gpt-5.4');
+  assert.equal(p.listedModelOf('c', 'codex', null), 'gpt-5.4', 'a pick the person made');
+  p.setModel('d', 'gpt-5.5');
+  p.cameUpOn('d', 'codex', 'gpt-5.5');
+  assert.equal(p.listedModelOf('d', 'codex', null), 'gpt-5.5');
+});
+
+const NOW = 1_800_000_000_000;
+const ready = (id, account = 'me') => ({ id, installed: true, status: 'ready', account });
+const plan = (usedPercent, id = 'primary', resetsAt = NOW + 1e6) => ({ windows: [{ id, usedPercent, resetsAt: new Date(resetsAt).toISOString() }] });
+const auto = (over = {}) => autoModel({
+  models: [opus], current: opus, error: limited, now: NOW, plans: {}, out: () => false,
+  providers: [ready('claude'), ready('codex'), ready('cursor')],
+  catalog: [{ provider: 'codex', value: 'gpt-5.5' }, { provider: 'cursor', value: 'auto' }, { provider: 'opencode', value: 'paid', open: false }, { provider: 'opencode', value: 'free', open: true }],
+  chosen: () => null, ...over,
+});
+
+check('automatic: another ready agent, never the one that failed', () => {
+  assert.deepEqual(auto().to, gpt);
+  assert.equal(auto().auto, true);
+  assert.equal(auto({ providers: [ready('claude')] }), null);
+  assert.equal(auto({ error: { kind: 'unknown', message: 'refused' } }), null);
+});
+
+check('automatic: missing, signed-out, spent and recently failed agents are skipped', () => {
+  const pick = (over) => auto(over)?.to.provider;
+  assert.equal(pick({ providers: [{ ...ready('codex'), installed: false }, ready('cursor')] }), 'cursor');
+  assert.equal(pick({ providers: [{ ...ready('codex'), status: 'error' }, ready('cursor')] }), 'cursor');
+  assert.equal(pick({ plans: { codex: plan(100) } }), 'cursor');
+  assert.equal(pick({ plans: { codex: plan(100, 'primary', NOW - 1) } }), 'codex');
+  assert.equal(pick({ out: (id) => id === 'codex' }), 'cursor');
+});
+
+check('automatic: most plan left, a seen account first, OpenCode last', () => {
+  const pick = (over) => auto(over).to.provider;
+  assert.equal(pick({ plans: { codex: plan(90) } }), 'cursor');
+  assert.equal(pick({ providers: [ready('codex', null), ready('cursor')] }), 'cursor');
+  assert.equal(pick({ providers: [ready('opencode'), ready('cursor', null)] }), 'cursor');
+});
+
+check('automatic: a spent per-model Claude window does not rule Claude out', () => {
+  const from = { current: gpt, providers: [ready('claude')], models: [gpt] };
+  assert.deepEqual(auto({ ...from, plans: { claude: plan(100, 'seven_day_opus') } }).to, { provider: 'claude', model: '' });
+  assert.equal(auto({ ...from, plans: { claude: plan(100, 'seven_day') } }), null);
+});
+
+check('automatic: the teammate\'s own entry, then the last used model, then the first open one', () => {
+  const only = { providers: [ready('codex')] };
+  assert.equal(auto({ ...only, models: [opus, { provider: 'codex', model: 'mine' }] }).to.model, 'mine');
+  const catalog = [{ provider: 'codex', value: 'a' }, { provider: 'codex', value: 'b' }];
+  assert.equal(auto({ ...only, catalog, chosen: () => 'b' }).to.model, 'b');
+  assert.equal(auto({ ...only, catalog, chosen: () => 'gone' }).to.model, 'a');
+  assert.equal(auto({ providers: [ready('opencode')], chosen: () => 'paid' }).to.model, 'free');
+});
+
+check('outages: out until the reset, cleared by a turn that works', () => {
+  let t = NOW;
+  const o = createOutages({ now: () => t });
+  o.failed('codex', { kind: 'unknown', message: 'refused' });
+  assert.equal(o.out('codex'), false);
+  o.failed('codex', { ...limited, retryAt: NOW + 5 * 3600e3 });
+  t += 4 * 3600e3;
+  assert.equal(o.out('codex'), true);
+  t += 2 * 3600e3;
+  assert.equal(o.out('codex'), false);
+  o.failed('codex', limited);
+  o.worked('codex');
+  assert.equal(o.out('codex'), false);
+});
+
+check('automatic: a chain where every plan is spent ends, each agent tried once', () => {
+  const o = createOutages({ now: () => NOW });
+  const tried = [];
+  let current = opus;
+  for (let hop = 0; hop < 10 && current; hop++) {
+    tried.push(current.provider);
+    o.failed(current.provider, limited);
+    current = auto({ current, out: o.out })?.to;
+  }
+  assert.deepEqual(tried, ['claude', 'codex', 'cursor']);
+});
+
+check('automatic: off unless the file says so', () => {
+  assert.equal(normalize(base).autoBackup, false);
+  assert.equal(normalize({ ...base, autoBackup: true }).autoBackup, true);
 });
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

@@ -224,6 +224,10 @@ function normalize(raw) {
     provider: raw.provider || 'claude',
     model: clean(raw.model, 200),
     models: normalizeModels(raw.models, raw.provider || 'claude', clean(raw.model, 200)),
+    // Automatic backup (spec 16): past its backups, Conn picks a model on
+    // another signed-in agent. The chat then goes to that company, so off
+    // unless switched on.
+    autoBackup: raw.autoBackup === true,
     mode: MODES.has(raw.mode) ? raw.mode : 'ask',
     effort: clean(raw.effort, 40),
     dir,

@@ -36,6 +36,22 @@ function createChatPrefs() {
     return model;
   }
 
+  /* The model a session says it came up on. A chat on Default keeps that name
+     as what Default turned out to be, so its backups (spec 16) still find it
+     in a list that says Default. */
+  function cameUpOn(chat, provider, model) {
+    const e = entry(chat);
+    if (!e.model) e.byDefault = { provider, model };
+    e.model = model;
+  }
+
+  // The chat's model as a teammate's list spells it: '' for Default.
+  function listedModelOf(chat, provider, fallback) {
+    const model = modelOf(chat, fallback);
+    const d = byChat.get(chat)?.byDefault;
+    return !model || model === 'default' || (d && d.provider === provider && d.model === model) ? '' : model;
+  }
+
   function setEffort(chat, effort) {
     entry(chat).effort = effort;
     return effort;
@@ -94,7 +110,7 @@ function createChatPrefs() {
   }
 
   return {
-    modeOf, modelOf, effortOf, providerOf, setMode, setModel, setEffort, setProvider,
+    modeOf, modelOf, effortOf, providerOf, setMode, setModel, cameUpOn, listedModelOf, setEffort, setProvider,
     teammateOf, chatsOf, setTeammate, managesSize, setManageSize, resolve, forget, clear,
   };
 }

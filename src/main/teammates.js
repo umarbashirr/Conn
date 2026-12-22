@@ -88,6 +88,7 @@ class Teammates extends EventEmitter {
       provider: pick('provider'),
       model: pick('model'),
       models: pick('models'),
+      autoBackup: pick('autoBackup'),
       mode: pick('mode'),
       effort: pick('effort'),
       dir: pick('dir'),

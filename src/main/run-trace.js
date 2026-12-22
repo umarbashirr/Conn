@@ -88,7 +88,7 @@ function createTracer({ chat, provider, model = null, session = () => null, now 
       ended: at,
       tokens,
       ok: !failed,
-      ...(err && { error: { kind: err.kind || 'unknown', message: cut(err.message), ...(err.detail && { detail: cut(err.detail) }) } }),
+      ...(err && { error: { kind: err.kind || 'unknown', message: cut(err.message), ...(err.detail && { detail: cut(err.detail) }), ...(err.retryAt && { retryAt: err.retryAt }) } }),
       steps: t.steps,
     };
   }

@@ -92,6 +92,8 @@ function blank() {
     fullSetup: false,
     // Bot mode (spec 17): off, so nothing changes until it is turned on.
     bot: false,
+    // Automatic backup (spec 16): off, since it sends the chat to another agent.
+    autoBackup: false,
     // Projects it may hand work to (phase 6c).
     projects: [],
   };
@@ -220,7 +222,7 @@ function EditorDialog({ editing, template }) {
       name: form.name, role: form.role, color: form.color, mark: form.mark, props: form.props || [], provider: form.provider, model: form.model, mode: form.mode,
       effort: form.effort, dir, instructions: form.instructions, lead: !!form.lead, hires: !!form.hires,
       memory: form.memory !== false, review: form.review !== false, history: form.history !== false,
-      fullSetup: !!form.fullSetup, bot: !!form.bot,
+      fullSetup: !!form.fullSetup, bot: !!form.bot, autoBackup: !!form.autoBackup,
       models: [{ provider: form.provider, model: form.model || '' }, ...(form.models || []).slice(1)],
       projects: (form.projects || []).map(({ dir, name, provider }) => ({ dir, name, ...(provider ? { provider } : {}) })),
       // Docker being away today does not take the computer off a teammate
@@ -492,6 +494,17 @@ function EditorDialog({ editing, template }) {
                 the longer story is behind its (i). */}
             <div data-slot="teammate-switches" className="divide-y divide-line rounded-[10px] border border-line px-3.5">
               <MemoryRow form={form} set={set} editing={editing} />
+
+              <ToggleRow
+                id="teammate-auto-backup"
+                slot="teammate-auto-backup-switch"
+                label="Automatic backup"
+                checked={!!form.autoBackup}
+                onChange={set('autoBackup')}
+                line={form.autoBackup
+                  ? 'When its models are out of reach, it carries on with another agent you are signed in to.'
+                  : 'Only moves to the backup models listed above.'}
+                more="Conn tries your backup models first, then picks an installed agent with plan left, on the model you last used there. The chat so far goes to that agent. It stays there until you switch it back." />
 
               {form.provider === 'claude' && (
                 <ToggleRow

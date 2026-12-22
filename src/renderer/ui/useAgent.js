@@ -2326,6 +2326,9 @@ export function useAgent() {
     if (!chat || chat.busy) return;
     const name = (m) => (m.model ? modelName(models, m.model, m.provider) : `${labelOf(m.provider)} (default)`);
     await serial.current(key, () => pickModel(key, to.model || (to.provider === 'claude' ? 'default' : ''), to.provider));
+    // A switch that landed shows in chatsRef only once React commits it, and
+    // is in `switching` until then. A refused one is already gone from it.
+    for (let i = 0; i < 100 && switching.current.has(key); i++) await new Promise((r) => setTimeout(r, 50));
     chat = chatsRef.current.find((c) => c.key === key);
     if (!chat || chat.provider !== to.provider) return;
     const user = chat.items.findLast((it) => it.kind === 'user' && !it.parent);

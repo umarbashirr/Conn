@@ -119,7 +119,7 @@ const { accentHex } = require('../shared/accents');
 const { ensurePrivateDir } = require('./private-dir');
 const { createUsageLedger } = require('./usage-ledger');
 const { createTracer, createTraceStore } = require('./run-trace');
-const { nextModel } = require('./backup-models');
+const { nextModel, autoModel, createOutages } = require('./backup-models');
 const { createUsageHistory } = require('./usage-history');
 const { accountFor } = require('./provider-accounts');
 const { recentRepos, ownFolder, ownRoot } = require('./onboarding');
@@ -1985,6 +1985,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // The run trace (spec 16): a result carries its record's id to the window.
     const trace = tracer.feed(m);
     // Backup models (spec 16): an unreachable model hands the turn on.
+    if (trace) { if (trace.ok) outages.worked(runs); else outages.failed(runs, trace.error); }
     const fallback = trace && !trace.ok ? fallbackFor(chat, runs, mate, trace.error) : null;
     if (fallback) trace.fallback = fallback;
     if (trace && traceStore().append(trace)) m = { ...m, traceId: trace.turn };
@@ -2047,7 +2048,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   agent.on('ready', (r) => {
     // A session on a CLI the chat has since left says nothing about the
     // model the chat is on now. The window drops its id for the same reason.
-    if (runs !== 'claude' && r?.model && chatPrefs.providerOf(chat, runs) === runs) chatPrefs.setModel(chat, r.model);
+    if (runs !== 'claude' && r?.model && chatPrefs.providerOf(chat, runs) === runs) chatPrefs.cameUpOn(chat, runs, r.model);
     send('agent:ready', { ...r, chat, provider: runs,
       ...(runs === 'claude' ? { modelChoice: chatPrefs.modelOf(chat, modelFor(runs)) || 'default' } : {}),
     });
@@ -2094,12 +2095,20 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   return agent;
 }
 
-/* The teammate's next model after its chat's current one, or null (spec 16).
-   The list is read now, so an edit made since the session started counts. */
+/* The teammate's next model after its chat's current one, or null (spec 16):
+   its own list first, then, with Automatic backup on, another signed-in
+   agent. The teammate is read now, so an edit made since the session started
+   counts. */
+const outages = createOutages();
 function fallbackFor(chat, runs, mate, error) {
-  const models = mate && teammates.get(mate.id)?.models;
-  const model = chatPrefs.modelOf(chat, modelFor(runs));
-  return nextModel(models, { provider: runs, model: model === 'default' ? '' : model || '' }, error);
+  const now = mate && teammates.get(mate.id);
+  if (!now) return null;
+  const current = { provider: runs, model: chatPrefs.listedModelOf(chat, runs, modelFor(runs)) };
+  const listed = nextModel(now.models, current, error);
+  if (listed || !now.autoBackup) return listed;
+  return autoModel({
+    models: now.models, current, error, providers: providerStates(), catalog: allModels(), chosen: modelFor, plans: plansNow, out: outages.out,
+  });
 }
 
 const BRIDGE_ACTOR = Object.freeze({ id: 'bridge', label: 'a terminal agent' });
@@ -4039,7 +4048,9 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
   } catch (err) {
     // A session that could not start (its CLI missing) falls back too (spec 16).
     const runs = isProviderId(provider) ? provider : chatPrefs.providerOf(chat, provider);
-    const fallback = from === 'phone' ? null : fallbackFor(chat, runs, teammateOfChat(chat, session), { kind: 'unknown', message: err.message });
+    const failure = { kind: 'unknown', message: err.message };
+    outages.failed(runs, failure);
+    const fallback = from === 'phone' ? null : fallbackFor(chat, runs, teammateOfChat(chat, session), failure);
     if (fallback) send('agent:fallback', { chat, ...fallback });
     return { error: err.message };
   }

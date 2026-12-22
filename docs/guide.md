@@ -212,6 +212,10 @@ the conversation list, or **New → New teammate**.
 - **Recall.** Conn keeps each teammate's full chat history on this computer and lets the teammate
   search it, so long work survives a fresh session. Search uses a small local embedding model,
   downloaded once (about 34 MB for English, 118 MB for the multilingual one; Settings → Teammates).
+- **Backup models.** List models in a teammate's editor for it to move to, in order, when its own is
+  rate limited, overloaded, signed out or missing. Turn on **Automatic backup** and, past that list,
+  Conn picks another installed agent with plan left and sends the message again. The chat so far goes
+  to that agent, so it is off by default.
 - **Skills.** A teammate can save a procedure it worked out as a Conn skill and use it again later.
   Skills live in Conn's own library (Marketplace → Skills), not in each CLI's.
 - **A computer.** With Docker installed, a teammate gets a Linux desktop to work on, shown in Conn.
