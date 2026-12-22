@@ -106,6 +106,10 @@ const HOLD_GRACE_MS = 15000;
 const DISCARD_AFTER_MS = Number(process.env.CONN_DISCARD_MS) > 0 ? Number(process.env.CONN_DISCARD_MS) : 10 * 60 * 1000;
 // How long routine page events wait to share one state message.
 const PUSH_MS = 32;
+// How long a full-page capture waits for the page's cover to be drawn before it
+// goes ahead without one, and for the page to be drawn again after.
+const COVER_MS = 2000;
+const TWO_FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))';
 // A page's handlers have run by the time an action returns, but what they set
 // off can start a frame later: a framework's effect runs after its render.
 // Measured in the pane, a request a fill starts itself reaches main within
@@ -262,9 +266,9 @@ class BrowserPane extends EventEmitter {
     wc.on('did-start-loading', push);
     wc.on('did-stop-loading', push);
     wc.on('page-title-updated', push);
-    wc.on('did-navigate', () => { this.favicon = ''; this.#touch(); push(); });
+    wc.on('did-navigate', () => { this.favicon = ''; this.#touch(); this.#refit(); push(); });
     wc.on('did-navigate-in-page', () => { this.#touch(); push(); });
-    wc.on('did-finish-load', () => { this.#inject(); push(); });
+    wc.on('did-finish-load', () => { this.#inject(); this.#refit(); push(); });
     wc.on('dom-ready', () => this.#inject());
     wc.on('page-favicon-updated', (_e, favicons) => {
       this.favicon = (favicons && favicons[0]) || '';
@@ -454,7 +458,19 @@ class BrowserPane extends EventEmitter {
     };
     if (this.borrowed || this.discarded) return;
     this.view.setBounds(this.box);
+    this.cover?.setBounds(this.box);
     if (this.viewport) this.#emulate().catch(() => {});
+  }
+
+  /* A page that has just loaded, or been given another size, can go on drawing
+     on a surface of its unscaled size, so in a device frame grown past it the
+     right and the bottom stay cut off. Only
+     the view changing size makes a new one, and the page, whose own size is
+     the emulated one, never hears of it. */
+  #refit() {
+    if (!this.viewport || !this.visible || this.borrowed || this.discarded) return;
+    this.view.setBounds({ ...this.box, width: Math.max(0, this.box.width - 1) });
+    this.view.setBounds(this.box);
   }
 
   // Any state that goes out is a whole snapshot, so it answers a push still
@@ -482,6 +498,8 @@ class BrowserPane extends EventEmitter {
     this.visible = v;
     if (v && this.discarded) this.revive().catch(() => {});
     if (!this.borrowed && !this.discarded) this.view.setVisible(v);
+    this.cover?.setVisible(v);
+    if (v) this.#refit();
     this.#retune();
     this.#touch();
   }
@@ -658,16 +676,56 @@ class BrowserPane extends EventEmitter {
   // A still of the page, for the shell to paint in the pane's place while the
   // real view is hidden. Nothing lands on disk: this is thrown away seconds
   // later, and screenshot() is the one that keeps a file.
-  async still() {
+  async still() { return (await this.#picture())?.toDataURL() ?? null; }
+
+  async #picture() {
     if (this.discarded) return null;
     try {
       // Cropped to the view: under an emulated viewport the capture comes back
       // at the emulated size, with the scaled page in its corner.
       const { width, height } = this.view.getBounds();
       const img = await this.wc.capturePage({ x: 0, y: 0, width, height });
-      return img.isEmpty() ? null : img.toDataURL();
+      return img.isEmpty() ? null : img;
     } catch {
       return null;
+    }
+  }
+
+  /* A capture of the whole page lays it out at its full length and unscaled
+     for as long as it takes, on screen too: in a device frame the page jumped
+     to another size with a gap beside it. A picture of the page as it was
+     stands in front of it until it is drawn right again. Only a web view is
+     ever drawn above another one, so the picture is a page of its own. */
+  async #covered(fn) {
+    const picture = this.visible && this.viewport && !this.cover ? await this.#picture() : null;
+    if (!picture) return fn();
+    const parent = this.win.contentView;
+    const cover = new WebContentsView({
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, focusOnNavigation: false, backgroundThrottling: false },
+    });
+    this.cover = cover;
+    const wc = cover.webContents;
+    try {
+      cover.setBackgroundColor('#00000000');
+      cover.setBorderRadius(10);
+      cover.setBounds(this.box);
+      cover.setVisible(this.visible);
+      parent.addChildView(cover, parent.children.indexOf(this.view) + 1);
+      const drawn = wc.loadURL('about:blank').then(() => wc.executeJavaScript(`(async () => {
+        const img = new Image();
+        img.style.cssText = 'position:fixed;inset:0;width:100%;height:100%';
+        img.src = ${JSON.stringify(picture.toDataURL())};
+        await img.decode();
+        document.body.append(img);
+        await ${TWO_FRAMES};
+      })()`)).catch(() => {});
+      await Promise.race([drawn, sleep(COVER_MS)]);
+      return await fn();
+    } finally {
+      await Promise.race([this.#js(TWO_FRAMES).catch(() => {}), sleep(COVER_MS)]);
+      this.cover = null;
+      try { parent.removeChildView(cover); } catch { /* window already gone */ }
+      if (!wc.isDestroyed()) wc.close();
     }
   }
 
@@ -1101,10 +1159,10 @@ class BrowserPane extends EventEmitter {
       if (fullPage && this.debuggerAttached) {
         const metrics = await this.wc.debugger.sendCommand('Page.getLayoutMetrics');
         const cs = metrics.cssContentSize || metrics.contentSize;
-        const res = await this.wc.debugger.sendCommand('Page.captureScreenshot', {
+        const res = await this.#covered(() => this.wc.debugger.sendCommand('Page.captureScreenshot', {
           format: 'png', captureBeyondViewport: true,
           clip: { x: 0, y: 0, width: cs.width, height: Math.min(cs.height, 20000), scale: 1 },
-        });
+        }));
         return nativeImage.createFromBuffer(Buffer.from(res.data, 'base64'));
       }
       return this.#grab(undefined, woken);
@@ -1162,6 +1220,7 @@ class BrowserPane extends EventEmitter {
     await this.wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
       width, height, deviceScaleFactor: this.emulation?.deviceScaleFactor || 0, mobile: !!this.emulation?.mobile, scale,
     });
+    this.#refit();
   }
 
   async #applyEmulation() {
