@@ -919,7 +919,8 @@ export default function App() {
   // One transcript either way too, drawn in the chat or in the peek.
   const transcript = (
     <Conversation className={!empty ? 'min-h-0 flex-1' : peeking ? 'my-auto min-h-0 flex-initial' : 'mt-auto flex-none'}>
-      <ConversationContent data-chat-column className="mx-auto w-full max-w-[792px] gap-3 pt-5 pb-6">
+      {/* The Working pill stands on the floor, so the last row ends above it. */}
+      <ConversationContent data-chat-column className={cn('mx-auto w-full max-w-[792px] gap-3 pt-5', !empty && working.length ? 'pb-14' : 'pb-6')}>
         {empty && teammate ? (
           <TeammateWelcome mate={teammate} onPick={(t) => { input.current?.insertText(t); input.current?.focus(); }} />
         ) : empty ? (

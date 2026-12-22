@@ -498,7 +498,7 @@ function ModeMenu({ agent, meta = false }) {
 
 /* A squeezed toolbar gives up words rather than cut one in half. Each word that
    can go wears data-fold, the order it goes in: the Shift+Tab hint, then the
-   mode's name, then the model's. The icons stay, and the titles keep the full
+   mode's name, then the model's, then the cost. The icons stay, and the titles keep the full
    names. The model's name changes with the model, the effort and the window, so
    no fixed width says when it stops fitting. Each fold is tried in turn instead,
    and the first one with nothing cut stays. Floating over a page, the box is
@@ -536,12 +536,22 @@ function useGrow(seat, deps) {
   }, deps);
 }
 
-function useFold(ref, iconsOnly) {
+/* `hold` keeps the bar as wide as it is with every word folded, so whatever is
+   beside it gives up room next rather than the icons running together. */
+function useFold(ref, iconsOnly, hold = false) {
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!bar) return undefined;
     const fit = () => {
       const words = [...bar.querySelectorAll('[data-fold]')].sort((a, b) => a.dataset.fold - b.dataset.fold);
+      if (hold) {
+        for (const el of words) el.hidden = true;
+        bar.style.minWidth = '';
+        bar.style.flex = 'none';
+        const icons = Math.ceil(bar.getBoundingClientRect().width);
+        bar.style.flex = '';
+        bar.style.minWidth = `${icons}px`;
+      }
       for (const el of words) el.hidden = iconsOnly;
       if (iconsOnly) return;
       for (const el of words) {
@@ -721,7 +731,7 @@ function BranchPicker({ dir, branch }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Pill className="h-6 px-1.5 text-[11px]" title={`${branch}. Search, switch, or create a branch.`}>
+        <Pill className="h-6 min-w-14 shrink-[6] px-1.5 text-[11px]" title={`${branch}. Search, switch, or create a branch.`}>
           <GitBranchIcon className="size-3 shrink-0" />
           <span className="max-w-[16ch] truncate">{branch}</span>
           <ChevronDownIcon className="size-3 shrink-0 opacity-60" />
@@ -1217,7 +1227,7 @@ export function Composer({
   }, [text, stacked, float]);
   useGrow(seat, [text, stacked, attachments.length]);
   useFold(toolbar, float);
-  useFold(meta, false);
+  useFold(meta, false, true);
   const ready = !!text.trim() || attachments.length > 0;
   const hearing = ['requesting', 'listening', 'transcribing'].includes(dictation.view.kind);
   const micInSlot = !agent.busy && (!ready || hearing);
@@ -1645,7 +1655,7 @@ export function Composer({
         {!messenger && <div className="flex min-w-0 shrink items-center gap-x-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Pill className="h-6 max-w-full px-1.5 text-[11px]">
+              <Pill className="h-6 min-w-12 max-w-full shrink px-1.5 text-[11px]">
                 {agent.folderless ? <MessageSquareIcon className="size-3 shrink-0" /> : <FolderIcon className="size-3 shrink-0" />}
                 <span className="truncate">{project.name || 'no folder'}</span>
                 <ChevronDownIcon className="size-3 shrink-0 opacity-60" />

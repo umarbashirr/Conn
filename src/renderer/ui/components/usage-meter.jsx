@@ -212,8 +212,8 @@ export function UsageMeter({ usage, chat }) {
           <span className="font-mono tabular-nums">{pct}%</span>
           {!usage.unpriced && (
             <>
-              <span className="opacity-40">·</span>
-              <span className="font-mono tabular-nums">{money(usage.cost)}</span>
+              <span data-fold="4" className="opacity-40">·</span>
+              <span data-fold="4" className="font-mono tabular-nums">{money(usage.cost)}</span>
             </>
           )}
           {next && (

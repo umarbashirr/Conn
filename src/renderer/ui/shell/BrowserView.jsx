@@ -38,7 +38,6 @@ import {
   HistoryIcon,
   LaptopIcon,
   MonitorIcon,
-  MousePointer2Icon,
   PlayIcon,
   RadioTowerIcon,
   RotateCcwSquareIcon,
@@ -47,7 +46,6 @@ import {
   SearchIcon,
   ServerIcon,
   SmartphoneIcon,
-  SparklesIcon,
   SquareIcon,
   StarIcon,
   TabletIcon,
@@ -431,12 +429,14 @@ function SuggestionList({ id, box, rows, active, onHover, onPick }) {
 
 // ---------------------------------------------------------------- pane menu
 
+// One drawing rather than two icons stacked: the pointer keeps to the lower
+// left, so its outline and the spark's never cross at 16px.
 function PointerSparkIcon() {
   return (
-    <span className="relative inline-flex size-4 items-center justify-center">
-      <MousePointer2Icon className="size-4" />
-      <SparklesIcon className="-top-[3px] -right-[3px] absolute size-2.5" />
-    </span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
+      <path d="M3.1 8.7a.5.5 0 0 1 .6-.6l12.1 4.6a.5.5 0 0 1 0 .9l-4.9 1.7a1.5 1.5 0 0 0-.9.9l-1.7 4.9a.5.5 0 0 1-.9 0z" />
+      <path d="M18.5 1.5c.4 2.6 1.4 3.6 4 4-2.6.4-3.6 1.4-4 4-.4-2.6-1.4-3.6-4-4 2.6-.4 3.6-1.4 4-4z" fill="currentColor" stroke="none" />
+    </svg>
   );
 }
 

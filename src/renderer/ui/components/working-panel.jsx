@@ -19,7 +19,9 @@ export function ChatFloor({ agents, streaming, onOpen }) {
             data-slot="working-pill"
             title={`${agents.map(nameOf).join('\n')}\n\nOpen in the Background tab`}
             onClick={onOpen}
-            className="conn-rise pointer-events-auto h-9 gap-2 rounded-full bg-background px-3 font-normal dark:bg-background">
+            // Its hover tint is laid over the solid fill: the button's own is
+            // see-through, and the row behind showed through the words.
+            className="conn-rise pointer-events-auto h-9 gap-2 rounded-full bg-background px-3 font-normal hover:bg-background hover:bg-[linear-gradient(hsl(var(--hover)),hsl(var(--hover)))] dark:bg-background dark:hover:bg-background">
             <Spinner className="text-working" />
             Working
             <span className="tabular-nums text-muted-foreground">{agents.length}</span>
