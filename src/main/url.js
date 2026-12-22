@@ -43,6 +43,8 @@ function normalizeUrl(url, { engine } = {}) {
   // Check host-ish shapes before scheme, or "localhost:3000" reads as a scheme.
   if (/^localhost(:\d+)?(\/|$)/i.test(s)) out = 'http://' + s;
   else if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/|$)/.test(s)) out = 'http://' + s;
+  // A dotted host with a port otherwise looks like a URL scheme.
+  else if (/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?:\d+(?:[/?#]|$)/i.test(s)) out = 'http://' + s;
   else if (!/\s/.test(s) && HOST_WITH_PORT_OR_PATH.test(s)) out = 'http://' + s;
   else if (/^:\d+/.test(s)) out = 'http://localhost' + s;
   else if (/^\d{2,5}$/.test(s)) out = 'http://localhost:' + s;
