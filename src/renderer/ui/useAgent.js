@@ -1,4 +1,4 @@
-import { chatTitle, TITLE_MAX, RENAME_MAX } from '../../shared/chat-title';
+import { chatTitle, givenTitle, TITLE_MAX, RENAME_MAX } from '../../shared/chat-title';
 import { classify } from '../../shared/turn-error';
 import { newCanvasId } from '../../shared/canvas';
 import { followsWindowProvider, shownModel } from '../../shared/run-choice';
@@ -31,7 +31,7 @@ import { computerInstructions } from '../../shared/computer-tools';
 import { dockerAvailable } from './shell/computers-store.js';
 import { lastReply, lastReplyAt, sentTo } from '@/lib/turn-fold';
 import { subscribeTeammates, teammateById, teammatesState } from './shell/teammates-store.js';
-import { listedAt, refreshRail, sessionRunning, teammateChats, teammateLatest } from './shell/rail-store.js';
+import { listedAt, listedTitle, refreshRail, sessionRunning, subscribeRail, teammateChats, teammateLatest } from './shell/rail-store.js';
 import { delegatedBy as delegatedByOf } from './shell/work-store.js';
 import { splitTeamMessage, teamInstructions } from '../../shared/team-message';
 import { messengerNote } from '../../shared/action-tool';
@@ -73,6 +73,16 @@ const uid = (p) => `${p}${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 const isRunning = (it) => (it.kind === 'agent' || it.taskId) && it.status === 'running';
 // What keeps going once the turn that started it has ended.
 const outlivesTurn = (it) => isRunning(it) && it.background;
+
+// How long after a chat's first session starts to read its name again. Claude
+// writes one between a moment and some 14 seconds in, and a first turn, whose
+// end reads it too, can run for many minutes.
+const NAME_CHECKS_MS = [5000, 20000];
+
+// The first message names a chat until its agent does.
+const firstTitle = (c, text) => (c.title === 'New chat'
+  ? { title: chatTitle(text).slice(0, TITLE_MAX), standIn: givenTitle(text) === null }
+  : {});
 
 const openChat = (chat) => window.connChat?.open({ key: chat.key, id: chat.session, project: chat.project, title: chat.title });
 
@@ -294,6 +304,8 @@ const blankChat = (project = null, provider = 'claude', mode = 'ask') => ({
   // The handoff the next message carries, from a switch or a fork.
   handoff: null,
   title: 'New chat',
+  // Whether the title only stands in for the name the agent gives the chat.
+  standIn: false,
   items: [],
   // A chat opened off disk with more stored than was replayed: where on disk
   // its first items came from. See lib/stored.
@@ -555,6 +567,18 @@ export function useAgent() {
   const edit = useCallback((key, fn) => {
     setChats((cur) => cur.map((c) => (c.key === key ? fn(c) : c)));
   }, []);
+
+  // A chat takes the name the rail lists it under once its agent has written
+  // one, so its header and the rail say the same. A name the person typed, or
+  // one a routine or a teammate's work gave it, stays.
+  useEffect(() => subscribeRail(() => {
+    for (const c of chatsRef.current) {
+      if (!c.standIn || c.renamed || c.delegatedBy) continue;
+      const head = headOf(c);
+      const title = head && listedTitle(head);
+      if (title && title !== c.title) edit(c.key, (x) => (x.renamed ? x : { ...x, title }));
+    }
+  }), [edit]);
 
   /* A new chat joins the list. The ref moves at once, so code right after can
      find it; the state moves by an updater, so an update already queued for
@@ -959,6 +983,14 @@ export function useAgent() {
       if (modelChoice && chat === activeRef.current) setModel(modelChoice);
       else if (m) setModel((cur) => shownModel(cur, m, chat === activeRef.current));
       window.connRail?.refresh();
+      if (sessionId && unsent) {
+        for (const ms of NAME_CHECKS_MS) {
+          setTimeout(() => {
+            const c = chatsRef.current.find((x) => x.key === chat);
+            if (c?.standIn && !c.renamed) window.connRail?.refresh();
+          }, ms);
+        }
+      }
     }));
 
     // A permission card stays at the bottom of the transcript, because it is
@@ -1100,7 +1132,7 @@ export function useAgent() {
         startedAt: c.busy ? c.startedAt : Date.now(),
         // Same as a message typed here: the first one names the chat, which is
         // what the rail shows until claude has written a transcript to read.
-        title: c.title === 'New chat' ? chatTitle(text).slice(0, TITLE_MAX) : c.title,
+        ...firstTitle(c, text),
         items: [...c.items, { id: uid('u'), kind: 'user', text, ...(forkAt && { forkAt }) }],
       }));
     }) ?? (() => {}));
@@ -1420,7 +1452,7 @@ export function useAgent() {
       failure: null,
       stopped: false,
       suggestion: '',
-      title: c.title === 'New chat' ? chatTitle(text).slice(0, TITLE_MAX) : c.title,
+      ...firstTitle(c, text),
       handoff: carry ? null : c.handoff,
       packet: packet ? null : c.packet,
       // Which teammate's message this turn is answering, if any: the header
@@ -2049,6 +2081,7 @@ export function useAgent() {
       // instructions like the first did.
       ...(s.teammate && teammateById(s.teammate) && { teammate: s.teammate }),
       title: String(s.title || 'Chat').slice(0, TITLE_MAX),
+      standIn: true,
       // When the rail said it was last written, so a turn added from somewhere
       // else (the ChatGPT desktop app on a codex thread) can be told apart.
       seenAt: s.at || 0,

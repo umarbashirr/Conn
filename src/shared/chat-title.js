@@ -16,7 +16,9 @@ const PLACEHOLDER = /\[(Image #\d+|Pasted text #\d+|Attached )[^\]]*\]/g;
 const ATTACHED = /^\[(?:preview (?:element|area)|attached [a-z]+)\][^\n]*(?:\n {2}[^\n]*)*\n\n/;
 const NOTE = /\n {2}note: ([^\n]+)/g;
 
-function chatTitle(text) {
+// The name a chat is given on purpose by what started it, or null when it was
+// a message someone typed, which only stands in until the agent names the chat.
+function givenTitle(text) {
   // A routine run's chat is named for the routine: "Morning report · Mon 7
   // Dec", or the routine's own name for the one chat every run keeps.
   const run = splitRoutine(splitInstructions(String(text || '')).text).routine;
@@ -24,6 +26,12 @@ function chatTitle(text) {
   // Project work a teammate started is named by the task's title.
   const task = splitTask(String(text || '')).task;
   if (task) return task.title || 'Project work';
+  return null;
+}
+
+function chatTitle(text) {
+  const given = givenTitle(text);
+  if (given !== null) return given;
   // A teammate's message is named by what was asked, not by its wrapper.
   let raw = typedText(splitTeamMessage(String(text || '')).text);
   const notes = [];
@@ -48,5 +56,16 @@ function chatTitle(text) {
 
 const TITLE_MAX = 120;
 const RENAME_MAX = 80;
+const SHORT_MAX = 56;
 
-module.exports = { chatTitle, TITLE_MAX, RENAME_MAX };
+// A title for the chat's header, where a whole first message is too much: cut
+// at a word, or mid-word in text that has no spaces to cut at.
+function shortTitle(title) {
+  const chars = [...String(title || '')];
+  if (chars.length <= SHORT_MAX) return chars.join('');
+  const head = chars.slice(0, SHORT_MAX).join('');
+  const space = chars[SHORT_MAX] === ' ' ? head.length : head.lastIndexOf(' ');
+  return `${(space > head.length / 2 ? head.slice(0, space) : head).replace(/[\s,.;:!?–—-]+$/, '')}…`;
+}
+
+module.exports = { chatTitle, givenTitle, shortTitle, TITLE_MAX, RENAME_MAX, SHORT_MAX };

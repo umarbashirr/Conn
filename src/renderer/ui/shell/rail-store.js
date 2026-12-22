@@ -535,6 +535,15 @@ export function listedAt(id) {
   }
   return 0;
 }
+// The name the last refresh lists a saved session under: the person's, else the
+// one its agent gave it, else its first message.
+export function listedTitle(id) {
+  for (const p of state.projects) {
+    const row = p.sessions?.find((r) => r.id === id);
+    if (row) return row.title || '';
+  }
+  return '';
+}
 export const sessionRunning = (id) => state.running.includes(id);
 
 window.connRail = {

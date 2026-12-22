@@ -78,6 +78,7 @@ import { nextSlot, selectionBrief } from './shell/canvas-schema.js';
 import { MENTIONS, mentionBlocks } from './lib/conn-mentions.js';
 import { mentionsIn } from './lib/tokens.js';
 import { imageHead, plainText } from '../../shared/attachments.js';
+import { shortTitle } from '../../shared/chat-title';
 import { markUp } from '@/lib/attachments';
 import { withAnswers } from '../../shared/ask-answers.js';
 import { isInternalAnswerArtifact } from '../../shared/assistant-output.js';
@@ -268,10 +269,11 @@ function TurnClock({ since, className }) {
   useTick(true);
 
   return (
-    <span className={cn('conn-in ml-3 flex shrink-0 items-center gap-1.5 text-muted-foreground text-xs', className)}>
-      <span className="size-1.5 animate-pulse rounded-full bg-working" />
-      working
-      {since > 0 && <span className="font-mono tabular-nums">{clock(Date.now() - since)}</span>}
+    <span title="Working" className={cn('conn-in ml-3 flex shrink-0 items-center gap-1.5 text-muted-foreground text-xs', className)}>
+      <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-working" />
+      {since > 0
+        ? <><span className="sr-only">working</span><span className="font-mono tabular-nums">{clock(Date.now() - since)}</span></>
+        : 'working'}
     </span>
   );
 }
@@ -1800,7 +1802,7 @@ function ChatPill({ teammate, agent, where, presence = null }) {
   // itself; a teammate's stays a pill, since it is a face you can click.
   if (!teammate) {
     return (
-      <div data-chat-pill data-tour="chat-pill" className="ml-1 flex h-7 min-w-0 shrink items-center gap-1.5 text-[14px]">
+      <div data-chat-pill data-tour="chat-pill" className={cn('ml-1 flex h-7 min-w-0 shrink items-center gap-1.5 text-[14px]', agent.busy && 'mr-2')}>
         {where && (
           <>
             <span data-slot="chat-folder" className="flex max-w-[16ch] shrink-0 items-center gap-1.5 text-fg-3">
@@ -1810,7 +1812,7 @@ function ChatPill({ teammate, agent, where, presence = null }) {
             <span aria-hidden="true" className="shrink-0 text-fg-3/60">/</span>
           </>
         )}
-        <span title={agent.title} className="min-w-0 truncate font-medium text-fg">{agent.title}</span>
+        <span title={agent.title} data-slot="chat-title" className="max-w-[52ch] min-w-0 truncate font-medium text-fg">{shortTitle(agent.title)}</span>
         {status}
       </div>
     );
