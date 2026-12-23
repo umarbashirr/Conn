@@ -93,11 +93,13 @@ async function macMic() {
 }
 
 // Ready to listen. An empty command is Conn's own model, which starts loading
-// now so the first take is not waiting on a download. A command is checked
-// before anyone speaks. On macOS the OS permission is asked here too.
-async function arm({ command, model } = {}) {
+// while the person speaks. A command is checked before anyone speaks. On macOS
+// the OS permission is asked here too. `probe` only asks whether dictation is
+// set up, which every window does as it opens: it must not load a model, or
+// download one, for someone who never speaks to Conn.
+async function arm({ command, model } = {}, { probe = false } = {}) {
   if (!String(command || '').trim()) {
-    builtin.warm(model).catch(() => {});
+    if (!probe) builtin.warm(model).catch(() => {});
     return macMic();
   }
   const parsed = parse(command);

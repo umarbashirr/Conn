@@ -359,7 +359,7 @@ contextBridge.exposeInMainWorld('conn', {
   // Speech to text through the command on the Chat settings page. The audio is
   // 16 kHz mono Int16 and never leaves the machine.
   dictation: {
-    arm: () => ipcRenderer.invoke('dictation:arm'),
+    arm: (opts) => ipcRenderer.invoke('dictation:arm', opts),
     transcribe: (audio) => ipcRenderer.invoke('dictation:transcribe', { audio }),
     status: () => ipcRenderer.invoke('dictation:status'),
     download: () => ipcRenderer.invoke('dictation:download'),

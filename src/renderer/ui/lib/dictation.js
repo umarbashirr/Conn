@@ -135,7 +135,7 @@ export function useDictation({ input, chat, command, model, fix }) {
 
   useEffect(() => {
     let live = true;
-    window.conn.dictation.arm()
+    window.conn.dictation.arm({ probe: true })
       .catch((err) => ({ ok: false, reason: reasonOf(err) }))
       .then((probe) => { if (live) controller.dispatch({ type: 'probed', probe }); });
     return () => { live = false; };

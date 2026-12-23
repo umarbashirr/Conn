@@ -19,10 +19,14 @@ const MODELS = {
   small: { repo: 'Xenova/whisper-small.en', mb: 248 },
 };
 const DEFAULT = 'base';
+// A loaded model holds a few hundred MB, so it goes once nobody has dictated
+// for this long. Loading it again takes about as long as saying a sentence.
+const IDLE_MS = 5 * 60 * 1000;
 const modelOf = (id) => (MODELS[id] ? id : DEFAULT);
 const cacheDir = () => path.join(app.getPath('userData'), 'speech');
 
 let worker = null;
+let idleTimer = null;
 let nextId = 0;
 const waiting = new Map();
 const warmed = new Map();
@@ -41,6 +45,16 @@ function report(model, done) {
   onProgress(progress);
 }
 
+function dropped(why) {
+  clearTimeout(idleTimer);
+  worker = null;
+  warmed.clear();
+  for (const [id, pending] of waiting) {
+    waiting.delete(id);
+    pending.reject(new Error(`the speech model stopped (${why})`));
+  }
+}
+
 function spawnWorker() {
   // fork runs this Electron binary as Node (ELECTRON_RUN_AS_NODE), and the
   // advanced serialiser carries the Int16Array samples across as they are.
@@ -56,22 +70,23 @@ function spawnWorker() {
     const pending = waiting.get(msg?.id);
     if (!pending) return;
     waiting.delete(msg.id);
+    if (!waiting.size) {
+      idleTimer = setTimeout(stop, IDLE_MS);
+      idleTimer.unref?.();
+    }
     if (msg.ok) pending.resolve(msg);
     else pending.reject(new Error(msg.reason || 'the speech model failed'));
   });
   // A crash fails what was asked of it, and the next take starts a fresh one.
   child.on('exit', (code, signal) => {
-    if (worker === child) worker = null;
-    warmed.clear();
-    for (const [id, pending] of waiting) {
-      waiting.delete(id);
-      pending.reject(new Error(`the speech model stopped (${signal || `code ${code}`})`));
-    }
+    // One that was stopped may exit after the next has started.
+    if (worker === child) dropped(signal || `code ${code}`);
   });
   return child;
 }
 
 function ask(message) {
+  clearTimeout(idleTimer);
   worker ||= spawnWorker();
   const id = (nextId += 1);
   return new Promise((resolve, reject) => {
@@ -100,8 +115,10 @@ async function transcribe(samples, id) {
 }
 
 function stop() {
-  worker?.kill();
-  worker = null;
+  const child = worker;
+  if (!child) return;
+  dropped('closed');
+  child.kill();
 }
 
 module.exports = { warm, transcribe, watch, status, stop, MODELS, DEFAULT };

@@ -4857,7 +4857,7 @@ function registerIpc() {
   // --- dictation ---
   // The command comes from settings, never from the renderer, so a page cannot
   // name a program for main to run.
-  ipcMain.handle('dictation:arm', () => dictation.arm(settings.all().dictation));
+  ipcMain.handle('dictation:arm', (_e, { probe } = {}) => dictation.arm(settings.all().dictation, { probe: probe === true }));
   ipcMain.handle('dictation:transcribe', (_e, { audio } = {}) => dictation.transcribe(settings.all().dictation, audio));
   // The model download, for the bar in Settings. Fetching starts on the first
   // take, or straight away from Settings so the first take does not wait.
