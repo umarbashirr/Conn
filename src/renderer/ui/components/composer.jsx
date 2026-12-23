@@ -32,6 +32,7 @@ import { UsageMeter } from '@/components/usage-meter';
 import { tokenFor } from '@/lib/tokens';
 import { mentionRows } from '@/lib/conn-mentions';
 import { cn } from '@/lib/utils';
+import { styleSize } from '@/lib/zoom';
 import { branchNameError } from '../../../shared/branch-name';
 import { useProject, shortPath } from '../useProject';
 import { fromBlob, fromPaths, sizeLabel, toAttachments } from '@/lib/attachments';
@@ -509,16 +510,19 @@ const isCut = (bar) => bar.scrollWidth > bar.clientWidth
 /* The box grows and shrinks with the draft. Its height follows the text on
    its own, and a height the content sets never transitions, so each change
    is measured: the box is pinned at the height it had, then let go to the
-   new one, and handed back to the content once it lands. */
+   new one, and handed back to the content once it lands. Fast input pins it
+   again on every letter, so a height that came back even slightly larger than
+   it went in would multiply (styleSize). */
 function useGrow(seat, deps) {
   const last = useRef(0);
   useLayoutEffect(() => {
     const box = seat.current?.querySelector('[data-slot="input-group"]');
     if (!box) return;
     // Mid-move the box is pinned, and where it is now is where to go on from.
-    const from = box.style.height ? box.getBoundingClientRect().height : last.current;
+    const from = box.style.height ? styleSize(box).height : last.current;
     box.style.height = '';
-    const to = box.getBoundingClientRect().height;
+    box.style.overflow = '';
+    const to = styleSize(box).height;
     last.current = to;
     if (!from || Math.abs(from - to) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     box.style.height = `${from}px`;
@@ -548,7 +552,7 @@ function useFold(ref, iconsOnly, hold = false) {
         for (const el of words) el.hidden = true;
         bar.style.minWidth = '';
         bar.style.flex = 'none';
-        const icons = Math.ceil(bar.getBoundingClientRect().width);
+        const icons = Math.ceil(styleSize(bar).width);
         bar.style.flex = '';
         bar.style.minWidth = `${icons}px`;
       }
