@@ -4,7 +4,9 @@
 #
 # It reads the newest release from the public GitHub API, so there is no gh CLI
 # to install and no account to log into, downloads the installer that matches
-# the machine, and runs it. The installer is one click: it goes into
+# the machine, and runs it. With no options that is conn-setup.exe, the Conn
+# installer window, which does the rest. With any option, or a release that has
+# no window, it is the plain one-click installer. Either way Conn goes into
 # %LOCALAPPDATA%\Programs\conn for the current user, asks for no password,
 # puts `conn` on PATH and adds "Open with Conn" to a folder's right-click
 # menu.
@@ -41,7 +43,9 @@ function Get-Installed {
     if (-not (Test-Path $root)) { continue }
     foreach ($key in Get-ChildItem $root -ErrorAction SilentlyContinue) {
       $p = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue
-      if ($p -and $p.DisplayName -like 'Conn*') { return $p }
+      # "Conn 1.2.3": -like 'Conn*' would also find, and -Uninstall remove,
+      # any program whose name merely starts that way.
+      if ($p -and $p.DisplayName -match '^Conn \d') { return $p }
     }
   }
   return $null
@@ -140,6 +144,24 @@ function Save-Stream {
   }
 }
 
+# The installer window asks, downloads and installs by itself, so this only has
+# to put it on screen. False when it could not, and the plain way goes on.
+function Open-Window {
+  param($release)
+  $asset = $release.assets | Where-Object { $_.name -eq 'conn-setup.exe' } | Select-Object -First 1
+  if (-not $asset) { return $false }
+  $file = Join-Path ([IO.Path]::GetTempPath()) $asset.name
+  try {
+    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $file -UseBasicParsing
+    if ((Get-Item $file).Length -ne $asset.size) { return $false }
+    Start-Process -FilePath $file
+  } catch {
+    return $false
+  }
+  Say 'The Conn installer is open. It takes it from here.'
+  return $true
+}
+
 function Install-Conn {
   if ($env:OS -ne 'Windows_NT') { throw 'this installer is for Windows. On Linux, use install.sh' }
 
@@ -175,6 +197,8 @@ function Install-Conn {
     }
     throw "release v$latest has no Windows installer for $arch. Attached: $($have -join ', ')."
   }
+
+  if (-not ($Version -or $Force -or $Silent) -and (Open-Window $release)) { return }
 
   Say "Conn $latest, $($asset.name)"
 

@@ -106,7 +106,10 @@ function checkPackagingSources() {
     fail('package-extraFiles-cli-in-bin', `extraFiles conn.cmd to=${cliExtra && cliExtra.to}`);
   }
 
-  const nsh = fs.readFileSync(path.join(ROOT, 'build/installer.nsh'), 'utf8');
+  const source = fs.readFileSync(path.join(ROOT, 'build/installer.nsh'), 'utf8');
+  // The PATH edit is a !define both macros use, so read them as NSIS would.
+  const defines = new Map([...source.matchAll(/^!define (\w+) "(.*)"$/gm)].map((m) => [m[1], m[2]]));
+  const nsh = source.replace(/\$\{(\w+)\}/g, (all, name) => defines.get(name) ?? all);
   const installMacro = nsh.match(/!macro customInstall[\s\S]*?!macroend/);
   const installBody = installMacro ? installMacro[0] : '';
   if (/\$\$bin\s*=/.test(installBody) && /\$INSTDIR\\bin/.test(installBody)) {

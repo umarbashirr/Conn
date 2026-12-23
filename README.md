@@ -52,7 +52,7 @@ curl -fsSL https://raw.githubusercontent.com/umarbashirr/Conn/main/install.sh | 
 irm https://raw.githubusercontent.com/umarbashirr/Conn/main/install.ps1 | iex
 ```
 
-Run the same command again to upgrade. Add `--user` on Linux to install without a password.
+Both open the Conn installer window, which downloads and installs the newest release. On Linux without a desktop, it runs in the terminal instead. Run the same command again to upgrade.
 
 **Android:** download the phone companion `.apk` from the [releases](https://github.com/umarbashirr/Conn/releases), then pair it from **Settings → Phone** in Conn.
 

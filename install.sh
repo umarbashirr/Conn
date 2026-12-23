@@ -10,6 +10,10 @@
 # the .deb produces: same binary path, same `conn` on PATH, same desktop
 # entry, same sandbox. Without root it all goes under ~/.local instead.
 #
+# With no flags on a desktop, it opens the installer window instead, from
+# setup/linux/conn-setup.py. The window hands its download back to this file
+# with --file. Any flag, or --terminal, keeps it all in the terminal.
+#
 # The app ships this file and runs it with --file to install an update it has
 # already downloaded, so there is one set of install steps rather than two.
 #
@@ -25,9 +29,18 @@ KIND=auto
 FORCE=no
 MODIFY_PATH=yes
 ACTION=install
+WINDOW=no
+if [ $# = 0 ] && [ -z "${CONN_INSTALL_TERMINAL:-}" ]; then WINDOW=yes; fi
+
+# Colour only for a person: the app and the window read this output too.
+ORANGE= BOLD= DIM= OFF=
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+  ORANGE=$(printf '\033[38;5;202m') BOLD=$(printf '\033[1m')
+  DIM=$(printf '\033[2m') OFF=$(printf '\033[0m')
+fi
 
 say()  { printf '%s\n' "$*"; }
-step() { printf '\n> %s\n' "$*"; }
+step() { printf '\n%s>%s %s%s%s\n' "$ORANGE" "$OFF" "$BOLD" "$*" "$OFF"; }
 warn() { printf 'conn: %s\n' "$*" >&2; }
 die()  { warn "$*"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -46,6 +59,7 @@ Options:
   --file PATH        install a .deb or AppImage already on disk
   --force            reinstall even if this version is already here
   --no-modify-path   do not touch shell startup files
+  --terminal         install here in the terminal, without the window
   --uninstall        remove Conn
   -h, --help         this
 EOF
@@ -62,6 +76,7 @@ while [ $# -gt 0 ]; do
     --file=*)         LOCAL=${1#*=} ;;
     --force)          FORCE=yes ;;
     --no-modify-path) MODIFY_PATH=no ;;
+    --terminal)       WINDOW=no ;;
     --uninstall)      ACTION=uninstall ;;
     -h|--help)        usage; exit 0 ;;
     *)                die "unknown option $1 (try --help)" ;;
@@ -104,12 +119,69 @@ if [ -z "${CONN_INSTALL_FROM_TAG:-}" ] && [ -z "$LOCAL" ] && [ "$ACTION" = insta
   if fetch "https://raw.githubusercontent.com/$REPO/$TAG/install.sh" > "$PIN" \
      && head -n 1 "$PIN" | grep -q '^#!/bin/sh'; then
     export CONN_INSTALL_FROM_TAG=$TAG
+    # Reading the flags used them up, so they are put back for that copy. It
+    # may be older than --terminal, which would stop it, so that one goes in
+    # the environment.
+    set --
+    if [ "$KIND" != auto ]; then set -- "$@" "--$KIND"; fi
+    if [ -n "$VERSION" ]; then set -- "$@" --version "$VERSION"; fi
+    if [ "$FORCE" = yes ]; then set -- "$@" --force; fi
+    if [ "$MODIFY_PATH" = no ]; then set -- "$@" --no-modify-path; fi
+    if [ "$WINDOW" = no ]; then export CONN_INSTALL_TERMINAL=1; fi
     sh "$PIN" "$@" || status=$?
     status=${status:-0}
     rm -rf "$PINDIR"
     exit "$status"
   fi
   rm -rf "$PINDIR"
+fi
+
+# ----------------------------------------------------------------- hello
+
+# On a desktop this machine's own screen can show, with someone at the
+# terminal. Over ssh a window would open on nobody's screen, or a slow one.
+on_desktop() {
+  [ -t 1 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && [ -z "${SSH_CONNECTION:-}" ] \
+    && [ "$(id -u)" != 0 ] && have python3
+}
+
+# This file on disk, for the window to run with --file. Piped in, there is no
+# file and $0 is the shell, so only the copy pinned above gets a window.
+if [ "$WINDOW" = yes ] && [ -n "${CONN_INSTALL_FROM_TAG:-}" ] && [ -f "$0" ] && on_desktop; then
+  WINPY=$(dirname "$0")/conn-setup.py
+  if fetch "https://raw.githubusercontent.com/$REPO/$CONN_INSTALL_FROM_TAG/setup/linux/conn-setup.py" > "$WINPY" 2>/dev/null; then
+    say "Opening the Conn installer. To stay in the terminal, add: -s -- --terminal"
+    status=0
+    CONN_SETUP_SCRIPT=$0 python3 -I "$WINPY" 2>/dev/null || status=$?
+    # 3 is a machine with no GTK 4 to draw it with. Anything else but success
+    # is a window that broke. Both carry on here.
+    if [ "$status" = 0 ]; then exit 0; fi
+    say "The window could not open, so this carries on here."
+  fi
+fi
+
+if [ -t 1 ] && [ "$ACTION" = install ] && [ -z "$LOCAL" ]; then
+  # Conn's bot, from src/shared/conn-mark.js, in half blocks.
+  E="${OFF}${BOLD}"
+  printf '\n%s        ●%s\n        │\n' "$ORANGE" "$OFF"
+  printf '%s  ▗▄▄▄▄▄▄▄▄▄▄▄▖%s\n' "$ORANGE" "$OFF"
+  printf '%s  ▐█%s  ●   ●  %s█▌%s   %sConn%s\n' "$ORANGE" "$E" "$OFF$ORANGE" "$OFF" "$BOLD" "$OFF"
+  printf '%s  ▐█%s   ╰─╯   %s█▌%s   %sA team of agents on your machine.%s\n' "$ORANGE" "$E" "$OFF$ORANGE" "$OFF" "$DIM" "$OFF"
+  printf '%s  ▝▀▀▀▀▀▀▀▀▜█▛▘%s\n%s            ▀▙%s\n\n' "$ORANGE" "$OFF" "$ORANGE" "$OFF"
+
+  # A copy that is here already is the one to update. Otherwise ask, and at the
+  # terminal: piped in, stdin is this script.
+  if [ "$KIND" != auto ] || [ -e /opt/conn ] || [ -e /usr/bin/conn ]; then :
+  elif [ -e "$HOME/.local/lib/conn" ]; then KIND=user
+  elif [ "$(id -u)" != 0 ] && have sudo && ( : < /dev/tty ) 2>/dev/null; then
+    say "Who is it for?"
+    say "  ${BOLD}1${OFF}  Everyone on this computer. Asks for your password."
+    say "  ${BOLD}2${OFF}  Just me. No password, but Chromium runs without its sandbox."
+    printf '%s>%s 1 or 2, Enter for 1: ' "$ORANGE" "$OFF"
+    WHO=
+    read -r WHO < /dev/tty || true
+    if [ "$WHO" = 2 ]; then KIND=user; fi
+  fi
 fi
 
 # ------------------------------------------------------------------- root
@@ -291,9 +363,9 @@ finish() {
   step "Conn $LATEST is installed"
   cat <<EOF
 
-  conn .            open the folder you are in
-  conn ~/code/shop  open another one
-  conn go 3000      point the preview at a port
+  ${BOLD}conn .${OFF}            open the folder you are in
+  ${BOLD}conn ~/code/shop${OFF}  open another one
+  ${BOLD}conn go 3000${OFF}      point the preview at a port
 
 The agent runs the claude on your PATH, with the login you already have. If
 \`claude --version\` answers in your terminal, the panel works. If nothing is

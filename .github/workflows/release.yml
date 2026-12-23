@@ -64,7 +64,9 @@ jobs:
           - name: Windows
             os: windows-latest
             build: npx electron-builder --win nsis --publish never -c.npmRebuild=false
-            files: dist/conn-*-x64.exe
+            files: |
+              dist/conn-*-x64.exe
+              dist/conn-setup.exe
           # Not signed or notarized: no Apple certificate is configured.
           - name: macOS
             os: macos-latest
@@ -100,6 +102,12 @@ jobs:
         # bash on every runner: PowerShell splits -c.npmRebuild=false in two.
         shell: bash
         run: ${{ matrix.build }}
+
+      # The small window people download first. It fetches the installer above.
+      - name: Build the installer window
+        if: matrix.name == 'Windows'
+        shell: bash
+        run: bash scripts/build-setup.sh
 
       # A Windows installer without these starts and then has no terminal,
       # no image handling or no local search, so stop before it is published.

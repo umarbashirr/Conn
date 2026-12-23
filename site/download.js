@@ -5,7 +5,8 @@
   const FILES = {
     deb: { match: /amd64\.deb$/i, noun: 'Debian package' },
     appimage: { match: /x86_64\.appimage$/i, noun: 'AppImage' },
-    exe: { match: /x64\.exe$/i, noun: 'Windows installer' },
+    // The installer window, or the plain installer in a release from before it.
+    exe: { match: /^conn-setup\.exe$/i, or: /x64\.exe$/i, noun: 'Windows installer' },
     dmg: { match: /arm64\.dmg$/i, noun: 'macOS installer' },
   };
 
@@ -29,7 +30,7 @@
     return /linux/i.test(id) ? 'linux' : 'other';
   }
 
-  const mb = (bytes) => `${Math.round(bytes / 1e6)} MB`;
+  const mb = (bytes) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${Math.round(bytes / 1e6)} MB`);
 
   function parseRelease(json) {
     const tag = json?.tag_name;
@@ -38,8 +39,8 @@
       (a) => typeof a?.name === 'string' && /^https:\/\//.test(a.browser_download_url),
     );
     const files = {};
-    for (const [key, { match }] of Object.entries(FILES)) {
-      const asset = assets.find((a) => match.test(a.name));
+    for (const [key, { match, or }] of Object.entries(FILES)) {
+      const asset = assets.find((a) => match.test(a.name)) ?? (or && assets.find((a) => or.test(a.name)));
       if (asset) {
         const size = Number.isFinite(asset.size) && asset.size > 0 ? asset.size : undefined;
         files[key] = { name: asset.name, url: asset.browser_download_url, size };

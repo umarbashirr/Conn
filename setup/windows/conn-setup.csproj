@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- conn-setup.exe, the Conn installer window for Windows. It is built on the
+       .NET Framework that Windows 10 and 11 carry, so it is one small file with
+       nothing to install first. The XAML is read when it runs rather than
+       compiled, which is what lets scripts/build-setup.sh build this on Linux. -->
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>conn-setup</AssemblyName>
+    <RootNamespace>ConnSetup</RootNamespace>
+    <AssemblyTitle>Conn installer</AssemblyTitle>
+    <Product>Conn</Product>
+    <Company>Conn</Company>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>conn.ico</ApplicationIcon>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="System.Web.Extensions" />
+    <EmbeddedResource Include="Window.xaml" LogicalName="Window.xaml" />
+    <EmbeddedResource Include="conn.ico" LogicalName="conn.ico" />
+  </ItemGroup>
+</Project>

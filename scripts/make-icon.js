@@ -1,5 +1,6 @@
 // Renders every icon Conn ships, with Electron itself, so the repo needs no
 // image tooling. Run: npx electron scripts/make-icon.js (xvfb-run is fine).
+// Name files after it to draw only those.
 //
 // One look everywhere: Conn's bot, the orange bubble with a face, on warm
 // paper (site/styles.css --paper). The drawing is shared with the title bar
@@ -47,6 +48,32 @@ const OUT = [
   ['mobile/assets/splash-icon.png', 1024, mark({ scale: 0.6 })],
 ];
 
+// The installer window's .exe icon. An .ico is a list of pictures by size, and
+// Windows takes PNGs in it.
+const ICO = 'setup/windows/conn.ico';
+const ICO_SIZES = [16, 24, 32, 48, 64, 256];
+
+function ico(images) {
+  const head = Buffer.alloc(6 + 16 * images.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(images.length, 4);
+  let at = head.length;
+  images.forEach(({ size, png }, i) => {
+    const e = 6 + 16 * i;
+    head.writeUInt8(size % 256, e);
+    head.writeUInt8(size % 256, e + 1);
+    head.writeUInt16LE(1, e + 4);
+    head.writeUInt16LE(32, e + 6);
+    head.writeUInt32LE(png.length, e + 8);
+    head.writeUInt32LE(at, e + 12);
+    at += png.length;
+  });
+  return Buffer.concat([head, ...images.map((i) => i.png)]);
+}
+
+const only = process.argv.slice(2).filter((a) => !a.startsWith('-') && !a.endsWith('make-icon.js'));
+const wanted = (rel) => !only.length || only.includes(rel);
+
 async function render(win, size, body) {
   win.setContentSize(size, size);
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
@@ -65,9 +92,16 @@ app.whenReady().then(async () => {
     webPreferences: { offscreen: true },
   });
   for (const [rel, size, body] of OUT) {
+    if (!wanted(rel)) continue;
     const img = await render(win, size, body);
     fs.writeFileSync(path.join(ROOT, rel), img.toPNG());
     console.log(`wrote ${rel} (${img.getSize().width}x${img.getSize().height})`);
+  }
+  if (wanted(ICO)) {
+    const images = [];
+    for (const size of ICO_SIZES) images.push({ size, png: (await render(win, size, tile)).toPNG() });
+    fs.writeFileSync(path.join(ROOT, ICO), ico(images));
+    console.log(`wrote ${ICO} (${ICO_SIZES.join(', ')})`);
   }
   app.quit();
 });

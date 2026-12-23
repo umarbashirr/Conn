@@ -54,6 +54,10 @@ names it. The agent has the same list as `browser_preview_list` and starts one w
 curl -fsSL https://raw.githubusercontent.com/umarbashirr/Conn/main/install.sh | sh
 ```
 
+On a desktop this opens the Conn installer window: choose who it is for, press Install, and it
+downloads, checks and installs the release. The window needs GTK 4 and Python, which GNOME desktops
+have. Without them, over ssh, or with `--terminal`, the same steps run in the terminal.
+
 That is the whole thing. No GitHub account, no `gh`, no node, no downloading a file and working out
 what to do with it. The script reads the newest release off the public API, picks the build that
 matches the machine, installs it, and puts `conn` on PATH. It asks for your password once, because
@@ -69,8 +73,11 @@ A few flags, if you want them:
 ```sh
 curl -fsSL .../install.sh | sh -s -- --user        # under ~/.local, no password, no sandbox
 curl -fsSL .../install.sh | sh -s -- --version 0.7.0
+curl -fsSL .../install.sh | sh -s -- --terminal    # no window
 curl -fsSL .../install.sh | sh -s -- --uninstall
 ```
+
+Any flag keeps the install in the terminal.
 
 `--user` is the escape hatch for a machine where you have no root. Chromium's sandbox helper has to
 be setuid root, and nobody but root can make it so, so that install runs with `--no-sandbox`.
@@ -81,8 +88,11 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/umarbashirr/Conn/main/install.ps1 | iex
 ```
 
-Same release, same idea. It downloads the installer and runs it. That installer is one click: it
-lands in `%LOCALAPPDATA%\Programs\conn` for you alone, asks for no password, puts
+Same release, same idea. It opens the Conn installer window, `conn-setup.exe`, which you can also
+download from the release page. The window asks about the desktop shortcut, the `conn` command and the
+right-click menu, then downloads, checks and installs the release. Updates keep those choices. With
+`-Version`, `-Force` or `-Silent` the script runs the plain installer instead. Either way Conn lands in
+`%LOCALAPPDATA%\Programs\conn` for you alone, asks for no password, puts
 `%LOCALAPPDATA%\Programs\conn\bin` on PATH (the CLI shim, not the folder that holds
 `conn.exe`), and adds "Open with Conn" to a folder's right-click menu. Open a new terminal
 afterwards, or the one you are in will not have the new PATH. A piped script takes no arguments, so
@@ -104,15 +114,18 @@ npm install
 npm run dist            # writes dist/*.deb and dist/*.AppImage
 npm run dist:win        # writes dist/conn-<version>-x64.exe, needs Windows or wine
 npm run dist:win:docker # the same .exe, cross-built on Linux in docker
+npm run dist:setup      # writes dist/conn-setup.exe, needs the .NET SDK or docker
 ```
 
 `dist:win` needs a Windows machine, or wine. `npm run dist:win:docker` is the second option: it
 builds the installer on Linux inside `electronuserland/builder:wine`. That works because node-pty
 ships N-API prebuilds for win32-x64 in its own npm package, so nothing has to compile on Windows.
+The installer windows are in `setup/`: `setup/linux/conn-setup.py`, which `install.sh` fetches and opens,
+and `setup/windows`, which becomes `conn-setup.exe`. `node scripts/setup-check.mjs` drives the Linux one.
 `sh scripts/release-checksums.sh dist` writes the checksum file for whatever installers are in `dist/`.
 
 Releases are built on GitHub. Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which
-builds the Linux packages, the Windows installer (on a Windows runner) and the macOS `.dmg`, then
+builds the Linux packages, the Windows installer and its window (on a Windows runner) and the macOS `.dmg`, then
 publishes them with `SHA256SUMS`. Pushing a `mobile-vX.Y.Z` tag runs
 `.github/workflows/android-release.yml`, which builds and signs the phone app's APK. Release notes
 are read from `.github/release-notes/<tag>.md`. Either workflow can also be run by hand without a
