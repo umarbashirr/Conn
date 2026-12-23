@@ -58,6 +58,10 @@ Anyone on the network may have read that token, so when it is the current token 
 
 **New phone, old desktop.** A desktop from before version 2 sends no `hello`. The phone waits 5 seconds for one, closes, and says Conn on the computer needs an update.
 
+### Dropping and coming back
+
+The app closes the link when it leaves the screen, once nothing it sent is waiting for an answer, and opens it again when it returns. The desktop does not keep what a phone missed: after each reconnect the app asks for `projects` and for the open chat's `transcript`, and for another chat's when it is next opened.
+
 ## Pushes (desktop to phone)
 
 ### `ticket`
@@ -156,9 +160,25 @@ Every agent event of every chat, as the desktop window hears it.
 { "op": "live", "channel": "agent:message", "payload": { "chat": "h:claude:93fb7eea-…", "msg": { "type": "assistant", "message": { "content": [] } }, "teammate": "tm_ad9f1951a505" } }
 ```
 
+A reply's streamed words (`content_block_delta` with a `text_delta` or `thinking_delta`) are joined for up to 80 ms per frame, so a delta holds a few words, not the agent's own pieces. Anything else is sent at once, after the words that came before it. A tool's input as it is typed (`input_json_delta`) is not sent: the whole call follows.
+
 `channel` is one of `agent:message`, `agent:permission`, `agent:echo`, `agent:ready`, `agent:decided`, `agent:error`, `agent:closed`. `payload.chat` is the chat's phone name. New: `payload.teammate` is set when the chat is a teammate's (also on a teammate's first turn, before the desktop has filed it). New: a permission answered from the phone also comes back as `agent:decided`, and one answered from the phone or a desktop overlay carries the question's `answers` when it had any.
 
 ## Ops (phone to desktop)
+
+### `ping`
+
+Keys: `op`. Asks for a word back, to tell a quiet link from a dead one. The app sends it after 15 quiet seconds, after each message or decision, and drops the socket when nothing at all comes back in 8 seconds. A desktop from before it answers `unknown op`, which counts.
+
+```json
+{ "op": "ping" }
+```
+
+```json
+{ "op": "ack", "of": "ping" }
+```
+
+The desktop does the same with WebSocket pings, every 30 seconds.
 
 ### `projects`
 

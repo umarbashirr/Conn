@@ -20,6 +20,27 @@ const FANOUT = new Set([
   'agent:closed',
 ]);
 
+// A reply reaches the phone a few times a second, not once per word: each
+// frame is sealed, sent and opened on its own, and costs far more than the
+// word in it.
+const GATHER_MS = 80;
+const GATHER_MAX = 32_000;
+// A phone that left the network without closing still looks linked. One that
+// misses a whole beat is let go. Its socket answers on its own, whatever
+// version of the app it is.
+const BEAT_MS = 30_000;
+
+// The streamed words in a live payload, or null for any other. `key` names
+// the block they belong to, so only words of the same one are joined.
+function wordsOf(channel, payload) {
+  const msg = channel === 'agent:message' ? payload?.msg : null;
+  const event = msg?.type === 'stream_event' ? msg.event : null;
+  if (event?.type !== 'content_block_delta') return null;
+  const field = { text_delta: 'text', thinking_delta: 'thinking' }[event.delta?.type];
+  if (!field || typeof event.delta[field] !== 'string') return null;
+  return { field, text: event.delta[field], key: JSON.stringify([payload.chat, msg.parent_tool_use_id ?? null, event.index ?? null, field]) };
+}
+
 const DECISIONS = new Set(['allow', 'deny', 'always']);
 const SEND_KEYS = new Set(['op', 'chat', 'text', 'project', 'session', 'nonce', 'provider', 'images', 'teammate', 'mode', 'model']);
 // Bypass is left to the desktop: the phone cannot start a chat that asks nothing.
@@ -333,7 +354,38 @@ async function startMobileGate({
   const wss = new WebSocketServer({ server, maxPayload: MAX_SEALED_BYTES });
   wss.on('error', () => {});
 
+  // Streamed words waiting to go out together.
+  let gathered = null;
+  function sendGathered() {
+    if (!gathered) return;
+    const { channel, payload, field, parts, timer } = gathered;
+    gathered = null;
+    clearTimeout(timer);
+    const { msg } = payload;
+    const delta = { ...msg.event.delta, [field]: parts.join('') };
+    writeClient({ op: 'live', channel, payload: { ...payload, msg: { ...msg, event: { ...msg.event, delta } } } });
+  }
+
+  function dropGathered() {
+    if (gathered) clearTimeout(gathered.timer);
+    gathered = null;
+  }
+
+  function gather(channel, payload, words) {
+    if (gathered && gathered.key !== words.key) sendGathered();
+    if (!gathered) {
+      gathered = { channel, payload, key: words.key, field: words.field, parts: [], size: 0, timer: setTimeout(() => {
+        try { sendGathered(); } catch { /* the phone is gone */ }
+      }, GATHER_MS) };
+    }
+    gathered.parts.push(words.text);
+    gathered.size += words.text.length;
+    if (gathered.size >= GATHER_MAX) sendGathered();
+  }
+
+  // Whatever else is written goes after the words that came before it.
   function write(socket, frame) {
+    if (gathered && socket === client) sendGathered();
     const link = socket && links.get(socket);
     if (!link || socket.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify(link.seal(frame)));
@@ -636,11 +688,23 @@ async function startMobileGate({
   function take(socket) {
     if (client && client !== socket) client.close(4000, 'replaced');
     client = socket;
+    dropGathered();
     const hello = makeHello();
     hellos.set(socket, hello);
     writeClear(socket, hello);
     socket.on('error', () => {});
+    let alive = true;
+    socket.on('pong', () => { alive = true; });
+    const beat = setInterval(() => {
+      if (!alive) {
+        socket.terminate();
+        return;
+      }
+      alive = false;
+      socket.ping();
+    }, BEAT_MS);
     socket.on('close', () => {
+      clearInterval(beat);
       if (client === socket) client = null;
       // Settings shows whether a phone is on the link right now.
       if (links.has(socket)) linkChanged();
@@ -738,6 +802,10 @@ async function startMobileGate({
         handle(frame, { op: frame.op, ...OPS[frame.op] }).catch(() => {});
         return;
       }
+      if (frame.op === 'ping') {
+        write(socket, { op: 'ack', of: 'ping' });
+        return;
+      }
       if (frame.op === 'auth') {
         write(socket, { op: 'ack', of: 'auth' });
         follow();
@@ -833,6 +901,13 @@ async function startMobileGate({
     publish(channel, payload) {
       if (stopped || !FANOUT.has(channel)) return;
       try {
+        // A tool's input as it is typed: the app waits for the whole call.
+        if (payload?.msg?.event?.delta?.type === 'input_json_delta') return;
+        const words = wordsOf(channel, payload);
+        if (words) {
+          if (linked()) gather(channel, payload, words);
+          return;
+        }
         writeClient({ op: 'live', channel, payload });
       } catch {
         return;
@@ -841,6 +916,7 @@ async function startMobileGate({
     stop() {
       if (stopped) return;
       stopped = true;
+      dropGathered();
       if (client) client.close(4000, 'stopped');
       wss.close();
       server.close();

@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactElement } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { withAnswers, type Question, type Reply } from '../../src/shared/ask-answers.js';
 import { MAX_PHOTOS } from '../../src/shared/phone-wire.js';
@@ -52,12 +52,16 @@ type AssistantItem = ItemBase & {
   readonly kind: 'assistant';
   readonly text: string;
   readonly streaming?: true;
+  // The link dropped partway through it: these are only its first words.
+  readonly cut?: true;
 };
 
 type ReasoningItem = ItemBase & {
   readonly kind: 'reasoning';
   readonly text: string;
   readonly streaming?: true;
+  // The link dropped partway through it: these are only its first words.
+  readonly cut?: true;
 };
 
 type PlanStatus = 'pending' | 'in_progress' | 'completed';
@@ -153,8 +157,12 @@ export type ChatState = {
   readonly synced: boolean;
   // Chats with a turn running that this phone saw start.
   readonly running: Readonly<Record<string, true>>;
-  // Chats whose transcript has been asked for.
+  // Chats whose transcript has been asked for since the link last came up.
   readonly loaded: Readonly<Record<string, true>>;
+  // Chats drawn from a transcript at least once.
+  readonly replayed: Readonly<Record<string, true>>;
+  // The link was down, so a turn in `running` may have ended unheard.
+  readonly unsure: boolean;
   readonly seq: number;
   readonly sessions: readonly Session[];
   readonly folders: readonly { readonly dir: string; readonly name: string }[];
@@ -210,7 +218,9 @@ export type LiveEvent =
       readonly answers?: Readonly<Record<string, string>>;
     }
   | { readonly type: 'prompt'; readonly session: SessionId; readonly id: string; readonly text: string }
-  | { readonly type: 'catalog'; readonly folders: readonly CatalogFolder[]; readonly extra?: readonly CatalogExtra[] }
+  | { readonly type: 'catalog'; readonly folders: readonly CatalogFolder[]; readonly extra?: readonly CatalogExtra[]; readonly fresh?: true }
+  // The link is back after a drop: anything may have happened in between.
+  | { readonly type: 'gap' }
   | { readonly type: 'settle'; readonly session: SessionId; readonly itemId: ItemId }
   | { readonly type: 'sent'; readonly session: SessionId; readonly ok: boolean }
   | { readonly type: 'transcript'; readonly session: SessionId; readonly messages: readonly unknown[] };
@@ -324,6 +334,8 @@ const INITIAL: ChatState = {
   synced: false,
   running: {},
   loaded: {},
+  replayed: {},
+  unsure: false,
   seq: 1,
   activeId: null,
   query: '',
@@ -505,6 +517,18 @@ function project(state: ChatState): Projected {
   };
 }
 
+// A row is the same object for as long as its item is, so a screen can tell
+// which rows changed.
+const rowOf = new WeakMap<Item, TranscriptRow>();
+
+function transcriptRow(item: Item, permMark: PermMark | undefined): TranscriptRow {
+  const made = rowOf.get(item);
+  if (made && made.permMark?.verdict === permMark?.verdict) return made;
+  const row: TranscriptRow = permMark ? { id: item.id, item, permMark } : { id: item.id, item };
+  rowOf.set(item, row);
+  return row;
+}
+
 function present(projected: Projected): Screen {
   if (projected.name === 'sessions') return projected;
   const toolIds = new Set<ItemId>();
@@ -522,7 +546,7 @@ function present(projected: Projected): Screen {
   // tool it was for carries the verdict too.
   for (const item of projected.items) {
     const permMark = item.kind === 'tool' ? marks.get(item.id) : undefined;
-    rows.push(permMark ? { id: item.id, item, permMark } : { id: item.id, item });
+    rows.push(transcriptRow(item, permMark));
   }
   return {
     name: 'chat',
@@ -670,7 +694,9 @@ function reduce(state: ChatState, event: ChatEvent, now: number): ChatState {
 }
 
 function sameItem(left: Item, right: Item): boolean {
-  return left.kind === right.kind && JSON.stringify(left) === JSON.stringify(right);
+  if (left.kind !== right.kind) return false;
+  if ('text' in left && 'text' in right && left.text !== right.text) return false;
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function ensureSession(state: ChatState, session: SessionId, now: number): ChatState {
@@ -699,8 +725,16 @@ function runningAfter(running: ChatState['running'], session: SessionId, item: L
   return on ? running : { ...running, [session]: true };
 }
 
+// The computer's last list may still call the chat working; its turn just
+// ended.
+function restSession(state: ChatState, session: SessionId): ChatState {
+  if (!state.sessions.some((entry) => entry.id === session && entry.state !== 'idle')) return state;
+  return { ...state, sessions: state.sessions.map((entry) => (entry.id === session ? { ...entry, state: 'idle' } : entry)) };
+}
+
 function upsertItem(state: ChatState, session: SessionId, item: LiveItem, now: number): ChatState {
-  const base = ensureSession(state, session, now);
+  const known = ensureSession(state, session, now);
+  const base = item.kind === 'note' && (item.ended || item.id === 'closed') ? restSession(known, session) : known;
   const running = runningAfter(base.running, session, item);
   const ready = running === base.running ? base : { ...base, running };
   const items = ready.itemsBySession[session];
@@ -935,10 +969,25 @@ function applyCatalog(state: ChatState, event: Extract<LiveEvent, { type: 'catal
     session.resume === null && !seen.has(session.id)
   ));
   const sessions = [...remote, ...local];
-  const kept = new Set(sessions.map((session) => session.id));
+  const kept = new Set<string>(sessions.map((session) => session.id));
   const activeId = state.activeId !== null && kept.has(state.activeId) ? state.activeId : null;
+  const only = (marks: Readonly<Record<string, true>>, keep: (id: string) => boolean): Readonly<Record<string, true>> => {
+    const ids = Object.keys(marks);
+    return ids.every(keep) ? marks : Object.fromEntries(ids.filter(keep).map((id) => [id, true as const]));
+  };
+  // After a drop the computer's word on what runs replaces this phone's,
+  // except for a message it has not taken yet.
+  const settle = state.unsure && event.fresh === true;
+  const busy = new Set<string>(sessions.filter((session) => session.state !== 'idle').map((session) => session.id));
+  const running = !settle ? state.running : only(state.running, (id) => (
+    busy.has(id) || (state.itemsBySession[id] ?? []).some((item) => item.kind === 'user' && item.pending === true)
+  ));
   return {
     ...state,
+    running,
+    unsure: state.unsure && !settle,
+    loaded: only(state.loaded, (id) => kept.has(id)),
+    replayed: only(state.replayed, (id) => kept.has(id)),
     synced: true,
     labeledAt: now,
     activeId,
@@ -948,23 +997,147 @@ function applyCatalog(state: ChatState, event: Extract<LiveEvent, { type: 'catal
   };
 }
 
+const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+// Whether `saved`, from the transcript, is what this phone shows as `shown`.
+function sameWords(shown: Item, saved: Item): boolean {
+  if (shown.kind === 'user') {
+    if (saved.kind !== 'user') return false;
+    const said = flat(shown.text);
+    if (flat(saved.text) === said) return true;
+    // The computer writes a photo's name in front of the words, if any.
+    return shown.photos !== undefined && flat(saved.text).startsWith('[') && flat(saved.text).endsWith(said);
+  }
+  if (shown.kind !== 'assistant' && shown.kind !== 'reasoning') return false;
+  if (saved.kind !== shown.kind) return false;
+  const said = flat(shown.text);
+  if (said === '') return false;
+  return flat(saved.text) === said || ((shown.streaming || shown.cut) === true && flat(saved.text).startsWith(said));
+}
+
+// One message known both ways: the transcript's words, under the id the
+// phone already draws it by, with what only the phone knows (the photos, how
+// long a step took).
+function joined(shown: Item, saved: Item): Item {
+  let next: Item = { ...saved, id: shown.id };
+  if (shown.kind === 'user' && saved.kind === 'user' && shown.photos) {
+    next = { ...saved, id: shown.id, text: shown.text, photos: shown.photos };
+  } else if (shown.kind === 'tool' && saved.kind === 'tool') {
+    const behind = saved.state === 'input-available' && shown.state !== 'input-available';
+    next = behind ? shown : { ...shown, ...saved };
+  } else if (shown.kind === 'agent') {
+    const over = saved.kind === 'tool' && (saved.state === 'output-available' || saved.state === 'output-error');
+    next = over && shown.status === 'running' ? { ...shown, status: saved.state === 'output-error' ? 'error' : 'done' } : shown;
+  }
+  return sameItem(shown, next) ? shown : next;
+}
+
+// Still under way, so it belongs after everything the transcript holds. A
+// message counts until something has come after it.
+function unsettled(item: Item, answered: boolean): boolean {
+  switch (item.kind) {
+    case 'user':
+      return item.pending === true || !answered;
+    case 'perm':
+      return !item.decided;
+    case 'assistant':
+    case 'reasoning':
+      return item.streaming === true || item.cut === true;
+    case 'tool':
+      return item.state === 'input-available' || item.state === 'input-streaming';
+    case 'agent':
+      return item.status === 'running';
+    case 'plan':
+    case 'note':
+      return false;
+    default: {
+      const _never: never = item;
+      return _never;
+    }
+  }
+}
+
+// The transcript just read, laid over what the chat shows. It holds only the
+// last messages and never the cards, notes and unsaved words the link
+// brought, so those keep their place beside the messages they came with.
+// `before`: the chat was drawn from a transcript already, so what matches
+// nothing here is older than it, not newer.
+function mergeTranscript(shown: readonly Item[], saved: readonly Item[], before: boolean): readonly Item[] {
+  const at = new Map<string, number>(saved.map((item, index) => [item.id, index]));
+  const match = new Array<number>(shown.length).fill(-1);
+  const taken = new Set<number>();
+  const take = (index: number, found: number) => {
+    match[index] = found;
+    taken.add(found);
+  };
+  shown.forEach((item, index) => {
+    const found = at.get(item.id);
+    if (found === undefined) return;
+    // A transcript with no message ids numbers them from its first one, so
+    // the same number can be another message.
+    const words = item.kind === 'user' || item.kind === 'assistant' || item.kind === 'reasoning';
+    if (!words || sameWords(item, saved[found])) take(index, found);
+  });
+  // By words, only between the neighbours already placed: "yes" may be said
+  // many times.
+  const ceiling = new Array<number>(shown.length).fill(saved.length);
+  for (let index = shown.length - 2; index >= 0; index -= 1) {
+    ceiling[index] = Math.min(ceiling[index + 1], match[index + 1] === -1 ? saved.length : match[index + 1]);
+  }
+  let floor = -1;
+  shown.forEach((item, index) => {
+    for (let found = floor + 1; match[index] === -1 && found < ceiling[index]; found += 1) {
+      if (!taken.has(found) && sameWords(item, saved[found])) take(index, found);
+    }
+    floor = Math.max(floor, match[index]);
+  });
+
+  const firstMatch = match.find((found) => found !== -1);
+  const lastAnswer = shown.reduce((last, item, index) => (item.kind === 'user' ? last : index), -1);
+  const lastMatched = match.reduce((last, found, index) => (found === -1 ? last : index), -1);
+  const ahead: Item[] = [];
+  const behind: Item[][] = saved.map(() => []);
+  const tail: Item[] = [];
+  const merged: Item[] = saved.slice();
+  let prev = -1;
+  shown.forEach((item, index) => {
+    if (match[index] !== -1) {
+      merged[match[index]] = joined(item, saved[match[index]]);
+      prev = match[index];
+      return;
+    }
+    if (item.kind === 'assistant' && item.text.trim() === '') return;
+    if (index > lastMatched && (unsettled(item, index < lastAnswer) || (firstMatch === undefined && !before))) tail.push(item);
+    else if (prev === -1) ahead.push(item);
+    else behind[prev].push(item);
+  });
+  const all: Item[] = firstMatch === undefined ? [...ahead] : [];
+  merged.forEach((item, index) => {
+    if (index === firstMatch) all.push(...ahead);
+    all.push(item, ...behind[index]);
+  });
+  all.push(...tail);
+
+  const ids = new Set<string>();
+  return all.map((item) => {
+    let id: string = item.id;
+    while (ids.has(id)) id = `${id}'`;
+    ids.add(id);
+    return id === item.id ? item : { ...item, id: itemId(id) };
+  });
+}
+
 function applyTranscript(state: ChatState, event: Extract<LiveEvent, { type: 'transcript' }>): ChatState {
   if (!state.sessions.some((session) => session.id === event.session)) return state;
-  const replayed = itemsFromMessages(event.messages);
-  const said = new Set(replayed.filter((item) => item.kind === 'user').map((item) => item.text));
-  // What the link brought before the transcript came: cards (never in a
-  // transcript), and a turn's live items the saved file does not have yet.
-  const replayedIds = new Set<string>(replayed.map((item) => item.id));
-  const wrote = new Set(replayed.filter((item) => item.kind === 'assistant' || item.kind === 'reasoning').map((item) => item.text.trim()));
-  const pending = (state.itemsBySession[event.session] ?? []).filter((item) => {
-    if (item.kind === 'user') return !said.has(item.text);
-    if (replayedIds.has(item.id)) return false;
-    if (item.kind === 'assistant' || item.kind === 'reasoning') return !wrote.has(item.text.trim());
-    return true;
-  });
+  const items = mergeTranscript(
+    state.itemsBySession[event.session] ?? [],
+    itemsFromMessages(event.messages),
+    state.replayed[event.session] === true,
+  );
   return {
     ...state,
-    itemsBySession: { ...state.itemsBySession, [event.session]: [...replayed, ...pending] },
+    replayed: { ...state.replayed, [event.session]: true },
+    itemsBySession: { ...state.itemsBySession, [event.session]: items },
   };
 }
 
@@ -978,6 +1151,8 @@ function reduceLive(state: ChatState, event: LiveEvent, now: number): ChatState 
       return addPrompt(state, event.session, event.id, event.text, now);
     case 'catalog':
       return applyCatalog(state, event, now);
+    case 'gap':
+      return { ...state, loaded: {}, unsure: true };
     case 'settle':
       return settlePerm(state, event.session, event.itemId);
     case 'transcript':
@@ -1009,8 +1184,24 @@ function dispatch(event: ChatEvent): void {
   commit(reduce(state, event, Date.now()));
 }
 
+// The open chat whose transcript could not be asked for yet: the link was
+// down, or the computer has not listed it.
+let owed: SessionId | null = null;
+
+function askTranscript(id: SessionId): void {
+  owed = null;
+  if (state.loaded[id] === true) return;
+  if (wire.requestTranscript(id, (state.itemsBySession[id] ?? []).length > 0) === false) {
+    owed = id;
+    return;
+  }
+  commit({ ...state, loaded: { ...state.loaded, [id]: true } });
+}
+
 function applyLive(event: LiveEvent): void {
   commit(reduceLive(state, event, Date.now()));
+  if (state.activeId === null) return;
+  if (event.type === 'gap' || (event.type === 'catalog' && owed === state.activeId)) askTranscript(state.activeId);
 }
 
 export function acceptLive(event: LiveEvent): void {
@@ -1025,7 +1216,7 @@ attachLive(applyLive);
 export type Wire = {
   readonly sendTurn: typeof sendTurn;
   readonly decidePerm: typeof decidePerm;
-  readonly requestTranscript: typeof requestTranscript;
+  readonly requestTranscript: (session: SessionId, quiet?: boolean) => boolean | void;
   readonly refreshChats: typeof refreshChats;
   readonly routeNewChat: typeof routeNewChat;
   readonly routeTeammateChat: typeof routeTeammateChat;
@@ -1067,9 +1258,31 @@ function getState(): ChatState {
   return state;
 }
 
+// Put round a screen that is covered by another: it keeps showing the store
+// as it was, and catches up the moment it is uncovered.
+export const Covered = createContext(false);
+
 // The whole store, for the view-model (src/model.ts) to read from.
 export function useChatState(): ChatState {
-  return useSyncExternalStore(subscribe, getState, getState);
+  const covered = useContext(Covered);
+  const seen = useRef(state);
+  const read = useCallback(() => {
+    if (!covered) seen.current = state;
+    return seen.current;
+  }, [covered]);
+  return useSyncExternalStore(subscribe, read, read);
+}
+
+const isInChat = (): boolean => state.activeId !== null;
+const isSynced = (): boolean => state.synced;
+
+// For what only needs one fact, so a streaming reply does not redraw it.
+export function useInChat(): boolean {
+  return useSyncExternalStore(subscribe, isInChat, isInChat);
+}
+
+export function useSynced(): boolean {
+  return useSyncExternalStore(subscribe, isSynced, isSynced);
 }
 
 export function peekChatState(): ChatState {
@@ -1082,12 +1295,8 @@ export const chat = {
     wire.refreshChats();
   },
   open(id: SessionId): void {
-    const asked = state.loaded[id] === true;
     dispatch({ type: 'open', id });
-    if (!asked && state.sessions.some((session) => session.id === id && session.resume !== null)) {
-      commit({ ...state, loaded: { ...state.loaded, [id]: true } });
-      wire.requestTranscript(id);
-    }
+    if (state.sessions.some((session) => session.id === id && session.resume !== null)) askTranscript(id);
   },
   // A new chat on the computer's focused folder, or in `dir` when given.
   newChat(dir?: string, name?: string): void {

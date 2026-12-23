@@ -20,6 +20,7 @@ npx expo install <package>  # ALWAYS use instead of npm add — SDK-compatible v
 npx expo start              # start the dev server
 npx tsc --noEmit            # typecheck
 npm run chat-check          # domain store smoke check
+npm run link-check          # streaming, drops, dead links, leaving the app
 npx expo-doctor             # diagnose dependency and config issues
 ```
 

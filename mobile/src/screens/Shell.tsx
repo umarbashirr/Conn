@@ -1,11 +1,11 @@
 import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { Animated, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { chat, peekScreen, useScreen } from '../chat';
+import { chat, Covered, peekScreen, useInChat } from '../chat';
 import { adoptTicket } from '../conn-live';
 import { LinkBanner, SyncBar } from '../components/link-banner';
 import { NewChatSheet } from '../components/new-chat-sheet';
 import { TabBar } from '../components/tab-bar';
-import { useHome, useLink } from '../model';
+import { useLink, useSyncing } from '../model';
 import { useLinger, useOpen } from '../motion';
 import { go, peekNav, useNav } from '../nav';
 import { zinc } from '../theme/zinc';
@@ -55,12 +55,11 @@ function Tabs() {
 }
 
 export function Shell(): ReactElement {
-  const screen = useScreen();
   const nav = useNav();
   const link = useLink();
-  const home = useHome();
+  const syncing = useSyncing();
   const project = useLinger(nav.project, 300);
-  const inChat = screen.name === 'chat';
+  const inChat = useInChat();
 
   // Android's back: closes the top thing first.
   useEffect(() => {
@@ -93,18 +92,21 @@ export function Shell(): ReactElement {
 
   return (
     <View style={styles.root}>
-      <Tabs />
-      <TabBar />
-      <Slide open={nav.project !== null} z={9}>
-        {project ? <ProjectScreen dir={project} /> : null}
-      </Slide>
+      {/* A reply streaming into the open chat does not redraw these. */}
+      <Covered.Provider value={inChat}>
+        <Tabs />
+        <TabBar />
+        <Slide open={nav.project !== null} z={9}>
+          {project ? <ProjectScreen dir={project} /> : null}
+        </Slide>
+      </Covered.Provider>
       <Slide open={inChat} z={10}>
         <ChatScreen />
       </Slide>
       <View style={styles.top} pointerEvents="box-none">
         <NewChatSheet />
       </View>
-      <SyncBar on={home.syncing} />
+      <SyncBar on={syncing} />
       <LinkBanner />
     </View>
   );

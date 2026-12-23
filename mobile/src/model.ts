@@ -5,6 +5,7 @@ import {
   peekChatState as peekState,
   useChatState,
   useScreen,
+  useSynced,
   type ChatState,
   type ChatView,
   type Item,
@@ -213,7 +214,20 @@ function toolDetail(name: string, input: Readonly<Record<string, unknown>>): str
   return name;
 }
 
+// Kept per item, so an unchanged step is the same object from draw to draw.
+const stepOf = new WeakMap<Item, Step>();
+
+function stepFor(item: Item, make: () => Step): Step {
+  const made = stepOf.get(item) ?? make();
+  stepOf.set(item, made);
+  return made;
+}
+
 function toolStep(item: ToolLike): Step {
+  return stepFor(item, () => makeToolStep(item));
+}
+
+function makeToolStep(item: ToolLike): Step {
   const state = item.state === 'output-error' ? 'failed' : item.state === 'output-available' ? 'done' : 'running';
   const oldText = str(item.input.old_string);
   const newText = str(item.input.new_string) || (item.name === 'Write' ? str(item.input.content) : '');
@@ -295,6 +309,32 @@ export type Block =
   | { readonly kind: 'changes'; readonly key: string; readonly changes: ChangedFiles }
   | { readonly kind: 'typing'; readonly key: string };
 
+function sameSteps(a: readonly Step[], b: readonly Step[]): boolean {
+  return a.length === b.length && a.every((step, index) => step === b[index]);
+}
+
+// Whether two blocks draw the same thing.
+export function sameBlock(a: Block, b: Block): boolean {
+  if (a === b) return true;
+  if (a.key !== b.key) return false;
+  switch (a.kind) {
+    case 'row':
+      return b.kind === 'row' && a.row === b.row;
+    case 'steps':
+      return b.kind === 'steps' && a.live === b.live && sameSteps(a.steps, b.steps);
+    case 'perm':
+      return b.kind === 'perm' && a.item === b.item;
+    case 'changes':
+      return b.kind === 'changes' && sameSteps(a.changes.steps, b.changes.steps);
+    case 'typing':
+      return b.kind === 'typing';
+    default: {
+      const never: never = a;
+      return never;
+    }
+  }
+}
+
 export function blocksOf(rows: readonly TranscriptRow[], running: boolean): Block[] {
   const blocks: Block[] = [];
   let run: Step[] = [];
@@ -317,14 +357,14 @@ export function blocksOf(rows: readonly TranscriptRow[], running: boolean): Bloc
         run.push(toolStep(item));
         turnTools.push(item);
       } else if (item.kind === 'agent') {
-        run.push({
+        run.push(stepFor(item, () => ({
           id: item.id,
           name: 'Agent',
           detail: item.description || item.agentType,
           state: item.status === 'running' ? 'running' : item.status === 'error' ? 'failed' : 'done',
-        });
+        })));
       } else {
-        run.push({ id: item.id, name: 'Thought', detail: item.text.slice(0, 160), state: item.streaming ? 'running' : 'done' });
+        run.push(stepFor(item, () => ({ id: item.id, name: 'Thought', detail: item.text.slice(0, 160), state: item.streaming ? 'running' : 'done' })));
       }
       continue;
     }
@@ -625,7 +665,6 @@ export function useLink(): LinkView {
 
 export type HomeView = {
   readonly loading: boolean;
-  readonly syncing: boolean;
   readonly needs: readonly Need[];
   readonly working: readonly WorkingRow[];
   readonly done: readonly DoneRow[];
@@ -639,6 +678,16 @@ export function useNeeds(): readonly Need[] {
   const state = useChatState();
   const extras = useExtras();
   return useMemo(() => sortNeeds([...linkNeeds(state, extras), ...extras.needs]), [state, extras]);
+}
+
+function isLoading(link: LinkView, synced: boolean): boolean {
+  return link.phase === 'pending' || ((link.phase === 'connecting' || link.phase === 'online') && !synced);
+}
+
+// The bar along the top while the phone catches up.
+export function useSyncing(): boolean {
+  const link = useLink();
+  return isLoading(link, useSynced()) || link.back;
 }
 
 export function useHome(): HomeView {
@@ -681,10 +730,8 @@ export function useHome(): HomeView {
         at: session.at,
       });
     }
-    const loading = link.phase === 'pending' || ((link.phase === 'connecting' || link.phase === 'online') && !state.synced);
     return {
-      loading,
-      syncing: loading || link.back,
+      loading: isLoading(link, state.synced),
       needs,
       working,
       done: done.sort((a, b) => b.at - a.at),
@@ -769,7 +816,7 @@ export function useTeam(): TeamView {
         working: mates.filter((t) => t.state === 'working').length,
         idle: mates.filter((t) => t.state === 'idle').length,
       },
-      loading: link.phase === 'pending' || ((link.phase === 'connecting' || link.phase === 'online') && !state.synced),
+      loading: isLoading(link, state.synced),
       outdated: extras.outdated === true,
     };
   }, [state, extras, link]);

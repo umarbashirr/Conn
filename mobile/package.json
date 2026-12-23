@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "chat-check": "node scripts/chat-check.mjs",
     "markdown-check": "node scripts/markdown-check.mjs",
+    "link-check": "node scripts/link-check.mjs",
     "fold-check": "node scripts/fold-check.mjs",
     "ticket-check": "node scripts/ticket-check.mjs"
   },

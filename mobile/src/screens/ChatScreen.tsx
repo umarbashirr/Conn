@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   Image,
@@ -20,12 +20,12 @@ import { useKeyboardOpen } from '../components/keyboard';
 import { PanelHead } from '../components/panel-head';
 import { Btn, Dot, Sheet } from '../components/ui';
 import { NeedCard } from '../components/need-card';
-import { answerNeed, preferStart, stopChat, useChatModel, useNow, type Block, type ChangedFiles, type ChatModel, type Step } from '../model';
+import { answerNeed, preferStart, sameBlock, stopChat, useChatModel, useNow, type Block, type ChangedFiles, type ChatModel, type Step } from '../model';
 import { Breathe, Check, Pop, Press, Rise, Skeleton, Spinner, Typing, useOpen, wait } from '../motion';
 import { photoFromDataUrl } from '../photos';
 import { haptic } from '../prefs';
 import { QuestionCard } from '../question-card';
-import { mix, mono, providerHue, providerName, themed, zinc } from '../theme/zinc';
+import { mix, mono, providerHue, providerName, themed, useScheme, zinc } from '../theme/zinc';
 
 type PermItem = Extract<Item, { kind: 'perm' }>;
 
@@ -280,6 +280,7 @@ function ChatBody({ model }: { model: ChatModel }) {
   const stick = useRef(true);
   const [away, setAway] = useState(false);
   const [sheet, setSheet] = useState<{ title: string; steps: readonly Step[] } | null>(null);
+  const openSteps = useCallback((title: string, steps: readonly Step[]) => setSheet({ title, steps }), []);
   const [menu, setMenu] = useState(false);
   // What a chat that has not started will start on. null: the default.
   const [modePick, setModePick] = useState<string | null>(null);
@@ -415,9 +416,7 @@ function ChatBody({ model }: { model: ChatModel }) {
           </Rise>
         ) : (
           blocks.map((block) => (
-            <Rise key={block.key}>
-              <BlockView block={block} model={model} who={who} tint={tint} onSteps={(title, steps) => setSheet({ title, steps })} />
-            </Rise>
+            <BlockRow key={block.key} block={block} session={view.id} who={who} tint={tint} onSteps={openSteps} />
           ))
         )}
         {model.loading ? null : model.cards.map((need, index) => (
@@ -529,13 +528,27 @@ function ChatBody({ model }: { model: ChatModel }) {
   );
 }
 
-function BlockView({ block, model, who, tint, onSteps }: {
+type BlockProps = {
   block: Block;
-  model: ChatModel;
+  session: ChatModel['view']['id'];
   who: string;
   tint: string;
   onSteps: (title: string, steps: readonly Step[]) => void;
-}) {
+};
+
+// Drawn again only when its own block changes, not with each word of the
+// reply under it. It asks for the scheme itself, since the redraw that
+// follows a change of colours would stop here otherwise.
+const BlockRow = memo(function BlockRow(props: BlockProps) {
+  useScheme();
+  return (
+    <Rise>
+      <BlockView {...props} />
+    </Rise>
+  );
+}, (a, b) => sameBlock(a.block, b.block) && a.session === b.session && a.who === b.who && a.tint === b.tint && a.onSteps === b.onSteps);
+
+function BlockView({ block, session, who, tint, onSteps }: BlockProps) {
   switch (block.kind) {
     case 'row': {
       const kind = block.row.item.kind;
@@ -552,7 +565,7 @@ function BlockView({ block, model, who, tint, onSteps }: {
         />
       );
     case 'perm':
-      return <PermCard item={block.item} session={model.view.id} who={who} tint={tint} />;
+      return <PermCard item={block.item} session={session} who={who} tint={tint} />;
     case 'changes':
       return <ChangesRow changes={block.changes} onOpen={() => onSteps(`${block.changes.files.length} files changed`, block.changes.steps)} />;
     case 'typing':

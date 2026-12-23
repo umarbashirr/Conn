@@ -28,6 +28,9 @@ type OpenBlock = {
 type Stream = {
   parent: ItemId | null;
   open: OpenBlock | null;
+  // The reply that was streaming when the link dropped. What came after is
+  // missing, so its words wait for the whole message.
+  cut: OpenBlock | null;
   seen: Set<string>;
 };
 
@@ -119,6 +122,20 @@ let seal: Seal | null = null;
 // A desktop before the sealed link sends no hello.
 const HELLO_MS = 5000;
 let desktopOld = false;
+// A link that died without closing (the phone changed networks, the computer
+// slept) still reads as open. So a quiet link is asked for a word, and one
+// that gives none in time is dropped. Any frame counts as a word: a desktop
+// that does not know `ping` answers with an error.
+const PULSE_MS = 15_000;
+const REPLY_MS = 8000;
+let heardAt = 0;
+let pulse: ReturnType<typeof setInterval> | null = null;
+let replyTimer: ReturnType<typeof setTimeout> | null = null;
+// The app is off the screen. Nothing it hears there is shown to anyone.
+let paused = false;
+// Coming back to the app reconnects, and says so only if that takes a while.
+const QUIET_RETURN_MS = 1500;
+let returnTimer: ReturnType<typeof setTimeout> | null = null;
 let apply: ((event: LiveEvent) => void) | null = null;
 let lastChat: SessionId | null = null;
 
@@ -152,7 +169,7 @@ const knownPerms = new Map<string, number>();
 let strangerAt = 0;
 const decidedPerms = new Set<string>();
 let chatsWait: { readonly nonce: string } | null = null;
-const transcriptWait = new Map<string, SessionId>();
+const transcriptWait = new Map<string, { readonly session: SessionId; readonly quiet: boolean }>();
 const folds = new Map<string, SessionFold>();
 const inflight = new Map<string, SendJob>();
 const decides = new Map<string, DecideJob>();
@@ -196,6 +213,8 @@ function forgetLink(): void {
   permWire.clear();
   knownPerms.clear();
   decidedPerms.clear();
+  folds.clear();
+  undrawn.clear();
   team = null;
   teamSupport = 'unknown';
   for (const cb of teamListeners) cb();
@@ -227,8 +246,10 @@ function onWire(ws: WebSocket, ticket: Ticket, wire: unknown): void {
   if (!isRecord(wire)) return;
   if (isSealed(wire)) {
     const frame = seal ? seal.open(wire) : null;
-    if (frame) onFrame(frame);
-    else ws.close();
+    if (frame) {
+      heard();
+      onFrame(frame);
+    } else ws.close();
     return;
   }
   if (wire.op === 'hello' && !seal) {
@@ -408,7 +429,9 @@ function teamChats(): CatalogExtra[] {
   return [...out.values()];
 }
 
-function emitCatalog(): void {
+// `fresh`: the computer just said how every chat is, so what this phone
+// remembers of them can be checked against it.
+function emitCatalog(fresh = false): void {
   if (lastFolders === null) return;
   const listed = new Set<string>();
   for (const folder of lastFolders) {
@@ -434,7 +457,7 @@ function emitCatalog(): void {
   for (const [key, route] of routes) {
     if (route.from === 'team' && !kept.has(key)) routes.delete(key);
   }
-  emit({ type: 'catalog', folders: lastFolders, extra });
+  emit({ type: 'catalog', folders: lastFolders, extra, ...(fresh ? { fresh } : {}) });
   syncPerms();
 }
 
@@ -591,7 +614,27 @@ function isInternalAnswerArtifact(text: string): boolean {
   return references.length >= 2 && references.every((reference) => FILE_REFERENCE.test(reference));
 }
 
+// A streaming reply is drawn a few times a second, not once per word.
+const DRAW_MS = 80;
+const undrawn = new Map<string, () => void>();
+let drawTimer: ReturnType<typeof setTimeout> | null = null;
+
+function drawNow(): void {
+  if (drawTimer) clearTimeout(drawTimer);
+  drawTimer = null;
+  const due = [...undrawn.values()];
+  undrawn.clear();
+  for (const draw of due) draw();
+}
+
+function drawSoon(id: string, draw: () => void): void {
+  undrawn.set(id, draw);
+  drawTimer ??= setTimeout(drawNow, DRAW_MS);
+}
+
+// Words still waiting to be drawn go first, so everything lands in order.
 function emit(event: LiveEvent): void {
+  if (undrawn.size > 0) drawNow();
   apply?.(event);
 }
 
@@ -629,7 +672,7 @@ function streamFor(fold: SessionFold, parent: ItemId | null): Stream {
   const key = parent ?? '';
   let stream = fold.streams.get(key);
   if (!stream) {
-    stream = { parent, open: null, seen: new Set() };
+    stream = { parent, open: null, cut: null, seen: new Set() };
     fold.streams.set(key, stream);
   }
   return stream;
@@ -661,8 +704,29 @@ function finishOpen(session: SessionId, stream: Stream): void {
   const open = stream.open;
   if (!open) return;
   stream.open = null;
+  undrawn.delete(open.id);
   if (open.kind === 'reasoning' && !open.pushed) return;
   emitText(session, open, stream.parent, false);
+}
+
+// A new connection: whatever was streaming on the last one has a hole in it.
+function cutStreams(): void {
+  drawNow();
+  for (const [session, fold] of folds) {
+    for (const stream of fold.streams.values()) {
+      const open = stream.open;
+      if (!open) continue;
+      stream.open = null;
+      // A chat dropped with its folder has nothing left to draw on.
+      if (!open.pushed || !routes.has(session as SessionId)) continue;
+      stream.cut = open;
+      emit({
+        type: 'upsert',
+        session: session as SessionId,
+        item: { id: asItem(open.id), kind: open.kind, parent: stream.parent, text: open.text, cut: true },
+      });
+    }
+  }
 }
 
 function emitTool(session: SessionId, snap: ToolSnap): void {
@@ -744,6 +808,7 @@ function onStream(session: SessionId, msg: Record<string, unknown>, stream: Stre
   const delta = isRecord(ev.delta) ? ev.delta : null;
   if (ev.type === 'content_block_start' && blockType === 'text') {
     finishOpen(session, stream);
+    stream.cut = null;
     stream.open = { id: nextId('a'), kind: 'assistant', text: '', pushed: true };
     emitText(session, stream.open, stream.parent, true);
     return;
@@ -754,8 +819,9 @@ function onStream(session: SessionId, msg: Record<string, unknown>, stream: Stre
     return;
   }
   if (ev.type === 'content_block_delta' && delta?.type === 'text_delta' && stream.open?.kind === 'assistant') {
-    stream.open.text += typeof delta.text === 'string' ? delta.text : '';
-    emitText(session, stream.open, stream.parent, true);
+    const open = stream.open;
+    open.text += typeof delta.text === 'string' ? delta.text : '';
+    drawSoon(open.id, () => emitText(session, open, stream.parent, true));
     return;
   }
   const thinking = delta && typeof delta.thinking === 'string' ? delta.thinking : '';
@@ -766,17 +832,17 @@ function onStream(session: SessionId, msg: Record<string, unknown>, stream: Stre
     && thinking !== ''
     && (stream.open.pushed || thinking.trim() !== '')
   ) {
-    if (!stream.open.pushed) stream.open.pushed = true;
-    stream.open.text += thinking;
-    emitText(session, stream.open, stream.parent, true);
+    const open = stream.open;
+    open.text += thinking;
+    if (open.pushed) {
+      drawSoon(open.id, () => emitText(session, open, stream.parent, true));
+      return;
+    }
+    open.pushed = true;
+    emitText(session, open, stream.parent, true);
     return;
   }
   if (ev.type === 'content_block_stop' && stream.open) {
-    if (stream.open.kind === 'assistant') {
-      emitText(session, stream.open, stream.parent, false);
-      stream.open = null;
-      return;
-    }
     finishOpen(session, stream);
   }
 }
@@ -832,6 +898,12 @@ function onAssistant(session: SessionId, msg: Record<string, unknown>, fold: Ses
     }
     if (block.type !== 'text' || typeof block.text !== 'string') continue;
     if (stream.open?.kind === 'assistant' || isInternalAnswerArtifact(block.text)) continue;
+    const cut = stream.cut;
+    if (cut?.kind === 'assistant' && block.text.startsWith(cut.text)) {
+      stream.cut = null;
+      emitText(session, { ...cut, text: block.text }, stream.parent, false);
+      continue;
+    }
     const key = block.text.slice(0, 80);
     if (stream.seen.has(key)) continue;
     if (stream.seen.size >= 200) stream.seen.clear();
@@ -854,8 +926,18 @@ function onUser(session: SessionId, msg: Record<string, unknown>, fold: SessionF
   }
 }
 
+// The list came while the turn ran and is drawn again as it is each time the
+// team changes, so it has to hear that the turn is over.
+function turnOver(session: SessionId): void {
+  const still = (chats: readonly CatalogChat[]) => chats.map((chat) => (
+    chat.id === session && chat.state !== 'idle' ? { ...chat, state: 'idle' as const } : chat
+  ));
+  lastFolders = lastFolders?.map((folder) => ({ ...folder, chats: still(folder.chats), done: still(folder.done) })) ?? null;
+}
+
 function onResult(session: SessionId, msg: Record<string, unknown>, fold: SessionFold): void {
   for (const stream of fold.streams.values()) finishOpen(session, stream);
+  turnOver(session);
   const subtype = typeof msg.subtype === 'string' ? msg.subtype : '';
   const failed = msg.is_error === true || (subtype !== '' && subtype !== 'success');
   const secs = typeof msg.duration_ms === 'number' ? `${(msg.duration_ms / 1000).toFixed(1)}s` : '';
@@ -967,9 +1049,11 @@ function onLive(frame: Record<string, unknown>, anyChat = false): void {
       }
       return;
     case 'agent:error':
+      turnOver(session);
       note(session, errorText(payload.error), { error: true, ended: true });
       return;
     case 'agent:closed':
+      turnOver(session);
       note(session, 'the session ended', { id: 'closed' });
       return;
     default:
@@ -979,11 +1063,17 @@ function onLive(frame: Record<string, unknown>, anyChat = false): void {
 
 function onAck(frame: Record<string, unknown>): void {
   if (frame.of === 'auth') {
+    const again = hadAuth;
     authed = true;
     hadAuth = true;
     authFailed = false;
     delayMs = 1000;
     wasDown = false;
+    if (returnTimer) clearTimeout(returnTimer);
+    returnTimer = null;
+    startPulse();
+    // Before the list is asked for, which then says what is still running.
+    if (again) emit({ type: 'gap' });
     flush();
     refreshChats();
     setLink(true);
@@ -1094,22 +1184,23 @@ function onProjects(frame: Record<string, unknown>): void {
   for (const [key, route] of routes) {
     if (route.from !== 'catalog' || seen.has(key)) continue;
     routes.delete(key);
-    for (const [waitNonce, session] of transcriptWait) {
-      if (session === key) transcriptWait.delete(waitNonce);
+    for (const [waitNonce, wait] of transcriptWait) {
+      if (wait.session === key) transcriptWait.delete(waitNonce);
     }
   }
   lastFolders = folders;
-  emitCatalog();
+  emitCatalog(true);
 }
 
 function onTranscript(frame: Record<string, unknown>): void {
   const nonce = typeof frame.nonce === 'string' ? frame.nonce : '';
   if (nonce === '') return;
-  const session = transcriptWait.get(nonce);
-  if (session === undefined) return;
+  const wait = transcriptWait.get(nonce);
+  if (wait === undefined) return;
+  const { session } = wait;
   transcriptWait.delete(nonce);
   if (typeof frame.error === 'string') {
-    note(session, frame.error, { error: true, id: 'transcript' });
+    if (!wait.quiet) note(session, frame.error, { error: true, id: 'transcript' });
     return;
   }
   if (!Array.isArray(frame.messages)) return;
@@ -1117,6 +1208,11 @@ function onTranscript(frame: Record<string, unknown>): void {
 }
 
 function onFrame(raw: unknown): void {
+  onOp(raw);
+  if (paused) rest();
+}
+
+function onOp(raw: unknown): void {
   if (!isRecord(raw) || typeof raw.op !== 'string') return;
   if (raw.op === 'ticket' && typeof raw.ticket === 'string') {
     void adopt(raw.ticket, 'desktop');
@@ -1208,6 +1304,59 @@ function markUnsent(): void {
   for (const job of decides.values()) job.sentOnThisSocket = false;
 }
 
+function heard(): void {
+  heardAt = Date.now();
+  if (replyTimer) clearTimeout(replyTimer);
+  replyTimer = null;
+}
+
+function probe(): void {
+  if (replyTimer !== null || !canSend() || !socket) return;
+  const ws = socket;
+  const frame = encodeFrame({ op: 'ping' });
+  if (!frame) return;
+  replyTimer = setTimeout(() => {
+    replyTimer = null;
+    if (socket !== ws) return;
+    // Its own close can take a minute on a dead network, so it is let go now.
+    lost(ws);
+    ws.close();
+  }, REPLY_MS);
+  writeFrame(ws, frame);
+}
+
+function startPulse(): void {
+  stopPulse();
+  heardAt = Date.now();
+  pulse = setInterval(() => {
+    if (Date.now() - heardAt >= PULSE_MS - 1000) probe();
+  }, PULSE_MS);
+}
+
+function stopPulse(): void {
+  if (pulse) clearInterval(pulse);
+  if (replyTimer) clearTimeout(replyTimer);
+  pulse = null;
+  replyTimer = null;
+}
+
+// Off the screen the link is closed, once nothing sent is still waiting for
+// its answer: every live message would otherwise wake the app and be worked
+// through unseen. The link reads as online meanwhile, since coming back
+// opens it again.
+function rest(): void {
+  if (!paused || waiters.size > 0 || inflight.size > 0 || decides.size > 0) return;
+  stopPulse();
+  clearRetry();
+  if (teamTimer) clearTimeout(teamTimer);
+  teamTimer = null;
+  const ws = socket;
+  socket = null;
+  authed = false;
+  seal = null;
+  ws?.close();
+}
+
 function openSocket(): void {
   if (!binding || authFailed) return;
   if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
@@ -1219,6 +1368,8 @@ function openSocket(): void {
   seal = null;
   desktopOld = false;
   markUnsent();
+  transcriptWait.clear();
+  cutStreams();
   let helloTimer: ReturnType<typeof setTimeout> | null = null;
   ws.onopen = () => {
     if (socket !== ws) return;
@@ -1243,29 +1394,34 @@ function openSocket(): void {
   };
   ws.onclose = (event: CloseEvent) => {
     if (helloTimer) clearTimeout(helloTimer);
-    if (socket !== ws) return;
-    socket = null;
-    authed = false;
-    seal = null;
-    dropWaiters();
-    if (authFailed) return;
-    if (desktopOld) {
-      setLink(false, 'Update Conn on your computer to use this phone.');
-      scheduleReconnect();
-      return;
-    }
-    if (event.code === 4000 && event.reason === 'replaced') {
-      setLink(false, 'Another phone is connected to Conn.');
-      return;
-    }
-    if (hadAuth) {
-      wasDown = true;
-      setLink(false, 'Reconnecting to Conn…');
-    } else {
-      setLink(false, 'Can’t reach Conn. Is it open on your computer?');
-    }
-    scheduleReconnect();
+    lost(ws, event);
   };
+}
+
+function lost(ws: WebSocket, event?: CloseEvent): void {
+  if (socket !== ws) return;
+  socket = null;
+  authed = false;
+  seal = null;
+  stopPulse();
+  dropWaiters();
+  if (authFailed) return;
+  if (desktopOld) {
+    setLink(false, 'Update Conn on your computer to use this phone.');
+    scheduleReconnect();
+    return;
+  }
+  if (event?.code === 4000 && event.reason === 'replaced') {
+    setLink(false, 'Another phone is connected to Conn.');
+    return;
+  }
+  if (hadAuth) {
+    wasDown = true;
+    setLink(false, 'Reconnecting to Conn…');
+  } else {
+    setLink(false, 'Can’t reach Conn. Is it open on your computer?');
+  }
+  scheduleReconnect();
 }
 
 export function foldLiveMessage(payload: Record<string, unknown>): void {
@@ -1357,10 +1513,30 @@ export function connectLive(): void {
 }
 
 export function resumeLive(): void {
+  paused = false;
   if (!started) return;
   authFailed = false;
   openSocket();
-  refreshChats();
+  if (canSend()) {
+    startPulse();
+    probe();
+    refreshChats();
+    return;
+  }
+  if (!link.online) return;
+  if (returnTimer) clearTimeout(returnTimer);
+  returnTimer = setTimeout(() => {
+    returnTimer = null;
+    if (!authed && !paused) setLink(false, 'Reconnecting to Conn…');
+  }, QUIET_RETURN_MS);
+}
+
+// The app left the screen.
+export function pauseLive(): void {
+  paused = true;
+  if (returnTimer) clearTimeout(returnTimer);
+  returnTimer = null;
+  rest();
 }
 
 export function refreshChats(): void {
@@ -1371,9 +1547,11 @@ export function refreshChats(): void {
   if (frame) writeFrame(socket, frame);
 }
 
-export function requestTranscript(session: SessionId): void {
+// False when it could not be asked for now. `quiet`: the chat already shows
+// something, so a computer that has no transcript for it is not worth a note.
+export function requestTranscript(session: SessionId, quiet = false): boolean {
   const route = routes.get(session);
-  if (!route || route.resume === null || !canSend() || !socket) return;
+  if (!route || route.resume === null || !canSend() || !socket) return false;
   const nonce = nextId('t');
   const frame = encodeFrame({
     op: 'transcript',
@@ -1382,9 +1560,10 @@ export function requestTranscript(session: SessionId): void {
     provider: route.provider,
     nonce,
   });
-  if (!frame) return;
-  transcriptWait.set(nonce, session);
+  if (!frame) return false;
+  transcriptWait.set(nonce, { session, quiet });
   writeFrame(socket, frame);
+  return true;
 }
 
 function tokenRejected(session: SessionId): boolean {
@@ -1428,6 +1607,7 @@ export function sendTurn(session: SessionId, turn: Turn): Promise<void> {
   }
   inflight.set(session, { nonce, session, frame, attempts: 0, sentOnThisSocket: false });
   flush();
+  probe();
   return Promise.resolve();
 }
 
@@ -1452,5 +1632,6 @@ export function decidePerm(session: SessionId, id: ItemId, choice: PermChoice): 
   if (!frame) return Promise.resolve();
   decides.set(`${session}\0${id}`, { session, id, frame, sentOnThisSocket: false });
   flush();
+  probe();
   return Promise.resolve();
 }
