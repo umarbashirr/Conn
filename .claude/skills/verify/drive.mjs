@@ -318,7 +318,7 @@ export async function boot({ root = ROOT, xvfb = true, claude = false, onboardin
     const unveiled = await until(() => page(s, (c) => c.run(`!document.querySelector('#boot:not(.bs-out)')`)).catch(() => false), 15000);
     if (!unveiled) throw new Error('the boot splash never went away');
     await evaluate(s, standIn(claude), { main: true });
-    // The app's window, not a desktop overlay (src/main/overlays.js).
+    // The app's window, by its page.
     await evaluate(s, 'electron.BrowserWindow.getAllWindows().find((w) => /index\\.html/.test(w.webContents.getURL())).setContentSize(1440, 900)', { main: true });
     // Laid out at that size, and still for a moment after.
     await until(() => page(s, (c) => c.run('Math.abs(outerWidth - 1440) < 3')).catch(() => false), 1000, 50);

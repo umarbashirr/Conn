@@ -101,7 +101,6 @@ const { MCP_GALLERY } = require('../shared/mcp-gallery');
 const completed = require('./completed');
 const { phoneChat, phoneFolders } = require('./phone-folders');
 const { createPhoneTeam } = require('./phone-team');
-const { createOverlays } = require('./overlays');
 const { chatTitle } = require('../shared/chat-title');
 const prState = require('./pr-state');
 const pinned = require('./pinned');
@@ -193,11 +192,9 @@ const rowOf = (p) => registry?.get(p) || registry?.get('claude');
 const cat = () => rowOf(provider)?.catalog;
 const claudeCatalog = () => rowOf(provider)?.catalogKind === 'claude';
 const settings = new Settings();
-// Electron 38+ picks native Wayland on a Wayland session. CONN_X11=1, or
-// Settings > Desktop's XWayland switch (for the Conn bar and the rail, which
-// native Wayland cannot place or keep on top), keeps the XWayland path. Read
-// here, before the app is ready, so a change takes a restart.
-if (process.platform === 'linux' && (process.env.CONN_X11 === '1' || settings.get('desktop').x11)) app.commandLine.appendSwitch('ozone-platform', 'x11');
+// Electron 38+ picks native Wayland on a Wayland session. CONN_X11=1
+// keeps the XWayland path.
+if (process.platform === 'linux' && process.env.CONN_X11 === '1') app.commandLine.appendSwitch('ozone-platform', 'x11');
 let updates = null;
 const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 let provider = isProviderId(settings.get('agent').provider) ? settings.get('agent').provider : 'claude';
@@ -2924,8 +2921,6 @@ async function createWindow() {
   win.on('focus', () => win.flashFrame(false));
 
   win.on('closed', () => {
-    // Nothing keeps Conn running once its window is gone for good.
-    desktop.stop();
     overlays.box.dispose();
     composerFloat.dispose();
     for (const t of terms.values()) t.kill();
@@ -3004,18 +2999,14 @@ const teamMessages = createTeamMessages({
    scheduler. Shown, as before, only while the window is not focused (a
    hidden window never is), and always written to the log as
    `[conn] notify: <title>`, so a run under Xvfb can see what was said. A
-   click shows the window and goes to the chat, or to the Schedule page.
-   While the Conn bar is up it says the same thing (needs, replies) where it
-   can be answered, and a desktop's notification banner drops over the very
-   spot it sits in, so only the taskbar flashes then. */
+   click shows the window and goes to the chat, or to the Schedule page. */
 const heldNotes = new Set();
 function notifyMain(title, body, { chat = null, page = null, filter = null } = {}) {
   const shown = settings.get('notifications').enabled && !!win && !win.isDestroyed() && !win.isFocused();
-  const onBar = shown && desktop.barUp();
-  console.log(`[conn] notify: ${String(title)}${!shown ? ' (not shown: the window is focused or notifications are off)' : onBar ? ' (not shown: the Conn bar shows it)' : ''}`);
+  console.log(`[conn] notify: ${String(title)}${!shown ? ' (not shown: the window is focused or notifications are off)' : ''}`);
   if (!shown) return;
   if (win.isVisible()) win.flashFrame(true);
-  if (onBar || !Notification.isSupported()) return;
+  if (!Notification.isSupported()) return;
   const note = new Notification({ title: String(title), body: String(body || ''), icon: iconPath(), silent: settings.get('notifications').sound === false });
   heldNotes.add(note);
   note.on('close', () => heldNotes.delete(note));
@@ -3173,65 +3164,11 @@ phoneTeam = createPhoneTeam({
   })),
 });
 
-/* The Conn bar and the teammate rail (overlays.js): they draw the phone's
-   team view and act through the phone's own handlers. */
-const desktop = createOverlays({
-  team: () => phoneTeam.snapshot(),
-  prefs: () => settings.get('desktop'),
-  look: () => overlayLook(),
-  ozone: app.commandLine.getSwitchValue('ozone-platform'),
-  handlers: {
-    answer: (p) => answerForPhone({ ...p, by: 'desktop' }),
-    decide: (d) => (deliverDecision({ ...d, from: 'desktop' }) ? {} : { already: true }),
-    send: async (p) => {
-      const project = p.project ? path.resolve(p.project) : null;
-      if (!p.teammate && !known(project)) return { error: 'That folder is not open in Conn.' };
-      const res = await phoneTurn({ ...p, project, images: [], provider: p.teammate ? null : 'claude' });
-      return res?.error ? res : { ...res, chat: p.chat };
-    },
-    stop: ({ chat }) => interruptChat(windowChatOf(chat)),
-    run: ({ routine }) => {
-      const res = routines.runNow(routine);
-      return res.error ? res : { run: res.run };
-    },
-    dismiss: ({ id }) => phoneTeam.dismiss(id),
-    open: ({ chat, designer }) => {
-      showWindow();
-      // Only the window hears this one; the phone has no designer.
-      if (designer && win && !win.isDestroyed()) win.webContents.send('teammates:design');
-      else if (chat) send('agent:reveal', { chat: windowChatOf(chat) });
-      return {};
-    },
-    // The rail's floating chat reads a conversation the way the phone does.
-    history: async ({ teammate, session }) => {
-      const list = await conversationsForPhone(teammate);
-      if (list.error) return list;
-      const c = (session && list.chats.find((x) => x.id === session)) || list.chats[0];
-      // The card's thread switcher lists every chat; those with no session yet cannot be read by id.
-      const chats = list.chats.filter((x) => x.id).map(({ id, title, at }) => ({ id, title, at }));
-      if (!c) return { chat: null, session: null, state: 'idle', messages: [], chats };
-      const read = c.id ? await transcriptForPhone(c.project, c.id, c.provider, teammate) : null;
-      return { chat: c.chat, session: c.id || null, state: c.state, messages: read?.messages || [], chats };
-    },
-    hideTeammate: ({ teammate }) => {
-      const hidden = settings.get('desktop').railHidden || [];
-      // The window's copy of the settings hears it too (Settings > Desktop).
-      if (!hidden.includes(teammate)) send('settings:changed', settings.patch({ desktop: { railHidden: [...hidden, teammate] } }));
-      return {};
-    },
-    railY: ({ y }) => {
-      send('settings:changed', settings.patch({ desktop: { railY: Math.round(y * 1000) / 1000 } }));
-      return {};
-    },
-  },
-});
-settings.on('changed', () => { desktop.sync(); desktop.push(); });
-
 /* A card answered from the phone. actions.js takes the decision once under
    its lock; a card answered elsewhere first comes back as `already`. */
-async function answerForPhone({ id, labels, other, dismissed, by = 'phone' }) {
+async function answerForPhone({ id, labels, other, dismissed }) {
   if (!actions.get(id)) return { error: 'That card is gone.', gone: true };
-  const res = await actions.answer(id, { labels, other, dismissed, by });
+  const res = await actions.answer(id, { labels, other, dismissed, by: 'phone' });
   phoneTeam.dirty();
   if (res?.ok) return { delivered: !!res.delivered, ...(res.error && { warning: res.error }) };
   const now = actions.get(id);
@@ -4139,9 +4076,6 @@ function registerIpc() {
     root: ROOT,
   }));
   ipcMain.handle('phone:card', () => mobileGate.card());
-  ipcMain.handle('desktop:status', () => ({ ...desktop.status(), x11: app.commandLine.getSwitchValue('ozone-platform') === 'x11', x11ByEnv: process.env.CONN_X11 === '1' }));
-  // Settings > Desktop's XWayland switch takes effect on the next start.
-  ipcMain.handle('desktop:restart', () => restartApp());
   ipcMain.handle('phone:renew', () => { const card = mobileGate.renew(); send('phone:card', card); return card; });
 
   // --- window frame ---
@@ -6110,11 +6044,9 @@ app.whenReady().then(async () => {
     }),
     projectFacts: factsForPhone,
   });
-  phoneTeam.onPush(() => { mobileGate.pushTeam(); desktop.push(); });
+  phoneTeam.onPush(() => mobileGate.pushTeam());
   registerIpc();
   await createWindow();
-  desktop.start();
-  nativeTheme.on('updated', () => desktop.push());
   console.log(`[conn] bridge listening on ${bridge.url}`);
   // The scheduler, once there is a window to hand runs to. A sleep is
   // recorded so runs it swallowed are said to be missed for that reason, and
@@ -6183,7 +6115,6 @@ app.on('before-quit', (e) => {
   mcpRegistry.stopSignIns();
   bridge?.stop();
   mobileGate.stop();
-  desktop.stop();
   AppServer.closeAll();
   AcpRpc.closeAll();
   for (const row of registry?.all() || []) row.history?.close?.();

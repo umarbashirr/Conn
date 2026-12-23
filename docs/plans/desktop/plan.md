@@ -1,5 +1,7 @@
 # Desktop overlays: the Conn bar and the teammate rail
 
+> Built, then removed on 2026-12-23. Kept as a record.
+
 Goal: see and answer your teammates without opening Conn's window. Two small always-on-top windows
 that Conn's main process opens: the **Conn bar** at the top centre of the screen, and the **teammate
 rail** on a screen edge. Inspired by OpenBot's Dynamic Island and Agent Dock (ideas only: OpenBot is

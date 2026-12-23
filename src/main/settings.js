@@ -15,7 +15,6 @@ const { DEFAULT_ENGINE } = require('../shared/search-engines');
 const { ACCENTS, DEFAULT_ACCENT } = require('../shared/accents');
 const { ZOOM_BASE, nearestStep } = require('../shared/zoom');
 const { PER_HOUR_MAX } = require('../shared/team-message');
-const { isAccelerator } = require('../shared/accelerator');
 
 const FILE = path.join(DIR, 'settings.json');
 
@@ -184,25 +183,6 @@ const DEFAULTS = {
     reviewPauseAt: 90,
     indexPaused: false,
   },
-  // The Conn bar and the teammate rail (overlays.js): small always-on-top
-  // windows over the desktop. `idleVisible` keeps a small Conn mark up when
-  // nothing is happening; `display` is where they go; `hideShortcut` is an
-  // Electron accelerator that hides and shows both, empty for none.
-  // `railHidden` is the teammates the person took off the rail, by id.
-  // `railY` is where the rail sits down its edge: 0 the top, 1 the bottom.
-  // `x11` runs Conn through XWayland on a Wayland login, read once at start
-  // (index.js), since native Wayland cannot place or raise these windows.
-  desktop: {
-    bar: true,
-    rail: true,
-    idleVisible: true,
-    x11: false,
-    edge: 'right',
-    display: 'primary',
-    hideShortcut: 'CommandOrControl+Alt+O',
-    railHidden: [],
-    railY: 0.5,
-  },
   // Which editor the toolbar button opens. Empty until someone picks one, and
   // ignored if that editor is no longer installed.
   editor: {
@@ -323,13 +303,6 @@ function normalize(raw) {
   if (![50, 60, 70, 80, 90].includes(out.recall.shrinkAt)) out.recall.shrinkAt = DEFAULTS.recall.shrinkAt;
   if (!['auto', 'fresh', 'off'].includes(out.recall.shrink)) out.recall.shrink = DEFAULTS.recall.shrink;
   if (![0, 80, 90, 95].includes(out.recall.reviewPauseAt)) out.recall.reviewPauseAt = DEFAULTS.recall.reviewPauseAt;
-  if (!['left', 'right'].includes(out.desktop.edge)) out.desktop.edge = DEFAULTS.desktop.edge;
-  if (!['primary', 'cursor', 'all'].includes(out.desktop.display)) out.desktop.display = DEFAULTS.desktop.display;
-  if (out.desktop.hideShortcut && !isAccelerator(out.desktop.hideShortcut)) out.desktop.hideShortcut = DEFAULTS.desktop.hideShortcut;
-  const railY = out.desktop.railY;
-  out.desktop.railY = typeof railY === 'number' && railY >= 0 && railY <= 1 ? railY : DEFAULTS.desktop.railY;
-  const railHidden = out.desktop.railHidden;
-  out.desktop.railHidden = Array.isArray(railHidden) ? [...new Set(railHidden.filter((v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v)))] : [];
   // Starting at login only means something while background mode is on.
   if (!out.routines.background) out.routines.openAtLogin = false;
   if (out.chat.fontFamily === OLD_CHAT_SANS) out.chat.fontFamily = DEFAULTS.chat.fontFamily;

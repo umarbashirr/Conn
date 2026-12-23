@@ -58,7 +58,7 @@ const share = async (file, r, test) => {
   return hits / (info.width * info.height);
 };
 const white = (r, g, b) => r > 235 && g > 235 && b > 235;
-// The app's window, not one of the desktop overlays (src/main/overlays.js).
+// The app's window, by its page.
 const APP_WINDOW = 'electron.BrowserWindow.getAllWindows().find((w) => /index\\.html/.test(w.webContents.getURL()))';
 const dark = (r, g, b) => r < 90 && g < 90 && b < 90;
 

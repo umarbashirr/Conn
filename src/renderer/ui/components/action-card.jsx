@@ -42,7 +42,7 @@ function Details({ children, open: start = false, label = 'Details' }) {
 
 export function ActionCard({
   id, heading, title, text = '', kind = 'confirm', options = [], other = false, state = 'open', answer = null,
-  onAnswer, onDismiss, details = null, detailsOpen = false, detailsLabel, children, compact = false, className, ...props
+  onAnswer, onDismiss, details = null, detailsOpen = false, detailsLabel, children, className, ...props
 }) {
   const [picked, setPicked] = useState(() => new Set());
   const [wrote, setWrote] = useState('');
@@ -96,7 +96,7 @@ export function ActionCard({
         else if (multi && e.key === 'Enter') { e.preventDefault(); sendMulti(); }
         else if (e.key === 'Escape') e.currentTarget.blur();
       }}
-      className={cn(DECISION_CARD, 'outline-none focus-visible:ring-2 focus-visible:ring-tm/35', compact && 'px-3 pt-2.5 pb-3', className)}
+      className={cn(DECISION_CARD, 'outline-none focus-visible:ring-2 focus-visible:ring-tm/35', className)}
       {...props}>
       <div className="flex items-center gap-2 text-[12px] text-needs">
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-needs" />
