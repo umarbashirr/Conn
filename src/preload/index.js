@@ -110,6 +110,11 @@ contextBridge.exposeInMainWorld('conn', {
     onCard: on('phone:card'),
   },
 
+  // The Conn server in use: { origin, own, away, hasKey, connect, error }.
+  server: {
+    status: () => ipcRenderer.invoke('server:status'),
+  },
+
   term: {
     create: (opts) => ipcRenderer.invoke('term:create', opts),
     input: (id, data) => ipcRenderer.send('term:input', { id, data }),

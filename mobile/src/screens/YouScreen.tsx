@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
-import { linkInfo } from '../conn-live';
+import { linkInfo, onLink } from '../conn-live';
 import { Icon } from '../components/icons';
 import { Btn, Dot, Head, Label, Rows, Screen, Sub } from '../components/ui';
 import { useLink } from '../model';
@@ -38,10 +38,12 @@ export function YouScreen() {
   const link = useLink();
   const appearance = useAppearance();
   const [info, setInfo] = useState(linkInfo());
-  useEffect(() => setInfo(linkInfo()), [link.phase]);
+  // Not only on a new phase: a link can move to another way in while it reads
+  // as online throughout.
+  useEffect(() => onLink(() => setInfo(linkInfo())), [link.phase]);
   const online = link.phase === 'online';
   const detail = online
-    ? `Connected${info ? ` · ${info.host}` : ''}`
+    ? `Connected${info ? ` · ${info.through ? `through ${info.through}` : info.host}` : ''}`
     : link.reason || (link.phase === 'unpaired' ? 'Not paired' : 'Connecting…');
 
   return (

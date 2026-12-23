@@ -67,7 +67,7 @@
       <div class="wrap doc-wrap">
         <p class="eyebrow">Privacy</p>
         <h1>Privacy policy</h1>
-        <p class="doc-updated">Last updated 21 December 2026</p>
+        <p class="doc-updated">Last updated 23 December 2026</p>
         <p class="doc-lead">The Conn app collects nothing about you and has no accounts. This website sets no cookies and runs no analytics. The only personal data that reaches us is what you choose to send us.</p>
 
         <h2>Who we are</h2>
@@ -83,7 +83,9 @@
         </ul>
         <p>Each of these services sees your IP address, as with any web request. Pages that you or your agent open in the browser pane load from their own sites, as in any browser.</p>
         <p><strong>Your coding agent.</strong> Conn starts the agent CLI you already use, such as Claude Code, Codex, Cursor, Grok, OpenCode or Copilot. That CLI sends your prompts, code and files to its provider under the provider's own privacy policy. Conn does not copy that traffic to us.</p>
-        <p><strong>Phone companion.</strong> The Android app talks straight to Conn on your computer over your local network. Nothing passes through us. Every message on the link is encrypted with a key made from the token in the pairing code, and the token itself is never sent. Others on the same network can see that a phone is talking to Conn, and when and how much, but not your chats, your team or the token.</p>
+        <p><strong>Phone companion.</strong> The Android app talks straight to Conn on your computer over your local network, unless you turn on a Conn server (below). Nothing passes through us. Every message on the link is encrypted with a key made from the token in the pairing code, and the token itself is never sent. Others on the same network can see that a phone is talking to Conn, and when and how much, but not your chats, your team or the token. The pairing is kept in a file on your computer that only your user account can read, until you unpair the phone.</p>
+        <p><strong>Conn server.</strong> A Conn server is optional software that you, or someone you trust, can host. In Settings &gt; Phone you can let your phone reach your computer through one from any network. This is off until you turn it on. The server then carries the encrypted messages between the two. It can see the network addresses of your phone and computer, when they talk and how much, but it cannot read the messages. It keeps no record of them.</p>
+        <p>A Conn server can also sign you in to Google apps in the Marketplace. Google's sign-in codes and tokens then pass through it when you sign in and each time a sign-in is refreshed. It does not store them. When a server address is set, by you or in the copy of Conn you installed, opening Settings &gt; Phone or the Marketplace asks that server which sign-ins it offers. Whoever hosts the server is responsible for it.</p>
         <p>The phone app 0.2.0 and older sends the token unencrypted. Conn on your computer refuses those connections. When it sees its current token sent that way, it replaces the token at once, so a copied token does not work. Update the phone app, then scan the new pairing code in Conn's Settings &gt; Phone to pair again.</p>
 
         <h2>This website</h2>

@@ -1,8 +1,8 @@
 # Phone link protocol
 
-The WebSocket between the phone and Conn's desktop (`src/main/mobile-gate.js`). One phone at a time; a second connection replaces the first (close `4000 replaced`). Every frame is one JSON object as text. Binary frames close with `4002 text`, unparseable ones with `4002 json`.
+The WebSocket between the phone and Conn's desktop (`src/main/mobile-gate.js`). The phone dials the desktop on the local network, or comes in [through a server](#through-a-server) when the person has turned that on. The frames are the same either way. One phone at a time; a second connection replaces the first (close `4000 replaced`). Every frame is one JSON object as text. Binary frames close with `4002 text`, unparseable ones with `4002 json`.
 
-Version 2 of the link: after one clear `hello`, every frame in both directions is sealed with a key only the phone and the desktop hold (see [Sealing](#sealing)). The token in the pairing code never crosses the network, and nobody else on the Wi-Fi can read the chats or the team view. The ops below are the frames inside the seal. A frame inside the seal is at most 1 MB (`MAX_FRAME_BYTES`); the sealed frame on the wire is about a third bigger (`MAX_SEALED_BYTES`).
+Version 2 of the link: after one clear `hello`, every frame in both directions is sealed with a key only the phone and the desktop hold (see [Sealing](#sealing)). The token in the pairing code never crosses the network, and nobody else on the Wi-Fi, and no server in between, can read the chats or the team view. The ops below are the frames inside the seal. A frame inside the seal is at most 1 MB (`MAX_FRAME_BYTES`); the sealed frame on the wire is about a third bigger (`MAX_SEALED_BYTES`).
 
 Inside the seal the ops are version 1 of the team view, unchanged from the 0.2.0 app; new fields are only ever added. A client ignores keys and `op`s it does not know.
 
@@ -26,7 +26,7 @@ Both ends run the same code, `src/shared/phone-seal.js`: pure JavaScript (`@nobl
 
 **Replay.** Each end expects the next `s` from the other. A frame with any other count, one that does not open, or a clear frame after the hello closes the link `4001 auth`.
 
-**What crosses the network in the clear:** the `hello` nonce, each frame's nonce, frame sizes and timing. Not the token, not a chat, not a name.
+**What crosses the network in the clear:** the `hello` nonce, each frame's nonce, frame sizes and timing. Not the token, not a chat, not a name. A server in between sees the same, and the network addresses of both ends.
 
 ## Connecting
 
@@ -48,19 +48,51 @@ Keys: `op`. The phone's first frame, sealed with `s: 0` under the key from `hell
 { "op": "auth" }
 ```
 
-Ok: `{ "op": "ack", "of": "auth" }`, then `{ "op": "ticket", ... }` and `{ "op": "team", ... }` (below), all sealed. A first frame that does not open, or a clear frame other than the old `auth`: clear `{ "op": "reject", "reason": "auth" }` and close `4001 auth`.
+Ok: `{ "op": "ack", "of": "auth" }`, then `{ "op": "ticket", ... }`, `{ "op": "away", ... }` and `{ "op": "team", ... }` (below), all sealed. A first frame that does not open, or a clear frame other than the old `auth`: clear `{ "op": "reject", "reason": "auth" }` and close `4001 auth`.
 
 **Old phone apps.** A 0.2.0 or older app ignores `hello` and sends `{ "op": "auth", "token": "…" }` in the clear. The desktop closes it with `4003 upgrade` and sends nothing more; the app has to be updated. There is no plaintext fallback.
 
 Anyone on the network may have read that token, so when it is the current token the desktop replaces it at once with a new random one, as Unpair does, and pushes the new pairing card to the window (`phone:card`). Unlike Unpair, it does not drop a linked phone. The token that crossed the network then fails a sealed `auth`. A clear token that is not the current one changes nothing, so nobody can force a new token without knowing the current one. After updating the app, scan the new code in Settings > Phone.
 
-**Token.** `CONN_MOBILE_TOKEN` sets the token Conn starts with. Unpair, or a clear `auth` with the current token, replaces it for the rest of the run.
+**The kept pairing.** The desktop keeps the token in `~/.conn/phone-link.json`, readable only by its user, so a paired phone comes back after Conn restarts without a new scan. The file also holds the room secret (see [Through a server](#through-a-server)). Unpair, or a clear `auth` with the current token, replaces both, in the file too. Only the Conn that holds the usual port (4777, or `CONN_MOBILE_PORT`) reads and writes the file. A second Conn open at the same time makes a pairing of its own, which ends with it. The token is never logged.
+
+`CONN_MOBILE_TOKEN` sets the token for one run, in place of the kept one, which it does not change.
 
 **New phone, old desktop.** A desktop from before version 2 sends no `hello`. The phone waits 5 seconds for one, closes, and says Conn on the computer needs an update.
 
 ### Dropping and coming back
 
 The app closes the link when it leaves the screen, once nothing it sent is waiting for an answer, and opens it again when it returns. The desktop does not keep what a phone missed: after each reconnect the app asks for `projects` and for the open chat's `transcript`, and for another chat's when it is next opened.
+
+## Through a server
+
+A Conn server (`server/`, `server/relay.js`) joins a phone to a desktop it cannot reach directly. The desktop only dials out, so the person opens nothing in their router. It is off until the person turns it on in Settings > Phone.
+
+The desktop names its **room** with a secret of 32 random bytes, as 64 hex digits. The room's address is the SHA-256 of that hex text, also in hex. Knowing the address lets a phone knock. Only the secret lets a desktop answer.
+
+| Path | Who dials | First frame |
+| --- | --- | --- |
+| `/v1/host` | The desktop, one control socket kept open | `{ "op": "host", "secret": "…", "key": "…" }`. `key` only when an access key is set. The server answers `{ "op": "ready" }`. |
+| `/v1/phone/<room>` | The phone | None. The phone waits for the desktop's `hello`, as on the local network. A phone that speaks first is closed with `4400`. |
+| `/v1/accept` | The desktop, one socket for each phone | `{ "op": "accept", "secret": "…", "id": "…" }`. The server answers `{ "op": "ok" }`. |
+
+1. A phone dials its room. The server sends `{ "op": "phone", "id": "…" }` on that room's control socket.
+2. The desktop opens `/v1/accept` with that `id` within 10 seconds.
+3. After `ok`, every frame passes between the two sockets unchanged. The next frame is the desktop's `hello`, and everything in [Connecting](#connecting) applies.
+
+The desktop must send its first frame within 5 seconds. The secret and the key go in that frame and never in the address, where a proxy could log them. When either joined socket closes, the server closes the other with the same code, so the phone still sees `4000`, `4001`, `4002` and `4003` from the desktop.
+
+The server's own close codes:
+
+| Code | Reason | Meaning |
+| --- | --- | --- |
+| `4000` | `replaced` | The same desktop opened a newer control socket. |
+| `4400` | `bad frame` | The first frame was malformed or late, or the phone spoke before the `hello`. |
+| `4401` | `key` | The access key is missing or wrong. The desktop tries again after a minute. |
+| `4404` | `away` | No desktop holds that room, or it did not take the phone in time. |
+| `4429` | `busy` | The room already has four phone sockets, or the server is full. |
+
+An address that dials too often gets HTTP `429` in place of the upgrade. The server pings every socket every 30 seconds and drops one that misses a whole interval. When the control socket drops, the desktop dials again after about 1 second, then waits longer each time, up to about 45 seconds.
 
 ## Pushes (desktop to phone)
 
@@ -70,6 +102,24 @@ The pairing ticket for the folder the desktop has in front. Sent after auth and 
 
 ```json
 { "op": "ticket", "ticket": "conn://gate?url=ws%3A%2F%2F192.168.1.10%3A4777&token=…&project=%2Fhome%2Fme%2Fshop" }
+```
+
+The pushed ticket never carries `relay`, because an app from before it refuses a ticket with a key it does not know. The address goes in `away` instead. The ticket in the pairing code does carry it while a server is in use:
+
+```
+conn://gate?url=ws%3A%2F%2F192.168.1.10%3A4777&token=…&project=%2Fhome%2Fme%2Fshop&relay=wss%3A%2F%2Fconn.example.com%2Fv1%2Fphone%2F<room>
+```
+
+`relay` is optional: a `ws` or `wss` address whose path is `/v1/phone/` and 64 hex digits. The phone dials it when `url` cannot be reached.
+
+### `away` (new)
+
+Where the phone can come in from another network, or `null` when the person has that off. Sent after auth, and again when it changes. It replaces whatever `relay` the phone had, so a phone that is already paired needs no new scan. When the server is turned off or changed, a phone that came in through it is told, then closed with `4000 stopped`.
+
+A phone that came in through a server also takes the `url` of the next pushed `ticket` as the computer's address on the Wi-Fi, since that address may have changed.
+
+```json
+{ "op": "away", "relay": "wss://conn.example.com/v1/phone/<room>" }
 ```
 
 ### `team` (new)

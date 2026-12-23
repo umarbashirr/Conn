@@ -1,0 +1,22 @@
+# docker compose up -d, with a .env beside this file (see .env.example).
+services:
+  conn:
+    build: .
+    restart: unless-stopped
+    environment:
+      TRUST_PROXY: "1"
+      CONN_SERVER_KEY: ${CONN_SERVER_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  # Gets and renews the certificate for DOMAIN on its own.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN in .env} --to conn:8787
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy:/data
+volumes:
+  caddy:

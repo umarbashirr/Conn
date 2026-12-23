@@ -6,7 +6,9 @@
 // take a token instead: the one token.cli hands out when you are signed in to
 // it, or one you paste, made at token.create. category is an id from
 // CATEGORIES, the order the Marketplace lists them in. vendor makes the
-// server and docs is its public home page.
+// server and docs is its public home page. An 'oauth' server with via takes
+// only a registered client, so Conn signs in to it through the Conn server,
+// asking the provider via names for scopes (main/mcp-signin.js).
 
 const CATEGORIES = [
   { id: 'productivity', label: 'Productivity' },
@@ -20,6 +22,8 @@ const CATEGORIES = [
 
 // Listed first in the Marketplace. github and gmail are Conn's own apps.
 const RECOMMENDED = ['notion', 'linear', 'github', 'gmail', 'sentry', 'todoist'];
+
+const google = (...names) => names.map((name) => `https://www.googleapis.com/auth/${name}`);
 
 const MCP_GALLERY = [
   { id: 'notion', name: 'Notion', category: 'productivity', vendor: 'Notion', docs: 'https://www.notion.com',
@@ -104,6 +108,26 @@ const MCP_GALLERY = [
   { id: 'dropbox', name: 'Dropbox', category: 'productivity', vendor: 'Dropbox', docs: 'https://www.dropbox.com',
     auth: 'oauth', icon: 'siDropbox', url: 'https://mcp.dropbox.com/mcp',
     description: 'Search and read the files in your Dropbox.' },
+  { id: 'google-drive', name: 'Google Drive', category: 'productivity', vendor: 'Google', docs: 'https://drive.google.com',
+    auth: 'oauth', via: 'google', icon: 'siGoogledrive', url: 'https://drivemcp.googleapis.com/mcp/v1',
+    scopes: google('drive.readonly', 'drive.file'),
+    description: 'Search and read the files in your Google Drive, and add new ones.' },
+  { id: 'google-calendar', name: 'Google Calendar', category: 'productivity', vendor: 'Google', docs: 'https://calendar.google.com',
+    auth: 'oauth', via: 'google', icon: 'siGooglecalendar', url: 'https://calendarmcp.googleapis.com/mcp/v1',
+    scopes: google('calendar.calendarlist.readonly', 'calendar.events.freebusy', 'calendar.events.readonly', 'calendar.events'),
+    description: 'Look up, create and change the events in your Google Calendar.' },
+  { id: 'google-docs', name: 'Google Docs', category: 'productivity', vendor: 'Google', docs: 'https://docs.google.com',
+    auth: 'oauth', via: 'google', icon: 'siGoogledocs', url: 'https://docsmcp.googleapis.com/mcp/v1',
+    scopes: google('drive.readonly', 'drive.file', 'documents.readonly', 'documents'),
+    description: 'Read, write and edit your Google Docs.' },
+  { id: 'google-sheets', name: 'Google Sheets', category: 'productivity', vendor: 'Google', docs: 'https://sheets.google.com',
+    auth: 'oauth', via: 'google', icon: 'siGooglesheets', url: 'https://sheetsmcp.googleapis.com/mcp/v1',
+    scopes: google('drive.readonly', 'drive.file', 'spreadsheets.readonly', 'spreadsheets'),
+    description: 'Read and update the spreadsheets in your Google Sheets.' },
+  { id: 'google-slides', name: 'Google Slides', category: 'productivity', vendor: 'Google', docs: 'https://slides.google.com',
+    auth: 'oauth', via: 'google', icon: 'siGoogleslides', url: 'https://slidesmcp.googleapis.com/mcp/v1',
+    scopes: google('drive.readonly', 'drive.file', 'presentations.readonly', 'presentations'),
+    description: 'Read, create and edit your Google Slides presentations.' },
   { id: 'cloudflare-docs', name: 'Cloudflare docs', category: 'search', vendor: 'Cloudflare', docs: 'https://developers.cloudflare.com',
     auth: 'none', icon: 'siCloudflare', url: 'https://docs.mcp.cloudflare.com/mcp',
     description: 'Look up answers in the Cloudflare documentation.' },

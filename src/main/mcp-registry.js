@@ -8,6 +8,7 @@ const path = require('path');
 const { execFileSync, spawn } = require('child_process');
 const { DIR } = require('./projects');
 const shellEnv = require('./shell-env');
+const { createSignIns } = require('./mcp-signin');
 const { MCP_GALLERY } = require('../shared/mcp-gallery');
 
 const FILE = path.join(DIR, 'mcp.json');
@@ -83,6 +84,29 @@ function useVault(api) {
   if (moved) write(servers);
 }
 
+/* A marketplace server whose sign-in Conn runs itself (mcp-signin.js), because
+   its provider only takes a registered client. The config keeps `vaultGrant`,
+   the id of the vault item with the refresh token. One added by hand with a
+   header of its own keeps using that. */
+const viaEntry = (config) => (config?.headers || config?.vaultHeaders ? null
+  : MCP_GALLERY.find((g) => g.via && g.url === config?.url) || null);
+
+const grants = createSignIns({
+  sealer: () => sealer,
+  moved(id, next) {
+    const servers = read();
+    const name = Object.keys(servers).find((n) => servers[n].vaultGrant === id);
+    if (!name) return false;
+    if (next !== id) write({ ...servers, [name]: { ...servers[name], vaultGrant: next || undefined } });
+    return true;
+  },
+});
+
+// { offers, trade } of conn-server.js, and how to open a page in the browser.
+function useSignIns(api) {
+  grants.use(api);
+}
+
 const typeOf = (config) => config.command ? 'stdio' : config.type === 'sse' ? 'sse' : 'http';
 
 function add(name, config) {
@@ -94,7 +118,10 @@ function add(name, config) {
   }
   const servers = read();
   const was = servers[clean];
-  const next = sealed(clean, config);
+  // A grant only ever comes from signing in, never from a config handed over.
+  const next = sealed(clean, { ...config, vaultGrant: undefined });
+  signIns.get(clean)?.cancel?.();
+  if (was?.vaultGrant) grants.drop(was.vaultGrant);
   if (was?.vaultHeaders && was.vaultHeaders !== next.vaultHeaders) sealer?.drop(was.vaultHeaders);
   write({ ...servers, [clean]: next });
   return clean;
@@ -103,6 +130,8 @@ function add(name, config) {
 function remove(name) {
   const servers = read();
   if (servers[name]?.vaultHeaders) sealer?.drop(servers[name].vaultHeaders);
+  if (servers[name]?.vaultGrant) grants.drop(servers[name].vaultGrant);
+  signIns.get(name)?.cancel?.();
   delete servers[name];
   write(servers);
 }
@@ -147,10 +176,24 @@ const headerNames = (config) => [...new Set([...Object.keys(config.headers || {}
 // the key launchList put in its environment. Null for anything else.
 function headersForProxy(name, key) {
   const config = read()[name];
+  return config?.vaultHeaders && keyFits(name, key) ? headerEnv(config) : null;
+}
+
+// The access token for a server Conn signed in to: { token, expires }, or
+// { error } when there is none to be had. Null for a wrong key.
+async function tokenForProxy(name, key, fresh) {
+  const config = read()[name];
+  const entry = viaEntry(config);
+  if (!entry || !keyFits(name, key)) return null;
+  if (!config.vaultGrant) return { error: `${entry.name} is signed out. Sign in from Marketplace.` };
+  return grants.token(config.vaultGrant, name, entry.via, fresh);
+}
+
+function keyFits(name, key) {
   const want = proxyKeys.get(name);
-  if (!config?.vaultHeaders || !want || typeof key !== 'string' || key.length !== want.length
-    || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(want))) return null;
-  return headerEnv(config);
+  if (!want || typeof key !== 'string') return false;
+  const [a, b] = [Buffer.from(key), Buffer.from(want)];
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 function proxyKey(name) {
@@ -179,7 +222,15 @@ function remoteArgs(config) {
 function proxyLaunch(name) {
   const config = read()[name];
   if (!config?.url) throw new Error(`${name} is not one of Conn's remote servers`);
-  return { entry: path.join(REMOTE, 'proxy.js'), args: remoteArgs(config), env: headerEnv(config) };
+  const via = !!viaEntry(config);
+  return {
+    entry: path.join(REMOTE, 'proxy.js'),
+    // Conn has done the sign-in, so mcp-remote must not start one of its own.
+    args: via ? [...remoteArgs(config), '--no-oauth', '--transport', 'http-only'] : remoteArgs(config),
+    env: headerEnv(config),
+    vaultHeaders: !!config.vaultHeaders,
+    via,
+  };
 }
 
 // Every server as a stdio process, the one shape every CLI accepts at session
@@ -203,7 +254,7 @@ function launchList(node, bridgeEnv = {}) {
       env: {
         MCP_REMOTE_CONFIG_DIR: AUTH_DIR,
         ...(config.tokenFrom ? cliEnv() : {}),
-        ...(config.vaultHeaders ? { ...bridgeEnv, CONN_MCP_KEY: proxyKey(name) } : {}),
+        ...(config.vaultHeaders || viaEntry(config) ? { ...bridgeEnv, CONN_MCP_KEY: proxyKey(name) } : {}),
       },
     }));
 }
@@ -231,16 +282,17 @@ function tokensFile(config) {
 
 // Only the marketplace's servers are known to sign in with OAuth. One added by
 // hand could go either way, so it is started as before.
-const OAUTH_URLS = new Set(MCP_GALLERY.filter((g) => g.auth === 'oauth').map((g) => g.url));
+const OAUTH_URLS = new Set(MCP_GALLERY.filter((g) => g.auth === 'oauth' && !g.via).map((g) => g.url));
 
 function awaitingSignIn(name) {
   const config = read()[name];
-  return !!config && (OAUTH_URLS.has(config.url) || !!config.tokenFrom) && !signedIn(name);
+  return !!config && (OAUTH_URLS.has(config.url) || !!viaEntry(config) || !!config.tokenFrom) && !signedIn(name);
 }
 
 function signedIn(name) {
   const config = read()[name];
   if (config?.tokenFrom) return !!cliToken(config.tokenFrom);
+  if (viaEntry(config)) return !!config.vaultGrant;
   return !!config && typeOf(config) !== 'stdio' && fs.existsSync(tokensFile(config));
 }
 
@@ -307,6 +359,8 @@ function authenticate(name) {
   if (typeOf(config) === 'stdio') {
     return Promise.resolve({ error: `${name} runs as a local process, so there is nothing to sign in to` });
   }
+  const entry = viaEntry(config);
+  if (entry) return signInHere(name, entry);
   // stdin stays open: the client shuts down as soon as it closes.
   const child = spawn(process.execPath, [...NODE_FLAGS, path.join(REMOTE, 'client.js'), ...remoteArgs(config)], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', MCP_REMOTE_CONFIG_DIR: AUTH_DIR, ...headerEnv(config) },
@@ -335,12 +389,39 @@ function authenticate(name) {
       resolve(code === 0 ? { ok: true } : { error: last || `mcp-remote exited with code ${code}` });
     });
   });
-  signIns.set(name, { child, done });
+  signIns.set(name, { stop: () => child.kill(), done });
   return done;
 }
 
+// The sign-in of a server Conn signs in to itself.
+function signInHere(name, entry) {
+  const stopped = new AbortController();
+  const run = async () => {
+    const { grant, error } = await grants.signIn(name, entry, AbortSignal.any([stopped.signal, AbortSignal.timeout(AUTH_TIMEOUT)]));
+    if (error) return { error };
+    const servers = read();
+    if (servers[name]?.url !== entry.url) {
+      grants.drop(grant);
+      return { error: `The ${entry.name} connection changed. Try again.` };
+    }
+    const was = servers[name].vaultGrant;
+    write({ ...servers, [name]: { ...servers[name], vaultGrant: grant } });
+    if (was) grants.drop(was);
+    return { ok: true };
+  };
+  const attempt = { stop: () => stopped.abort() };
+  // Removing or replacing the server ends its sign-in, and the next one must
+  // not be handed this attempt.
+  attempt.cancel = () => { attempt.stop(); signIns.delete(name); };
+  attempt.done = run().catch((err) => ({ error: err.message })).finally(() => {
+    if (signIns.get(name) === attempt) signIns.delete(name);
+  });
+  signIns.set(name, attempt);
+  return attempt.done;
+}
+
 function stopSignIns() {
-  for (const { child } of signIns.values()) child.kill();
+  for (const { stop } of signIns.values()) stop();
 }
 
 // The servers as catalog rows. A CLI's own server of the same name gives way,
@@ -353,7 +434,7 @@ function listed(rows) {
     type: typeOf(config),
     target: config.command ? [config.command, ...(config.args || [])].join(' ') : config.url,
     // Headers can hold a token, and the panel has no use for them.
-    config: { ...config, headers: undefined, vaultHeaders: undefined },
+    config: { ...config, headers: undefined, vaultHeaders: undefined, vaultGrant: undefined },
     enabled: true,
     editable: false,
     removable: true,
@@ -368,5 +449,5 @@ function listed(rows) {
 
 module.exports = {
   FILE, read, add, remove, launchList, proxyLaunch, cliSignedIn, addWithToken, authenticate, stopSignIns, listed,
-  useVault, headersForProxy,
+  useVault, headersForProxy, useSignIns, tokenForProxy,
 };

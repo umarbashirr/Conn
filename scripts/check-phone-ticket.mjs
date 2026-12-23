@@ -641,13 +641,18 @@ assert.match(preloadSrc, /onCard: on\('phone:card'\)/);
 
 const skip = new Set([
   'node_modules', '.git', 'dist', 'out',
-  '.chat-check-out', '.fold-check-out', '.ticket-check-out', '.markdown-check-out',
+  '.chat-check-out', '.fold-check-out', '.link-check-out', '.ticket-check-out', '.markdown-check-out',
 ]);
 const allowed = new Map([
-  ['src/main/mobile-gate.js', 'encodeTicket'],
-  ['mobile/src/conn-live.ts', 'decodeTicket'],
-  ['scripts/phone-seal-check.mjs', 'decodeTicket'],
-  ['scripts/phone-link-live.mjs', 'decodeTicket'],
+  ['src/main/mobile-gate.js', ['encodeTicket']],
+  // The phone writes its ticket again when the computer names another relay.
+  ['mobile/src/conn-live.ts', ['decodeTicket', 'encodeTicket']],
+  ['mobile/scripts/link-check.mjs', ['encodeTicket']],
+  ['scripts/conn-server-check.mjs', ['decodeTicket']],
+  ['scripts/phone-seal-check.mjs', ['decodeTicket']],
+  ['scripts/phone-link-live.mjs', ['decodeTicket']],
+  ['scripts/phone-old-app-live.mjs', ['decodeTicket']],
+  ['scripts/phone-words-check.mjs', ['decodeTicket']],
 ]);
 const sources = [];
 function walk(dir) {
@@ -666,9 +671,9 @@ for (const file of sources) {
   if (!text.includes('phone-ticket')) continue;
   const only = allowed.get(rel);
   assert.ok(only, `${rel} imports phone-ticket`);
-  assert.match(text, new RegExp(only));
-  const other = only === 'encodeTicket' ? 'decodeTicket' : 'encodeTicket';
-  assert.doesNotMatch(text, new RegExp(other));
+  for (const name of ['encodeTicket', 'decodeTicket']) {
+    assert.equal(text.includes(name), only.includes(name), `${rel} and ${name}`);
+  }
 }
 assert.match(readFileSync(join(root, 'src/main/mobile-gate.js'), 'utf8'), /encodeTicket/);
 assert.match(readFileSync(join(root, 'mobile/src/conn-live.ts'), 'utf8'), /decodeTicket/);

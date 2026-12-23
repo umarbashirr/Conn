@@ -27,7 +27,12 @@ export const Platform = { OS: 'android', select: (m) => m.android ?? m.default }
 export const StyleSheet = { create: (s) => s };
 export const Appearance = { getColorScheme: () => 'dark', addChangeListener: () => ({ remove() {} }) };
 export const View = null, Text = null, Pressable = null, Image = null, Ionicons = null, MarkdownText = null, takePhotos = null;
-export default { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} };
+const kept = globalThis.__kept ??= new Map();
+export default {
+  getItem: async (key) => kept.get(key) ?? null,
+  setItem: async (key, value) => { kept.set(key, value); },
+  removeItem: async (key) => { kept.delete(key); },
+};
 `);
 await build({
   stdin: { contents: "export * from './src/chat'; export * from './src/conn-live'; export { blocksOf, sameBlock } from './src/model';", resolveDir: root, loader: 'ts' },
@@ -59,7 +64,9 @@ globalThis.WebSocket = class Socket {
   static OPEN = 1;
   static CLOSED = 3;
   readyState = 0;
-  constructor() {
+  url = '';
+  constructor(url) {
+    this.url = url;
     desk.sockets.push(this);
   }
   accept() {
@@ -103,6 +110,7 @@ globalThis.WebSocket = class Socket {
   }
 };
 const socket = () => desk.sockets.at(-1);
+const dialled = () => desk.sockets.map((s) => s.url);
 const asked = (op) => desk.got.filter((frame) => frame.op === op).length;
 const msg = (body) => socket().push({ op: 'live', channel: 'agent:message', payload: { chat: S, msg: body } });
 const stream = (event) => msg({ type: 'stream_event', parent_tool_use_id: null, event });
@@ -353,6 +361,245 @@ assert.deepEqual(texts(), ['Fix the coupon', 'Fixed.']);
   await app.adoptTicket(encodeTicket({ url: 'ws://10.0.0.9:4777', token: TOKEN, project: DIR }));
   pass(500);
   assert.deepEqual(peekChatState().sessions, []);
+}
+
+// ---- Two ways in ------------------------------------------------------------
+
+const WIFI = 'ws://10.0.0.2:4777';
+const relayAt = (host) => `wss://${host}/v1/phone/${'ab'.repeat(32)}`;
+const RELAY = relayAt('conn.example.com');
+// The app as it starts on a phone that has kept `ticket`, or as it starts
+// again on whatever the last one kept.
+let copies = 0;
+async function phone(ticket) {
+  desk.sockets.length = 0;
+  if (ticket) globalThis.__kept.set('conn.phone.ticket', encodeTicket({ url: WIFI, token: TOKEN, project: DIR, ...ticket }));
+  copies += 1;
+  const it = await import(`${pathToFileURL(join(out, 'app.mjs')).href}?${copies}`);
+  const said = [];
+  it.onLink((next) => said.push(next.online ? 'online' : next.reason));
+  said.length = 0;
+  it.connectLive();
+  await soon();
+  return { it, said };
+}
+const openQuiet = () => {
+  socket().readyState = 1;
+  socket().onopen();
+};
+
+// Without a server the Wi-Fi address is the only one, with no short limit.
+{
+  const { it, said } = await phone({});
+  pass(4000);
+  assert.deepEqual(dialled(), [WIFI], 'a slow address is waited for');
+  socket().drop();
+  assert.deepEqual(said, ['Can’t reach Conn. Is it open on your computer?']);
+  pass(1000);
+  assert.deepEqual(dialled(), [WIFI, WIFI]);
+  openQuiet();
+  pass(5000);
+  assert.match(said.at(-1), /^Update Conn/);
+  it.pauseLive();
+}
+
+// The Wi-Fi gives no answer: the server's way is tried at once, and nothing
+// is said in between.
+{
+  const { it, said } = await phone({ relay: RELAY });
+  assert.deepEqual(dialled(), [WIFI], 'the Wi-Fi goes first');
+  pass(2400);
+  assert.equal(desk.sockets.length, 1);
+  pass(100);
+  assert.deepEqual(dialled(), [WIFI, RELAY]);
+  assert.deepEqual(said, []);
+  // Android opens a socket that was closed while it was connecting.
+  desk.sockets[0].readyState = 1;
+  desk.sockets[0].onopen();
+  assert.equal(desk.sockets[0].readyState, 3, 'a late Wi-Fi socket is not left open');
+  socket().accept();
+  assert.deepEqual(said, ['online']);
+  assert.equal(it.linkInfo().through, 'conn.example.com');
+
+  // A drop goes back the way that worked, then the other.
+  socket().drop();
+  assert.match(said.at(-1), /^Reconnecting/);
+  pass(1000);
+  assert.deepEqual(dialled().slice(2), [RELAY]);
+  socket().drop();
+  assert.deepEqual(dialled().slice(2), [RELAY, WIFI]);
+  // Both failed, so the next round waits.
+  socket().drop();
+  assert.equal(desk.sockets.length, 4);
+  pass(2000);
+  assert.deepEqual(dialled().slice(4), [RELAY]);
+  // The server's way gets ten seconds, hello included.
+  openQuiet();
+  pass(9900);
+  assert.equal(desk.sockets.length, 5);
+  pass(100);
+  assert.deepEqual(dialled().slice(4), [RELAY, WIFI]);
+  socket().accept();
+  assert.equal(it.linkInfo().through, null, 'and the link is direct again');
+  it.pauseLive();
+}
+
+// The Wi-Fi fails in other ways: refused, closed, or open with no hello.
+for (const fail of [
+  () => socket().onerror(),
+  () => socket().drop(),
+  () => { openQuiet(); pass(5000); },
+  () => { openQuiet(); socket().onmessage({ data: '{"op":"reject","reason":"auth"}' }); },
+]) {
+  const { it, said } = await phone({ relay: RELAY });
+  fail();
+  assert.deepEqual(dialled(), [WIFI, RELAY]);
+  assert.deepEqual(said, []);
+  socket().accept();
+  assert.deepEqual(said, ['online']);
+  // What went wrong before the link came up is not held against it.
+  socket().drop();
+  assert.match(said.at(-1), /^Reconnecting/);
+  pass(1000);
+  assert.deepEqual(dialled(), [WIFI, RELAY, RELAY]);
+  it.pauseLive();
+}
+
+// Both ways fail on a phone that never linked. A server that opens and says
+// nothing is not taken for an old Conn.
+{
+  const { it, said } = await phone({ relay: RELAY });
+  socket().drop();
+  openQuiet();
+  pass(10_000);
+  assert.deepEqual(said, ['Can’t reach Conn. Is it open on your computer?']);
+  assert.equal(desk.sockets.length, 2);
+  pass(1000);
+  assert.deepEqual(dialled(), [WIFI, RELAY, WIFI]);
+  it.pauseLive();
+}
+
+// A token both ways refuse ends in being asked to scan, with no more tries.
+{
+  const { it, said } = await phone({ relay: RELAY });
+  for (let i = 0; i < 2; i += 1) {
+    openQuiet();
+    socket().onmessage({ data: '{"op":"reject","reason":"auth"}' });
+  }
+  pass(60_000);
+  assert.equal(desk.sockets.length, 2);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /Scan the code again/);
+  it.pauseLive();
+}
+
+// Coming back to the app uses the server's way for ten minutes, then looks
+// for the Wi-Fi again, without a word.
+{
+  const { it, said } = await phone({ relay: RELAY });
+  socket().drop();
+  socket().accept();
+  said.length = 0;
+  it.pauseLive();
+  pass(300_000);
+  it.resumeLive();
+  assert.deepEqual(dialled().slice(2), [RELAY]);
+  socket().accept();
+  it.pauseLive();
+  pass(301_000);
+  it.resumeLive();
+  assert.deepEqual(dialled().slice(3), [WIFI]);
+  pass(2500);
+  assert.deepEqual(dialled().slice(3), [WIFI, RELAY], 'still away');
+  socket().accept();
+  assert.deepEqual(said, [], 'looking for the Wi-Fi is not announced');
+  it.pauseLive();
+  pass(601_000);
+  it.resumeLive();
+  socket().accept();
+  assert.equal(socket().url, WIFI);
+  assert.equal(it.linkInfo().through, null, 'home again');
+  it.pauseLive();
+}
+
+// The computer names its server on a link that is up. Nothing on the screen
+// moves, and the phone still knows it after a restart.
+{
+  let { it, said } = await phone({});
+  socket().accept();
+  const told = said.length;
+  const state = it.peekChatState();
+  const frames = desk.got.length;
+  const push = async (relay) => { socket().push({ op: 'away', relay }); await soon(); };
+  await push(RELAY);
+  await push('https://conn.example.com/');
+  await push(7);
+  assert.equal(desk.sockets.length, 1, 'the link stays');
+  assert.equal(said.length, told);
+  assert.equal(it.peekChatState(), state, 'the chats are left alone');
+  assert.equal(desk.got.length, frames, 'nothing is asked for again');
+  // A pushed folder never names the server, and does not take it away.
+  socket().push({ op: 'ticket', ticket: encodeTicket({ url: WIFI, token: TOKEN, project: '/home/me/other' }) });
+  await soon();
+  it.pauseLive();
+  ({ it, said } = await phone());
+  assert.equal(it.linkInfo().folder, 'other');
+  socket().drop();
+  assert.deepEqual(dialled(), [WIFI, RELAY]);
+  socket().accept();
+  await push(null);
+  assert.equal(desk.sockets.length, 2, 'a link through the server is not cut by its end');
+  assert.equal(it.linkInfo().through, 'conn.example.com');
+  socket().drop();
+  pass(1000);
+  assert.deepEqual(dialled().slice(2), [WIFI]);
+  it.pauseLive();
+  ({ it, said } = await phone());
+  socket().drop();
+  assert.deepEqual(dialled(), [WIFI], 'null is kept too');
+  it.pauseLive();
+}
+
+// The computer's Wi-Fi address changed while the phone was away. Told so over
+// the server's way, the phone finds it on the Wi-Fi again, also after a
+// restart. On the Wi-Fi itself the address that worked is kept.
+{
+  const MOVED = 'ws://10.0.0.77:4777';
+  const moved = () => socket().push({ op: 'ticket', ticket: encodeTicket({ url: MOVED, token: TOKEN, project: DIR }) });
+  let { it } = await phone({ relay: RELAY });
+  socket().drop();
+  socket().accept();
+  moved();
+  await soon();
+  assert.equal(desk.sockets.length, 2, 'the link stays');
+  it.pauseLive();
+  ({ it } = await phone());
+  assert.deepEqual(dialled(), [MOVED]);
+  socket().drop();
+  assert.deepEqual(dialled(), [MOVED, RELAY], 'and the server is still known');
+  it.pauseLive();
+  ({ it } = await phone({ relay: RELAY }));
+  socket().accept();
+  moved();
+  await soon();
+  it.pauseLive();
+  ({ it } = await phone());
+  assert.deepEqual(dialled(), [WIFI]);
+  it.pauseLive();
+}
+
+// The same code scanned again with another server in it.
+{
+  let { it } = await phone({ relay: RELAY });
+  socket().accept();
+  const other = relayAt('other.example.com');
+  await it.adoptTicket(encodeTicket({ url: WIFI, token: TOKEN, project: DIR, relay: other }));
+  assert.equal(desk.sockets.length, 1, 'a link that is up stays');
+  it.pauseLive();
+  ({ it } = await phone());
+  socket().drop();
+  assert.deepEqual(dialled(), [WIFI, other]);
+  it.pauseLive();
 }
 
 rmSync(out, { recursive: true, force: true });

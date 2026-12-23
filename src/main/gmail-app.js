@@ -1,8 +1,8 @@
 'use strict';
 
-const { randomBytes, randomUUID, createHash } = require('crypto');
-const { createServer } = require('http');
-const { capabilityMatches, createConnection, registerAppIpc } = require('./app-connection');
+const { randomUUID } = require('crypto');
+const { createConnection, registerAppIpc } = require('./app-connection');
+const { authorizeInBrowser } = require('./oauth-loopback');
 const { KINDS, ITEM_ID, MAX_QUERY, MAX_PAGE_TOKEN } = require('../shared/gmail-tool');
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -31,58 +31,13 @@ function desktopClient({ clientId, clientSecret }) {
   return { client_id, client_secret };
 }
 
-// Bind only on loopback and use an ephemeral port so two windows can sign in
-// independently. The callback and token exchange both belong to this attempt.
 async function authorize(client, openExternal, signal) {
-  const state = randomBytes(32).toString('hex');
-  const verifier = randomBytes(32).toString('base64url');
-  const callback = '/gmail/oauth';
-  let resolveCode;
-  const code = new Promise((resolve) => { resolveCode = resolve; });
-  const server = createServer((req, res) => {
-    const address = server.address();
-    if (!address || req.method !== 'GET' || req.headers.host !== `127.0.0.1:${address.port}` || !req.url?.startsWith(callback + '?')) {
-      res.writeHead(404).end();
-      return;
-    }
-    const params = new URLSearchParams(req.url.slice(callback.length + 1));
-    if (!capabilityMatches(state, params.get('state'))) {
-      res.writeHead(400).end('Invalid authorization state.');
-      return;
-    }
-    const value = params.has('error') ? null : params.get('code');
-    res.writeHead(200, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer',
-      Connection: 'close',
-    }).end('Return to Conn to finish connecting Gmail.');
-    resolveCode(value);
+  const approved = await authorizeInBrowser({
+    authorize: AUTH, clientId: client.client_id, scopes: [SCOPE],
+    params: { access_type: 'offline', prompt: 'consent select_account' },
+    callback: '/gmail/oauth', done: 'Return to Conn to finish connecting Gmail.', openExternal, signal,
   });
-  const abort = () => resolveCode(null);
-  signal.addEventListener('abort', abort, { once: true });
-  try {
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
-    });
-    const redirect_uri = `http://127.0.0.1:${server.address().port}${callback}`;
-    const url = new URL(AUTH);
-    url.search = new URLSearchParams({
-      client_id: client.client_id, redirect_uri, state, response_type: 'code',
-      scope: SCOPE, access_type: 'offline', prompt: 'consent select_account',
-      code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
-    });
-    if (signal.aborted) fail('Gmail sign-in was cancelled or timed out. Try connecting again.');
-    await openExternal(url.href);
-    const value = await code;
-    if (!value) fail('Gmail sign-in was cancelled or timed out. Try connecting again.');
-    return { code: value, code_verifier: verifier, redirect_uri };
-  } finally {
-    signal.removeEventListener('abort', abort);
-    server.close();
-    server.closeIdleConnections();
-  }
+  return approved || fail('Gmail sign-in was cancelled or timed out. Try connecting again.');
 }
 
 function formatMessage(message, clean) {

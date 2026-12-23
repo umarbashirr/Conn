@@ -9,6 +9,8 @@ const { encodeTicket } = require('../shared/phone-ticket');
 const { MAX_PHOTOS, PHOTO_MEDIA } = require('../shared/phone-wire');
 const { makeHello, acceptAuth, MAX_SEALED_BYTES } = require('../shared/phone-seal');
 const { isProviderId } = require('./providers');
+const { startPhoneRelay } = require('./phone-relay');
+const { freshPairing } = require('./phone-pairing');
 
 const FANOUT = new Set([
   'agent:message',
@@ -75,6 +77,7 @@ function idle(note) {
     pushTeam() {},
     card() { return off; },
     renew() { return off; },
+    reach() {},
   };
 }
 
@@ -100,10 +103,6 @@ function lanHost() {
     }
   }
   return null;
-}
-
-function freshToken() {
-  return crypto.randomBytes(24).toString('hex');
 }
 
 function sameToken(sent, token) {
@@ -323,6 +322,8 @@ async function startMobileGate({
   listModels,
   projectFacts,
   onLink,
+  // Where the pairing is kept between runs (phone-pairing.js).
+  store = null,
 }) {
   const plan = portPlan();
   if (plan.invalid) {
@@ -333,7 +334,17 @@ async function startMobileGate({
   const host = process.env.CONN_MOBILE_HOST || '0.0.0.0';
   // CONN_MOBILE_TOKEN is only where the token starts: unpairing, or an old
   // app sending it in the clear, replaces it.
-  let token = process.env.CONN_MOBILE_TOKEN || freshToken();
+  let { token, secret } = freshPairing();
+  // Set for the Conn that holds the usual port. A second one open at the same
+  // time has a pairing of its own that ends with it.
+  let keeps = null;
+  let away = null;
+  let relay = null;
+  function newPairing() {
+    ({ token, secret } = freshPairing());
+    keeps?.write({ token, secret });
+    openRelay();
+  }
   const nonces = new Map();
   let client = null;
   // A socket's seal once its phone has proved it holds the token, and the
@@ -341,6 +352,8 @@ async function startMobileGate({
   // to a socket without a link.
   const links = new WeakMap();
   const hellos = new WeakMap();
+  // The sockets that came in through a Conn server.
+  const far = new WeakSet();
   let stopped = false;
   let opened = null;
   let followedSocket = null;
@@ -728,7 +741,7 @@ async function startMobileGate({
         // dead from here on and the pairing card shows a new one.
         if (wire && wire.op === 'auth' && Object.hasOwn(wire, 'token')) {
           if (sameToken(wire.token, token)) {
-            token = freshToken();
+            newPairing();
             linkChanged();
           }
           socket.close(4003, 'upgrade');
@@ -744,6 +757,7 @@ async function startMobileGate({
         linkChanged();
         write(socket, { op: 'ack', of: 'auth' });
         follow();
+        tellAway();
         pushTeam();
         return;
       }
@@ -842,9 +856,17 @@ async function startMobileGate({
     return idle('Phone link is off.');
   }
 
+  if (store && bound === plan.ports[0]) {
+    keeps = store;
+    const kept = store.read();
+    if (kept) ({ token, secret } = kept);
+    else store.write({ token, secret });
+  }
+  // For this run only: the kept one is back on the next.
+  if (process.env.CONN_MOBILE_TOKEN) token = process.env.CONN_MOBILE_TOKEN;
+
   const lan = lanHost();
   console.log(`[conn] mobile gate listening on ${host}:${bound}`);
-  console.log(`[conn] mobile gate token ${token}`);
   if (lan) console.log(`[conn] mobile gate lan ws://${lan}:${bound}`);
 
   function advertised() {
@@ -854,12 +876,34 @@ async function startMobileGate({
     return chosen.includes(':') ? `[${chosen}]` : chosen;
   }
 
+  // Opens the way in through a Conn server, or closes it (`reach`).
+  function openRelay() {
+    relay?.stop();
+    relay = null;
+    if (stopped || !away) return;
+    relay = startPhoneRelay({
+      ...away,
+      secret,
+      onPhone: (socket) => {
+        if (stopped) {
+          socket.close();
+          return;
+        }
+        far.add(socket);
+        take(socket);
+      },
+      onState: linkChanged,
+    });
+  }
+
   function present(ticket) {
     return {
       status: 'ready',
       // A phone is on the link right now.
       paired: linked(),
-      ticket: encodeTicket(ticket),
+      // connecting, ready, down or refused; null with no server in use.
+      away: relay ? relay.state() : null,
+      ticket: encodeTicket({ ...ticket, ...(relay && { relay: relay.url }) }),
       lines: [
         { label: 'Address', value: ticket.url },
         { label: 'Token', value: ticket.token },
@@ -868,16 +912,20 @@ async function startMobileGate({
     };
   }
 
-  function card() {
+  // What a ticket is made of right now, or a note on why there is none.
+  function place() {
     const dialHost = advertised();
-    if (!dialHost) {
-      return { status: 'off', note: 'This computer has no network address the phone can reach.' };
-    }
+    if (!dialHost) return { note: 'This computer has no network address the phone can reach.' };
     const project = focused();
     if (typeof project !== 'string' || project.trim() === '') {
-      return { status: 'off', note: 'Open a folder to put it on the phone link.' };
+      return { note: 'Open a folder to put it on the phone link.' };
     }
-    return present({ url: `ws://${dialHost}:${bound}`, token, project });
+    return { ticket: { url: `ws://${dialHost}:${bound}`, token, project } };
+  }
+
+  function card() {
+    const { ticket, note } = place();
+    return ticket ? present(ticket) : { status: 'off', note };
   }
 
   const linked = () => !!client && links.has(client) && client.readyState === WebSocket.OPEN;
@@ -890,11 +938,19 @@ async function startMobileGate({
     if (!socket || !links.has(socket) || socket.readyState !== WebSocket.OPEN) return;
     const now = focused();
     if (socket === followedSocket && now === followedFolder) return;
-    const shown = card();
-    if (shown.status !== 'ready') return;
-    write(socket, { op: 'ticket', ticket: shown.ticket });
+    const { ticket } = place();
+    if (!ticket) return;
+    // Without the relay, which an app from before it would not read. That goes
+    // in a frame of its own (tellAway).
+    write(socket, { op: 'ticket', ticket: encodeTicket(ticket) });
     followedSocket = socket;
     followedFolder = now;
+  }
+
+  // Tells a linked phone the way in from another network, so one that paired
+  // before it was turned on needs no second scan.
+  function tellAway() {
+    writeClient({ op: 'away', relay: relay ? relay.url : null });
   }
 
   opened = {
@@ -917,6 +973,7 @@ async function startMobileGate({
       if (stopped) return;
       stopped = true;
       dropGathered();
+      relay?.stop();
       if (client) client.close(4000, 'stopped');
       wss.close();
       server.close();
@@ -928,10 +985,20 @@ async function startMobileGate({
        to scan again to come back. */
     renew() {
       if (stopped) return card();
-      token = freshToken();
+      newPairing();
       if (client) client.close(4001, 'unpaired');
       client = null;
       return card();
+    },
+    // The Conn server a phone may come in through: { origin, key }, or null.
+    reach(next) {
+      if (stopped || JSON.stringify(next) === JSON.stringify(away)) return;
+      away = next;
+      openRelay();
+      tellAway();
+      // Turned off, or moved, is off at once for a phone already on it too.
+      if (client && far.has(client)) client.close(4000, 'stopped');
+      linkChanged();
     },
   };
   return opened;

@@ -474,6 +474,17 @@ with where it left `main` (**since main**) as well as show uncommitted edits. Fr
   how many commits `origin` lacks and has its own push.
 - **Remove** the folder. The branch is kept. Uncommitted files ask a second time.
 
+## Your phone
+
+The Android app shows your chats and teammates, takes your answers and starts new work. Open Settings →
+Phone and scan the code with the app. The pairing is kept, so you scan once. **Unpair** ends it.
+
+The phone and the computer have to be on the same network unless you use a **Conn server**. To use one,
+enter its address under **Away from home** and turn on **Reach this computer from any network**. The
+computer still has to be on with Conn open. The server can see that a phone and a computer are talking,
+when and how much, but not your chats. You can host one yourself: [server/README.md](../server/README.md).
+The same server also signs in Google apps in the Marketplace, if it is set up for that.
+
 ## Skills and MCP servers
 
 The pill above the composer says how many of each this folder has. Click it to see them.

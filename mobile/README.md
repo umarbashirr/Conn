@@ -28,6 +28,8 @@ The phone sends a turn to Conn and draws the reply in the chat you sent from. An
 5. A tool card's **Allow**, **Always**, and **Deny** buttons send that decision. An **AskUserQuestion** card lists each question and its options. **Send answers** submits them. **Skip** declines.
 6. When the desktop focuses another folder, the connected phone's list follows. The token and port stay the same.
 
+The phone reaches the computer at its address on the Wi-Fi. When the code also names a Conn server, the phone uses that whenever the address does not answer, so it works from any network. The You screen shows which one the link is on.
+
 `CONN_MOBILE_PORT` chooses the port. When it is unset, Conn tries `4777` and then an ephemeral port. `CONN_MOBILE_TOKEN` chooses the token. `CONN_MOBILE_HOST` chooses the bind address, which otherwise is `0.0.0.0`.
 
 Every frame on the link is sealed with a key derived from the token in the code, and the token itself never crosses the network (`docs/plans/phone/protocol.md`, "Sealing"). The app and the desktop have to be on the same protocol version: a 0.2.0 app is refused with "update the app", and this app says so when the desktop is the older one.

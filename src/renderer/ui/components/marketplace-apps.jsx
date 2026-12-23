@@ -726,6 +726,7 @@ function AppDetail({ app, state, note, tools, skills, onBack, onAct, onManage, o
 // and Conn's own GitHub and Gmail apps, in one catalogue.
 export function Apps({ catalog, query, setQuery }) {
   const [native, setNative] = useState({});
+  const [offered, setOffered] = useState([]);
   const [open, setOpen] = useState(null);
   const [pasting, setPasting] = useState(null);
   const [filter, setFilter] = useState('all');
@@ -740,10 +741,17 @@ export function Apps({ catalog, query, setQuery }) {
       .then((gmail) => setNative((prev) => ({ ...prev, gmail })));
   }
   useEffect(() => { refresh(); }, []);
+  // The providers the Conn server can sign people in to.
+  useEffect(() => {
+    window.conn.server?.status().then((server) => setOffered(server?.connect || [])).catch(() => {});
+  }, []);
   // The first time the catalogue is shown, its tour (tours.js).
   useEffect(() => { tourArea('apps'); }, []);
 
   const rows = new Map(catalog.mcp.filter((server) => server.scope === 'conn').map((server) => [server.name, server]));
+  // An app that signs in through the Conn server is no use without one, though
+  // an app already added stays so it can be removed.
+  const apps = APPS.filter((app) => !app.via || offered.includes(app.via) || rows.has(app.id));
   const stateOf = (app) => (app.kind === 'native'
     ? nativeState(native[app.id])
     : galleryState(app, rows.get(app.id), catalog.pending[app.id]));
@@ -789,9 +797,9 @@ export function Apps({ catalog, query, setQuery }) {
   };
   const shown = APPS.find((app) => keyOf(app) === detail);
 
-  const connected = APPS.filter((app) => stateOf(app) === 'connected');
+  const connected = apps.filter((app) => stateOf(app) === 'connected');
   const searching = !!query.trim();
-  const found = APPS.filter((app) => matches(query, app.name, app.description, LABEL[app.category]));
+  const found = apps.filter((app) => matches(query, app.name, app.description, LABEL[app.category]));
   const inCategory = (id) => found.filter((app) => app.category === id);
   let sections;
   if (filter === 'connected') {

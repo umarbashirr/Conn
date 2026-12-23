@@ -32,6 +32,10 @@ Release maintainers configure one provider registration per app. Marketplace use
 
 For local development, export the values before starting Conn. Packaged builds read the public desktop configuration generated from the same environment variables during packaging. For the Windows installer workflow, set the three identifiers as Actions variables and `CONN_GMAIL_DESKTOP_CLIENT_SECRET` as an Actions secret.
 
+## Build with a Conn server address
+
+Set `CONN_SERVER_URL` to the `https://` address of a [Conn server](server/README.md) when you package, and the build uses that server unless a person enters another in **Settings > Phone**. Reaching the computer from another network stays off until they turn it on. For release builds, set it as an Actions variable. For local development, export it before you start Conn. Leave it unset to build without an address.
+
 ## Test your change
 
 - **The renderer builds.** Run `npx vite build` after any change under `src/renderer`.

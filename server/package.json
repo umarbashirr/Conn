@@ -1,0 +1,17 @@
+{
+  "name": "conn-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The optional server for Conn: reaches a paired computer from any network, and signs in apps that need a registered client",
+  "license": "MIT",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

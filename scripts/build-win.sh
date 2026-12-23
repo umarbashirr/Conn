@@ -57,6 +57,7 @@ fi
 docker run --rm \
   -e CONN_GITHUB_CLIENT_ID -e CONN_GITHUB_APP_SLUG \
   -e CONN_GMAIL_CLIENT_ID -e CONN_GMAIL_DESKTOP_CLIENT_SECRET \
+  -e CONN_SERVER_URL \
   -v "$ROOT":/project \
   -v "$OUT":/out \
   -v "${HOME}/.cache/electron":/root/.cache/electron \

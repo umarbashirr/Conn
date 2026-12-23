@@ -16,12 +16,16 @@
 
    STUB_ACP_DELETE_GATE is set here: the stub advertises delete and allows it
    only once the gate file exists. */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 const GATE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hv-gate-')), 'allow-delete');
 process.env.STUB_ACP_DELETE_GATE = GATE;
+// Conn never logs the phone's token, so the run picks it.
+const PHONE_TOKEN = crypto.randomBytes(24).toString('hex');
+process.env.CONN_MOBILE_TOKEN = PHONE_TOKEN;
 const { drive, safeBoot, watchNet, cleanupShims, providerAddresses, assertSafeEnv } = await import('./handoff-harness.mjs');
 const { spawn } = await import('node:child_process');
 const { fileURLToPath } = await import('node:url');
@@ -115,10 +119,9 @@ const claudeIds = () => (fs.existsSync(projDir()) ? fs.readdirSync(projDir()).fi
 async function gate() {
   const appLog = fs.readFileSync(path.join(s.dir, 'app.log'), 'utf8');
   const gport = /mobile gate listening on [^:]+:(\d+)/.exec(appLog)?.[1];
-  const token = /mobile gate token (\S+)/.exec(appLog)?.[1];
-  if (!gport || !token) throw new Error('no mobile gate in the app log');
+  if (!gport) throw new Error('no mobile gate in the app log');
   const { connectPhone } = await import('./lib/phone-client.mjs');
-  const phone = connectPhone(`ws://127.0.0.1:${gport}`, token);
+  const phone = connectPhone(`ws://127.0.0.1:${gport}`, PHONE_TOKEN);
   const { frames } = phone;
   await phone.waitFor((f) => f.op === 'ack' && f.of === 'auth');
   const ask = async (frame, match, ms = 30000) => {

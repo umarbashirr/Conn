@@ -67,7 +67,7 @@ const callerChat = (req) => {
 };
 
 class Bridge {
-  constructor({ run, debug, captureWindow, command, ask, decide, cwd, cwds, focusWindow, sessions, clock, quit, recall, mcpHeaders }) {
+  constructor({ run, debug, captureWindow, command, ask, decide, cwd, cwds, focusWindow, sessions, clock, quit, recall, mcpHeaders, mcpToken }) {
     this.run = run || (() => { throw new Error('no window'); });
     this.debug = debug === true;
     this.focusWindow = focusWindow || null;
@@ -85,6 +85,8 @@ class Bridge {
     this.quit = quit || null;
     // (name, key) => a remote MCP server's header env, for its proxy.
     this.mcpHeaders = mcpHeaders || null;
+    // (name, key, fresh) => the access token of a server Conn signed in to.
+    this.mcpToken = mcpToken || null;
     // Recall's debug hook (/debug/recall): wait for the indexer, age a chat.
     this.recallDebug = recall || null;
     this.token = crypto.randomBytes(24).toString('hex');
@@ -198,6 +200,17 @@ class Bridge {
       if (!this.mcpHeaders) return send(404, { error: 'not found' });
       const env = this.mcpHeaders(decodeURIComponent(url.pathname.slice('/mcp-headers/'.length)), req.headers['x-conn-mcp-key']);
       return env ? send(200, { env }) : send(403, { error: 'no headers for that server' });
+    }
+
+    // The same proxy asking for an access token, which it does again whenever
+    // one runs out. fresh is for one the server turned down early.
+    if (url.pathname.startsWith('/mcp-token/') && req.method === 'GET') {
+      if (!this.mcpToken) return send(404, { error: 'not found' });
+      const got = await this.mcpToken(
+        decodeURIComponent(url.pathname.slice('/mcp-token/'.length)), req.headers['x-conn-mcp-key'], url.searchParams.get('fresh') === '1',
+      );
+      if (!got) return send(403, { error: 'no token for that server' });
+      return got.error ? send(502, { error: got.error }) : send(200, { token: got.token, expires: got.expires });
     }
 
     // Another window asking which agent sessions this one is running (peers.js).

@@ -1922,7 +1922,91 @@ function PhoneSecret({ label, value, secret = false }) {
   );
 }
 
-function Phone() {
+// The link through the Conn server, by the gate's own word for it.
+const AWAY = {
+  connecting: 'Connecting to the server…',
+  ready: 'Ready. Your phone can reach this computer from any network.',
+  down: 'Conn cannot reach the server. It keeps trying.',
+  refused: 'The server did not accept the access key. Check it below.',
+};
+
+function ServerField({ label, hint, value, slot, onCommit, ...input }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    const next = draft.trim();
+    setDraft(next);
+    if (next !== value) onCommit(next);
+  };
+  return (
+    <Row label={label} hint={hint}>
+      <Input
+        {...input}
+        value={draft}
+        data-slot={slot}
+        aria-label={label}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        className="w-72 font-mono text-[13px]" />
+    </Row>
+  );
+}
+
+/* The way in from another network, through a Conn server (server/). Main turns
+   the switch back off when there is no address to go to. */
+function PhoneAway({ settings, set, away }) {
+  const { url, key, away: wanted } = settings.server;
+  const [status, setStatus] = useState(null);
+  useEffect(() => {
+    let live = true;
+    window.conn?.server?.status().then((s) => { if (live) setStatus(s); }).catch(() => {});
+    return () => { live = false; };
+  }, [url, key]);
+  const put = (patch) => set({ server: patch });
+  const on = wanted && !!status?.origin;
+  const wrong = status?.error && !(on && away) ? status.error : null;
+  const hint = on ? AWAY[away] || 'On. It connects once the phone link is up.'
+    : status && !status.origin && !status.error ? "Off. Add the server's address below, then turn this on."
+      : 'Off, your phone works only on the same network as this computer.';
+  return (
+    <Section
+      title="Away from home"
+      note="A Conn server passes messages between your phone and this computer. It can see that a phone and a computer are talking, when and how much, but not your chats.">
+      <Row
+        label="Reach this computer from any network"
+        hint={<span data-slot="phone-away-state" data-state={on ? away || undefined : 'off'} className={away === 'refused' && on ? 'text-destructive' : undefined}>{hint}</span>}>
+        <Switch
+          data-slot="phone-away"
+          aria-label="Reach this computer from any network"
+          checked={on}
+          onCheckedChange={(next) => put({ away: next })} />
+      </Row>
+      <ServerField
+        label="Server address"
+        hint={wrong ? <span data-slot="phone-server-error" className="text-destructive">{wrong}</span> : 'The same server also signs in Google apps in the Marketplace, if it is set up for that.'}
+        value={url}
+        slot="phone-server-url"
+        aria-invalid={!!wrong || undefined}
+        placeholder={status?.origin && !status.own ? status.origin : 'https://conn.example.com'}
+        onCommit={(next) => put({ url: next })} />
+      <ServerField
+        label="Access key (optional)"
+        hint="Only if the person who runs the server gave you one."
+        type="password"
+        value={key}
+        slot="phone-server-key"
+        onCommit={(next) => put({ key: next })} />
+      <p className="py-2.5 text-[13px] text-fg-3 leading-prose">
+        Your phone needs the updated Conn app for this. One that is already paired learns it over the link, with no new scan.
+      </p>
+    </Section>
+  );
+}
+
+function Phone({ settings, set }) {
   const [card, setCard] = useState(null);
   const [manual, setManual] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -1942,11 +2026,14 @@ function Phone() {
 
   if (card.status === 'off') {
     return (
-      <section data-slot="phone-off" className="mb-7 flex flex-col items-center rounded-[14px] border border-dashed border-line bg-sheet px-6 py-12 text-center">
-        <span className="mb-4 grid size-11 place-items-center rounded-full bg-muted text-fg-3"><SmartphoneIcon className="size-5" /></span>
-        <h3 className="font-medium text-[15px]">The phone link is off</h3>
-        <p className="mt-1.5 max-w-[42ch] text-[13px] text-fg-2 leading-prose">{card.note}</p>
-      </section>
+      <>
+        <section data-slot="phone-off" className="mb-7 flex flex-col items-center rounded-[14px] border border-dashed border-line bg-sheet px-6 py-12 text-center">
+          <span className="mb-4 grid size-11 place-items-center rounded-full bg-muted text-fg-3"><SmartphoneIcon className="size-5" /></span>
+          <h3 className="font-medium text-[15px]">The phone link is off</h3>
+          <p className="mt-1.5 max-w-[42ch] text-[13px] text-fg-2 leading-prose">{card.note}</p>
+        </section>
+        <PhoneAway settings={settings} set={set} />
+      </>
     );
   }
 
@@ -1989,10 +2076,12 @@ function Phone() {
             <FolderOpenIcon className="size-3.5 shrink-0" />
             <span className="truncate">Sharing <span className="font-medium text-fg-2">{folderName(folder)}</span></span>
           </span>
-          <span>Phone and computer on the same network</span>
+          <span>{card.away === 'ready' ? 'Works from any network' : 'Phone and computer on the same network'}</span>
           <span>One phone at a time</span>
         </div>
       </section>
+
+      <PhoneAway settings={settings} set={set} away={card.away} />
 
       <Section title="Can't scan?" note="Paste this code on the phone's pairing screen instead. Anyone with it can reach this computer's chats, so treat it like a password.">
         <PhoneSecret label="Pairing code" value={card.ticket} secret />
@@ -2161,7 +2250,7 @@ export function SettingsPanel({ section, ...props }) {
       {section === 'updates' && <Updates {...props} />}
       {section === 'desktop' && <DesktopPrefs {...props} />}
       {section === 'startup' && <Startup {...props} />}
-      {section === 'phone' && <Phone />}
+      {section === 'phone' && <Phone {...props} />}
       {section === 'about' && <About {...props} />}
     </>
   );

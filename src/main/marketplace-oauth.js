@@ -10,9 +10,12 @@ function fromEnv(env = process.env) {
   const slug = env.CONN_GITHUB_APP_SLUG?.trim();
   const googleId = env.CONN_GMAIL_CLIENT_ID?.trim();
   const googleSecret = env.CONN_GMAIL_DESKTOP_CLIENT_SECRET?.trim();
+  const serverUrl = env.CONN_SERVER_URL?.trim();
   return {
     ...(clientId && slug && { github: { clientId, slug } }),
     ...(googleId && googleSecret && { gmail: { clientId: googleId, clientSecret: googleSecret } }),
+    // The Conn server this build uses until the person sets their own.
+    ...(serverUrl && { server: { url: serverUrl } }),
   };
 }
 

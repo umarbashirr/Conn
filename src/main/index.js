@@ -13,6 +13,8 @@ const { Terminal } = require('./terminal');
 const launchConfig = require('./launch-config');
 const { Bridge } = require('./bridge');
 const { startMobileGate } = require('./mobile-gate');
+const { pairingFile } = require('./phone-pairing');
+const { createConnServer } = require('./conn-server');
 const { runTool, TAB_TOOLS, LAUNCH_TOOLS, CAUSES, SETTLES } = require('./tools');
 const { createTabRouter } = require('./tab-router');
 const { AgentSession } = require('./agent');
@@ -156,6 +158,7 @@ let mobileGate = {
   publish() {},
   pushTeam() {},
   stop() {},
+  reach() {},
 };
 // The phone's view of the team (phone-team.js), made once the stores it
 // reads are up.
@@ -194,6 +197,13 @@ const rowOf = (p) => registry?.get(p) || registry?.get('claude');
 const cat = () => rowOf(provider)?.catalog;
 const claudeCatalog = () => rowOf(provider)?.catalogKind === 'claude';
 const settings = new Settings();
+const oauth = marketplaceOAuth.load(app.isPackaged ? process.resourcesPath : undefined);
+const connServer = createConnServer({ settings: () => settings.get('server'), fallback: oauth.server?.url });
+// Lets the phone in through the Conn server while the person has that on.
+function reachPhone() {
+  const { origin, key, away } = connServer.current();
+  mobileGate.reach(away && origin ? { origin, key } : null);
+}
 // Electron 38+ picks native Wayland on a Wayland session. CONN_X11=1, or
 // Settings > Desktop's XWayland switch (for the Conn bar and the rail, which
 // native Wayland cannot place or keep on top), keeps the XWayland path. Read
@@ -4145,6 +4155,7 @@ function registerIpc() {
   ipcMain.handle('desktop:status', () => ({ ...desktop.status(), x11: app.commandLine.getSwitchValue('ozone-platform') === 'x11', x11ByEnv: process.env.CONN_X11 === '1' }));
   // Settings > Desktop's XWayland switch takes effect on the next start.
   ipcMain.handle('desktop:restart', () => restartApp());
+  ipcMain.handle('server:status', () => connServer.status());
   ipcMain.handle('phone:renew', () => { const card = mobileGate.renew(); send('phone:card', card); return card; });
 
   // --- window frame ---
@@ -4749,8 +4760,12 @@ function registerIpc() {
     open: (id) => { try { return JSON.parse(vault.readSecret(id, 'mcp').secret || 'null'); } catch { return null; } },
     drop: (id) => vault.remove(id),
   });
+  mcpRegistry.useSignIns({
+    offers: connServer.offers,
+    trade: connServer.trade,
+    openExternal: (url) => shell.openExternal(url),
+  });
   registerOpenRouterIpc(ipcMain, openrouter, contents, rendererUrl, () => reprobe('opencode'));
-  const oauth = marketplaceOAuth.load(app.isPackaged ? process.resourcesPath : undefined);
   github = createGitHubApp({
     file: path.join(app.getPath('userData'), 'apps', 'github.json'),
     vault,
@@ -4791,7 +4806,12 @@ function registerIpc() {
     e.sender.setIgnoreMenuShortcuts(!!on);
   });
   ipcMain.handle('settings:set', async (_e, partial) => {
-    const next = settings.patch(partial || {});
+    let next = settings.patch(partial || {});
+    if (partial?.server) {
+      // On with nowhere to go would come to life by itself on the next address.
+      if (next.server.away && !connServer.current().origin) next = settings.patch({ server: { away: false } });
+      reachPhone();
+    }
     if (partial?.agent?.mode) {
       const mode = normalizeMode(partial.agent.mode);
       chosenMode = mode;
@@ -4814,6 +4834,7 @@ function registerIpc() {
   });
   ipcMain.handle('settings:reset', async () => {
     const next = settings.reset();
+    reachPhone();
     await applyBinaries();
     refreshMenu();
     send('settings:changed', next);
@@ -6027,6 +6048,8 @@ app.whenReady().then(async () => {
     quit: () => background.quit(),
     // An MCP proxy asking for the token its server keeps in the vault.
     mcpHeaders: (name, key) => mcpRegistry.headersForProxy(name, key),
+    // The same for a server Conn signed in to, whose token runs out.
+    mcpToken: (name, key, fresh) => mcpRegistry.tokenForProxy(name, key, fresh),
     focusWindow: (cwd) => {
       if (cwd && open.has(path.resolve(cwd))) focusProject(cwd);
       if (!win || win.isDestroyed()) return;
@@ -6117,7 +6140,9 @@ app.whenReady().then(async () => {
       modes: ['plan', 'ask', 'auto'],
     }),
     projectFacts: factsForPhone,
+    store: pairingFile(path.join(projects.DIR, 'phone-link.json')),
   });
+  reachPhone();
   phoneTeam.onPush(() => { mobileGate.pushTeam(); desktop.push(); });
   registerIpc();
   await createWindow();

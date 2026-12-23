@@ -203,6 +203,14 @@ const DEFAULTS = {
     railHidden: [],
     railY: 0.5,
   },
+  // The Conn server (conn-server.js), set in Settings > Phone. `url` is the
+  // person's own, empty for the one this build carries, if any. `away` lets a
+  // paired phone come in through it from another network.
+  server: {
+    url: '',
+    key: '',
+    away: false,
+  },
   // Which editor the toolbar button opens. Empty until someone picks one, and
   // ignored if that editor is no longer installed.
   editor: {
@@ -376,7 +384,10 @@ class Settings extends EventEmitter {
     this.data = normalize({ ...this.data, ...merge(this.data, partial) });
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2));
+      // The Conn server's access key is in here. The mode only counts for a
+      // new file, so one an older version wrote is narrowed as well.
+      fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+      fs.chmodSync(this.file, 0o600);
     } catch {}
     this.emit('changed', this.all(), partial);
     return this.all();

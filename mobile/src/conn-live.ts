@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CatalogChat, CatalogExtra, CatalogFolder, LiveEvent, SessionId } from './chat';
 import type { Photo } from './photos';
-import { decodeTicket } from '../../src/shared/phone-ticket.js';
+import { decodeTicket, encodeTicket, isRelay } from '../../src/shared/phone-ticket.js';
 import { MAX_FRAME_BYTES } from '../../src/shared/phone-wire.js';
 import { answerHello, isSealed } from '../../src/shared/phone-seal.js';
 import { imageHead } from '../../src/shared/attachments.js';
@@ -100,6 +100,8 @@ type TicketSource = 'scan' | 'desktop';
 type LinkStep =
   | { readonly kind: 'none' }
   | { readonly kind: 'folder'; readonly binding: Ticket; readonly persist: boolean }
+  // The same computer, reached another way.
+  | { readonly kind: 'ways'; readonly binding: Ticket }
   | { readonly kind: 'link'; readonly binding: Ticket };
 
 const HAS_FINAL_ANSWER_TAG = /<\/?final_answer>/i;
@@ -121,7 +123,21 @@ type Seal = NonNullable<ReturnType<typeof answerHello>>['link'];
 let seal: Seal | null = null;
 // A desktop before the sealed link sends no hello.
 const HELLO_MS = 5000;
-let desktopOld = false;
+// The two ways to the computer: its own address, or a Conn server that passes
+// the frames on, when the ticket names one. A round tries `best` and then the
+// other, so `now` differs from `best` only on the round's second try. A link
+// that comes up makes its way the best one.
+type Way = 'wifi' | 'relay';
+type Ways = { readonly best: Way; readonly now: Way; readonly wifiAt: number };
+let ways: Ways = { best: 'wifi', now: 'wifi', wifiAt: 0 };
+// An address on another network often gives no answer at all, so with a second
+// way to try it is not waited on for long.
+const WIFI_OPEN_MS = 2500;
+const RELAY_DIAL_MS = 10_000;
+// A phone on the server's way looks for the Wi-Fi again after this long.
+const WIFI_AGAIN_MS = 600_000;
+// What this round has learned that is worth saying if both ways fail.
+let fault: 'old' | 'refused' | null = null;
 // A link that died without closing (the phone changed networks, the computer
 // slept) still reads as open. So a quiet link is asked for a word, and one
 // that gives none in time is dropped. Any frame counts as a word: a desktop
@@ -134,6 +150,7 @@ let replyTimer: ReturnType<typeof setTimeout> | null = null;
 // The app is off the screen. Nothing it hears there is shown to anyone.
 let paused = false;
 // Coming back to the app reconnects, and says so only if that takes a while.
+// Looking for the Wi-Fi before the server's way is allowed its time on top.
 const QUIET_RETURN_MS = 1500;
 let returnTimer: ReturnType<typeof setTimeout> | null = null;
 let apply: ((event: LiveEvent) => void) | null = null;
@@ -533,16 +550,19 @@ export async function loadConversations(teammate: string): Promise<boolean> {
 }
 
 // Where the link points, for the You screen: the computer's address and
-// the folder the pairing code named.
-export function linkInfo(): { readonly host: string; readonly folder: string } | null {
+// the folder the pairing code named. `through` is the server the link goes
+// through, or null when it is direct.
+export function linkInfo(): { readonly host: string; readonly folder: string; readonly through: string | null } | null {
   if (!binding) return null;
-  let host = binding.url;
+  return { host: hostOf(binding.url), folder: folderName(binding.project), through: link.through ?? null };
+}
+
+function hostOf(url: string): string {
   try {
-    host = new URL(binding.url).hostname;
+    return new URL(url).hostname;
   } catch {
-    host = binding.url;
+    return url;
   }
-  return { host, folder: folderName(binding.project) };
 }
 
 function learnResume(session: SessionId, id: unknown): void {
@@ -559,15 +579,18 @@ function nextBinding(prev: Ticket | null, next: Ticket, source: TicketSource): L
         return { kind: 'link', binding: next };
       }
       if (prev.project !== next.project) return { kind: 'folder', binding: next, persist: true };
+      if (prev.relay !== next.relay) return { kind: 'ways', binding: next };
       return { kind: 'none' };
-    case 'desktop':
+    case 'desktop': {
       if (prev === null || prev.token !== next.token) return { kind: 'none' };
-      if (prev.project === next.project) return { kind: 'none' };
-      return {
-        kind: 'folder',
-        binding: { ...prev, project: next.project },
-        persist: prev.url === next.url,
-      };
+      // Come through the server, the phone cannot tell whether the address it
+      // scanned still works, and a computer's changes. The one it names now is
+      // where to look for it on the Wi-Fi.
+      const url = ways.now === 'relay' ? next.url : prev.url;
+      const binding = { ...prev, url, project: next.project };
+      if (prev.project !== next.project) return { kind: 'folder', binding, persist: url === next.url };
+      return prev.url !== url ? { kind: 'ways', binding } : { kind: 'none' };
+    }
     default: {
       const _never: never = source;
       return _never;
@@ -1068,6 +1091,8 @@ function onAck(frame: Record<string, unknown>): void {
     hadAuth = true;
     authFailed = false;
     delayMs = 1000;
+    ways = { ...ways, best: ways.now };
+    fault = null;
     wasDown = false;
     if (returnTimer) clearTimeout(returnTimer);
     returnTimer = null;
@@ -1221,11 +1246,34 @@ function onOp(raw: unknown): void {
   if (raw.op === 'ack') onAck(raw);
   else if (raw.op === 'live') onLive(raw);
   else if (raw.op === 'team') onTeamFrame(raw.team);
+  else if (raw.op === 'away') learnRelay(raw.relay);
   else if (raw.op === 'reject') {
-    authFailed = true;
-    authed = false;
-    setLink(false, 'Conn didn’t accept this phone. Scan the code again.');
+    // On another network this address can be someone else's Conn, so the
+    // server's way has its say before the phone is told to scan again.
+    if (binding?.relay && socket && !authed) {
+      fault = 'refused';
+      drop(socket);
+    } else refused();
   }
+}
+
+function refused(): void {
+  authFailed = true;
+  authed = false;
+  setLink(false, 'Conn didn’t accept this phone. Scan the code again.');
+}
+
+// The computer says which server it can be reached through, or null for none.
+// The link that is up stays as it is; the next one to be opened uses this.
+function learnRelay(relay: unknown): void {
+  if (relay !== null && (typeof relay !== 'string' || !isRelay(relay))) return;
+  const gen = hydrateGen;
+  void enqueueStorage(async () => {
+    if (gen !== hydrateGen || !binding || (binding.relay ?? null) === relay) return;
+    const { relay: _old, ...direct } = binding;
+    binding = relay === null ? direct : { ...direct, relay };
+    await AsyncStorage.setItem(KEY, encodeTicket(binding));
+  });
 }
 
 function enqueueStorage<T>(op: () => Promise<T>): Promise<T> {
@@ -1234,13 +1282,15 @@ function enqueueStorage<T>(op: () => Promise<T>): Promise<T> {
   return run;
 }
 
-export type LinkState = { readonly online: boolean; readonly reason: string };
+// `through`: the server an online link goes through, when it does.
+export type LinkState = { readonly online: boolean; readonly reason: string; readonly through?: string };
 let link: LinkState = { online: false, reason: '' };
 const linkListeners = new Set<(state: LinkState) => void>();
 
 function setLink(online: boolean, reason = ''): void {
-  if (link.online === online && link.reason === reason) return;
-  link = { online, reason };
+  const through = online && ways.now === 'relay' && binding?.relay ? hostOf(binding.relay) : undefined;
+  if (link.online === online && link.reason === reason && link.through === through) return;
+  link = { online, reason, ...(through !== undefined ? { through } : {}) };
   for (const cb of linkListeners) cb(link);
 }
 
@@ -1317,12 +1367,16 @@ function probe(): void {
   if (!frame) return;
   replyTimer = setTimeout(() => {
     replyTimer = null;
-    if (socket !== ws) return;
-    // Its own close can take a minute on a dead network, so it is let go now.
-    lost(ws);
-    ws.close();
+    if (socket === ws) drop(ws);
   }, REPLY_MS);
   writeFrame(ws, frame);
+}
+
+// A socket's own close can take a minute on a dead network, so it is let go
+// first and closed after.
+function drop(ws: WebSocket): void {
+  lost(ws);
+  ws.close();
 }
 
 function startPulse(): void {
@@ -1354,6 +1408,7 @@ function rest(): void {
   socket = null;
   authed = false;
   seal = null;
+  ways = { ...ways, now: ways.best };
   ws?.close();
 }
 
@@ -1362,21 +1417,40 @@ function openSocket(): void {
   if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
   clearRetry();
   const ticket = binding;
-  const ws = new WebSocket(ticket.url);
+  // The computer may have stopped using the server since.
+  if (!ticket.relay) ways = { ...ways, best: 'wifi', now: 'wifi' };
+  if (ways.now === ways.best) fault = null;
+  const relay = ways.now === 'relay' ? ticket.relay : undefined;
+  if (!relay) ways = { ...ways, wifiAt: Date.now() };
+  const ws = new WebSocket(relay ?? ticket.url);
   socket = ws;
   authed = false;
   seal = null;
-  desktopOld = false;
   markUnsent();
   transcriptWait.clear();
   cutStreams();
-  let helloTimer: ReturnType<typeof setTimeout> | null = null;
+  const giveUp = () => {
+    if (socket === ws && !authed) drop(ws);
+  };
+  let limit: ReturnType<typeof setTimeout> | null = null;
+  if (relay) limit = setTimeout(giveUp, RELAY_DIAL_MS);
+  else if (ticket.relay) limit = setTimeout(giveUp, WIFI_OPEN_MS);
   ws.onopen = () => {
-    if (socket !== ws) return;
-    helloTimer = setTimeout(() => {
-      if (socket !== ws || seal) return;
-      desktopOld = true;
+    // Android cannot close a socket that is still connecting, so one that was
+    // given up on can open late.
+    if (socket !== ws) {
       ws.close();
+      return;
+    }
+    // The server answers for itself, so a missing hello there says nothing
+    // about how old the computer's Conn is. The dial's own limit covers it.
+    if (relay) return;
+    if (limit) clearTimeout(limit);
+    limit = setTimeout(() => {
+      if (socket !== ws) return;
+      if (!seal) fault = 'old';
+      else if (!ticket.relay) return;
+      giveUp();
     }, HELLO_MS);
   };
   ws.onmessage = (event: MessageEvent) => {
@@ -1393,20 +1467,31 @@ function openSocket(): void {
     if (socket === ws) ws.close();
   };
   ws.onclose = (event: CloseEvent) => {
-    if (helloTimer) clearTimeout(helloTimer);
+    if (limit) clearTimeout(limit);
     lost(ws, event);
   };
 }
 
 function lost(ws: WebSocket, event?: CloseEvent): void {
   if (socket !== ws) return;
+  const worked = authed;
   socket = null;
   authed = false;
   seal = null;
   stopPulse();
   dropWaiters();
   if (authFailed) return;
-  if (desktopOld) {
+  if (!worked && binding?.relay && ways.now === ways.best) {
+    ways = { ...ways, now: ways.best === 'wifi' ? 'relay' : 'wifi' };
+    openSocket();
+    return;
+  }
+  ways = { ...ways, now: ways.best };
+  if (fault === 'refused') {
+    refused();
+    return;
+  }
+  if (fault === 'old') {
     setLink(false, 'Update Conn on your computer to use this phone.');
     scheduleReconnect();
     return;
@@ -1451,6 +1536,7 @@ async function hydrate(): Promise<void> {
 function replaceSocket(): void {
   clearRetry();
   authFailed = false;
+  ways = { ...ways, best: 'wifi', now: 'wifi' };
   const old = socket;
   socket = null;
   if (old && old.readyState !== WebSocket.CLOSED) old.close();
@@ -1466,6 +1552,13 @@ function adopt(raw: string, source: TicketSource): Promise<boolean> {
     if (gen !== hydrateGen) return false;
     const step = nextBinding(binding, next, source);
     switch (step.kind) {
+      case 'ways':
+        await AsyncStorage.setItem(KEY, encodeTicket(step.binding));
+        if (gen !== hydrateGen) return false;
+        binding = step.binding;
+        authFailed = false;
+        if (!canSend()) replaceSocket();
+        return true;
       case 'none':
         if (source === 'scan') {
           authFailed = false;
@@ -1473,7 +1566,8 @@ function adopt(raw: string, source: TicketSource): Promise<boolean> {
         }
         return true;
       case 'folder':
-        if (step.persist) await AsyncStorage.setItem(KEY, text);
+        // Not the ticket's own text: a pushed one leaves the relay out.
+        if (step.persist) await AsyncStorage.setItem(KEY, encodeTicket(step.binding));
         if (gen !== hydrateGen) return false;
         binding = step.binding;
         forgetCatalog();
@@ -1516,6 +1610,9 @@ export function resumeLive(): void {
   paused = false;
   if (!started) return;
   authFailed = false;
+  if (!socket && ways.best === 'relay' && Date.now() - ways.wifiAt > WIFI_AGAIN_MS) {
+    ways = { ...ways, best: 'wifi', now: 'wifi' };
+  }
   openSocket();
   if (canSend()) {
     startPulse();
@@ -1528,7 +1625,7 @@ export function resumeLive(): void {
   returnTimer = setTimeout(() => {
     returnTimer = null;
     if (!authed && !paused) setLink(false, 'Reconnecting to Conn…');
-  }, QUIET_RETURN_MS);
+  }, QUIET_RETURN_MS + (binding?.relay && ways.now === 'wifi' ? WIFI_OPEN_MS : 0));
 }
 
 // The app left the screen.

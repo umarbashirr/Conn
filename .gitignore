@@ -16,3 +16,6 @@ index-*.css
 # Canvas pane saves into whatever folder Conn has open.
 dist-win/
 .conn/
+
+# The Conn server's own secrets (server/.env.example).
+server/.env
