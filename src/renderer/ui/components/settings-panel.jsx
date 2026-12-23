@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   BellIcon, CheckIcon, ChevronRightIcon, CircleAlertIcon, DownloadIcon, ExternalLinkIcon, FolderOpenIcon,
-  InfoIcon, KeyboardIcon, LockKeyholeIcon, MessageSquareIcon, MonitorIcon, MonitorCogIcon, MoonIcon, PaletteIcon, PowerIcon,
+  AppWindowIcon, InfoIcon, KeyboardIcon, LockKeyholeIcon, MessageSquareIcon, MonitorIcon, MonitorCogIcon, MoonIcon, PaletteIcon, PowerIcon,
   RefreshCwIcon, ShieldCheckIcon, SmartphoneIcon, SparklesIcon, SquareTerminalIcon, SunIcon, UsersIcon,
 } from 'lucide-react';
 import { toQR } from 'toqr';
+import { isAccelerator } from '../../../shared/accelerator.js';
 
 import { MessageResponse } from '@/components/ai-elements/message';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -45,6 +46,7 @@ import {
   bytesLabel as recallBytes, download as recallDownload, getRecallVersion, loadStatus as loadRecallStatus, pauseIndexing as recallPause, recallState,
   startRecall, subscribeRecall,
 } from '../shell/recall-store.js';
+import { getTeammatesVersion, subscribeTeammates, teammateById } from '../shell/teammates-store.js';
 
 // The Settings page's nav: what is yours wherever you sit, what belongs to
 // this machine, and the agents. The ids are the sections `settings` opens at.
@@ -58,6 +60,7 @@ const THIS_COMPUTER = [
   ['terminal', 'Terminal', SquareTerminalIcon],
   ['computer', 'Computer and Docker', MonitorCogIcon],
   ['vault', 'Vault', LockKeyholeIcon],
+  ['desktop', 'Desktop', AppWindowIcon],
   ['startup', 'Startup', PowerIcon],
   ['updates', 'Updates', DownloadIcon],
   ['phone', 'Phone', SmartphoneIcon],
@@ -1694,6 +1697,111 @@ function ComputerPrefs({ settings, set }) {
   );
 }
 
+/* The Conn bar and the teammate rail (src/main/overlays.js): small windows
+   that stay on top of other apps, so teammates can be seen and answered with
+   Conn's window minimised. Main says whether they can open here at all. */
+const EDGES = [['left', 'Left'], ['right', 'Right']];
+const DISPLAYS = [['primary', 'Main display'], ['cursor', 'Where the pointer is'], ['all', 'Every display']];
+
+function ShortcutRow({ value, onCommit, bound, disabled }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const bad = draft.trim() !== '' && !isAccelerator(draft.trim());
+  const commit = () => { if (!bad && draft.trim() !== value) onCommit(draft.trim()); };
+  const hint = bad
+    ? 'Use modifiers and a key, such as CommandOrControl+Alt+O.'
+    : value && !bound && !disabled ? 'Another app has this shortcut. Pick another.' : 'Hides and shows both, for screen sharing. Empty for none.';
+  return (
+    <Row label="Hide and show shortcut" hint={hint}>
+      <Input
+        data-slot="desktop-shortcut"
+        disabled={disabled}
+        aria-invalid={bad || undefined}
+        className="w-56 font-mono text-[13px]"
+        value={draft}
+        placeholder="None"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
+    </Row>
+  );
+}
+
+/* The teammates taken off the rail from its menu, each with Show to put it
+   back. A teammate no longer on the team is not listed. */
+function RailHidden({ hidden, onShow }) {
+  useSyncExternalStore(subscribeTeammates, getTeammatesVersion, getTeammatesVersion);
+  const mates = hidden.map((id) => teammateById(id)).filter(Boolean);
+  if (!mates.length) return null;
+  return (
+    <Section title="Hidden from the rail">
+      {mates.map((t) => (
+        <Row key={t.id} label={t.name} hint={t.role || undefined}>
+          <Button variant="outline" size="sm" data-rail-show={t.id} onClick={() => onShow(t.id)}>Show</Button>
+        </Row>
+      ))}
+    </Section>
+  );
+}
+
+function DesktopPrefs({ settings, set }) {
+  const d = settings.desktop || {};
+  const [status, setStatus] = useState(null);
+  useEffect(() => {
+    let live = true;
+    window.conn?.desktop?.status().then((s) => { if (live) setStatus(s); }).catch(() => {});
+    return () => { live = false; };
+  }, [d.hideShortcut, d.bar, d.rail]);
+  const off = status ? !status.supported : false;
+  const put = (patch) => set({ desktop: patch });
+  return (
+    <>
+      {off && (
+        <Alert className="mb-7" data-slot="desktop-unsupported">
+          <CircleAlertIcon />
+          <AlertDescription>{status.why}</AlertDescription>
+        </Alert>
+      )}
+      {status?.wayland && (
+        <Section title="Wayland">
+          <Row label="Run through XWayland" hint="Wayland does not let an app place a window or keep it on top, so Conn runs as an X11 app to show the bar and the rail. Text can look softer at fractional scaling. Takes a restart.">
+            <span className="flex items-center gap-2">
+              {!status.x11ByEnv && !!d.x11 !== !!status.x11 && <Button size="sm" data-slot="desktop-restart" onClick={() => window.conn?.desktop?.restart()}>Restart now</Button>}
+              <Switch data-slot="desktop-x11" checked={!!d.x11} onCheckedChange={(x11) => put({ x11 })} />
+            </span>
+          </Row>
+        </Section>
+      )}
+      <Section title="On your desktop" note="Small windows that stay on top of your other apps, so you can see and answer teammates with Conn minimised.">
+        <Row label="Conn bar" hint="At the top of the screen: who is working, what needs you, and replies.">
+          <Switch data-slot="desktop-bar" disabled={off} checked={!!d.bar} onCheckedChange={(bar) => put({ bar })} />
+        </Row>
+        <Row label="Show when idle" hint="Keep a small Conn mark up when nothing is happening.">
+          <Switch data-slot="desktop-idle" disabled={off || !d.bar} checked={!!d.idleVisible} onCheckedChange={(idleVisible) => put({ idleVisible })} />
+        </Row>
+        <Row label="Teammate rail" hint="Your teammates' faces on the edge of the screen. Click one to chat.">
+          <Switch data-slot="desktop-rail" disabled={off} checked={!!d.rail} onCheckedChange={(rail) => put({ rail })} />
+        </Row>
+        <Row label="Rail edge">
+          <Segmented value={d.edge || 'right'} options={EDGES} onChange={(edge) => put({ edge })} />
+        </Row>
+      </Section>
+      <RailHidden hidden={d.railHidden || []} onShow={(id) => put({ railHidden: (d.railHidden || []).filter((x) => x !== id) })} />
+      <Section title="Where">
+        <Row label="Display" hint="Which screen they show on.">
+          <Select value={d.display || 'primary'} onValueChange={(display) => put({ display })} disabled={off}>
+            <SelectTrigger data-slot="desktop-display" className="w-52"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {DISPLAYS.map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </Row>
+        <ShortcutRow value={d.hideShortcut || ''} bound={status?.shortcut === d.hideShortcut} disabled={off} onCommit={(hideShortcut) => put({ hideShortcut })} />
+      </Section>
+    </>
+  );
+}
+
 function Startup({ settings, set }) {
   const s = settings.startup;
   return (
@@ -2051,6 +2159,7 @@ export function SettingsPanel({ section, ...props }) {
       {section === 'computer' && <ComputerPrefs {...props} />}
       {section === 'keyboard' && <KeyboardPage {...props} />}
       {section === 'updates' && <Updates {...props} />}
+      {section === 'desktop' && <DesktopPrefs {...props} />}
       {section === 'startup' && <Startup {...props} />}
       {section === 'phone' && <Phone />}
       {section === 'about' && <About {...props} />}

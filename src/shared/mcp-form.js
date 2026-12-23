@@ -1,7 +1,7 @@
 'use strict';
 /* An MCP server asking the person something (an elicitation), as the question
-   card every agent's questions already draw in, so the chat and the phone
-   can both answer it. Claude and codex both hand over MCP's own shape:
+   card every agent's questions already draw in, so the chat, the phone and the
+   Conn bar can all answer it. Claude and codex both hand over MCP's own shape:
    a message and a flat JSON schema whose fields are text, numbers, booleans
    or choices.
 

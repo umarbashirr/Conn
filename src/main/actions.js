@@ -179,7 +179,7 @@ function createActions({ file, relay, emit = () => {}, now = Date.now, teammateO
           state: dismissed ? 'dismissed' : 'answered',
           answer: dismissed ? null : { labels: picked, other: wrote },
           answeredAt: now(),
-          by: ['chat', 'home', 'phone'].includes(by) ? by : 'chat',
+          by: ['chat', 'home', 'phone', 'desktop'].includes(by) ? by : 'chat',
         });
         if (!changed(c)) {
           Object.assign(c, before);
