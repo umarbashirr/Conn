@@ -1,7 +1,7 @@
 // Injected into every page in the preview pane. Installs window.__conn, the
 // helper the agent tools call through executeJavaScript.
 (() => {
-  if (window.__conn && window.__conn.version === 3) return 'already-installed';
+  if (window.__conn && window.__conn.version === 4) return 'already-installed';
 
   const INTERACTIVE = 'a,button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=switch],[role=combobox],[role=textbox],[contenteditable=""],[contenteditable=true],[onclick],[tabindex]:not([tabindex="-1"])';
   // Refs number on from where the pane's last document stopped (main passes
@@ -10,6 +10,9 @@
   // is from an earlier page and resolve() says so.
   const seed = Math.max(0, Number(window.__connRefSeed) || 0);
   let counter = seed;
+  // In a frame from another site main runs this script too, and gives it a
+  // prefix, so a ref says which frame it is from: f12e3 is e3 in frame 12.
+  const prefix = String(window.__connRefPrefix || '');
 
   // When the page last changed, for settle(). Our own pointer, ripple and ref
   // stamps are not the page changing.
@@ -85,7 +88,11 @@
   };
 
   const SECRET_AUTOCOMPLETE = /\b(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp|cc-exp-month|cc-exp-year)\b/;
-  const secretField = (el) => el.type === 'password' || SECRET_AUTOCOMPLETE.test(el.getAttribute('autocomplete') || '');
+  // Fields the vault filled, whatever they are called or turn into: a "show
+  // password" button makes one plain text without making it readable here.
+  const fromVault = new Set();
+  let mouseHeard = false;
+  const secretField = (el) => el.type === 'password' || fromVault.has(el) || SECRET_AUTOCOMPLETE.test(el.getAttribute('autocomplete') || '');
 
   const state = (el) => {
     const bits = [];
@@ -104,7 +111,7 @@
   const ref = (el) => {
     let r = el.getAttribute('data-conn-ref');
     if (!r) {
-      r = 'e' + ++counter;
+      r = `${prefix}e${++counter}`;
       el.setAttribute('data-conn-ref', r);
     }
     return r;
@@ -114,7 +121,20 @@
      everything a line shows plus the text and placeholder it may not; only
      those get a ref. find passes it with `anywhere`, and its lines carry no
      indent or iframe rows, since they are hits rather than an outline. */
-  function walk(root, out, depth, opts) {
+  // A payment or ad frame's address is often a thousand characters of query.
+  const clipSrc = (src) => { const t = String(src || ''); return t.length > 160 ? `${t.slice(0, 160)}…` : t; };
+
+  // Which of its window's frames an iframe is, the order main knows them in.
+  const frameIndex = (el) => {
+    const w = el.ownerDocument.defaultView;
+    for (let i = 0; i < w.length; i++) if (w[i] === el.contentWindow) return i;
+    return -1;
+  };
+
+  /* A frame from another site cannot be read from here, but main can run this
+     same script inside it. `opts.frames` collects where each one's lines
+     belong and which frame it is, as the path of indexes down from here. */
+  function walk(root, out, depth, opts, at = []) {
     const nodes = root.querySelectorAll(INTERACTIVE + ',h1,h2,h3,h4,h5,h6,[role=heading],[role=alert],[role=dialog],iframe');
     for (const el of nodes) {
       if (opts.cut) return;
@@ -122,8 +142,13 @@
       if (el.tagName === 'IFRAME') {
         let doc = null;
         try { doc = el.contentDocument; } catch { /* cross origin */ }
-        if (!opts.match) out.push(`${'  '.repeat(depth)}- iframe ${JSON.stringify(el.src || '')}${doc ? '' : ' (cross-origin, not readable)'}`);
-        if (doc) walk(doc, out, opts.match ? 0 : depth + 1, opts);
+        const index = frameIndex(el);
+        // A pixel-sized frame is a tracker's, with nothing in it to read.
+        const box = el.getBoundingClientRect();
+        const other = !doc && index >= 0 && box.width >= 20 && box.height >= 12;
+        if (!opts.match) out.push(`${'  '.repeat(depth)}- iframe ${JSON.stringify(clipSrc(el.src))}${doc || (other && opts.frames) ? '' : ' (cross-origin, not readable)'}`);
+        if (other) opts.frames?.push({ path: [...at, index], line: out.length, depth: opts.match ? 0 : depth + 1 });
+        if (doc) walk(doc, out, opts.match ? 0 : depth + 1, opts, [...at, index]);
         continue;
       }
       const r = role(el);
@@ -141,7 +166,7 @@
 
   const resolve = (target) => {
     if (!target) throw new Error('missing target');
-    const byRef = /^e\d+$/.test(target);
+    const byRef = /^(?:f\d+)?e\d+$/.test(target);
     const find = (doc) => {
       const el = byRef
         ? doc.querySelector(`[data-conn-ref="${target}"]`)
@@ -158,7 +183,7 @@
     };
     const el = find(document);
     if (!el) {
-      if (byRef && Number(target.slice(1)) <= seed) {
+      if (byRef && Number(target.replace(/^.*e/, '')) <= seed) {
         throw new Error(`stale ref ${target}: it is from before this page loaded (a navigation or reload), take a fresh snapshot`);
       }
       throw new Error(
@@ -252,7 +277,7 @@
   }
 
   window.__conn = {
-    version: 3,
+    version: 4,
 
     // The highest ref handed out, which main carries to the next document.
     refs() { return counter; },
@@ -273,15 +298,58 @@
 
     // Snapshot lines whose role, name, text, placeholder, value or href hold
     // query, anywhere on the page rather than near the viewport.
-    find(query, max = 20) {
+    find(query, max = 20, frames = null) {
       const q = String(query || '').toLowerCase().trim();
       if (!q) throw new Error('query is empty');
       const out = [];
-      const opts = { max, anywhere: true, match: (fields) => fields.some((f) => f && String(f).toLowerCase().includes(q)) };
+      const opts = { max, anywhere: true, frames, match: (fields) => fields.some((f) => f && String(f).toLowerCase().includes(q)) };
       walk(document, out, 0, opts);
+      if (opts.frames) return { lines: out, cut: !!opts.cut };
       if (!out.length) return `no element matches ${JSON.stringify(query)}`;
       if (opts.cut) out.push(`… stopped at ${max} matches; pass max for more, or narrow the query`);
       return out.join('\n');
+    },
+
+    /* The same outline in parts, for main to put frames from other sites into
+       and to compare with the one before: its heading, its lines, whether it
+       was cut, and where each such frame goes. */
+    outline(opts = {}) {
+      const out = [];
+      const o = { max: opts.max || 600, frames: [] };
+      walk(document, out, opts.depth || 0, o);
+      return {
+        head: [
+          `url: ${location.href}`,
+          `title: ${JSON.stringify(document.title)}`,
+          `viewport: ${window.innerWidth}x${window.innerHeight}  scroll: ${Math.round(window.scrollY)}/${Math.round(document.documentElement.scrollHeight)}`,
+        ],
+        lines: out, cut: !!o.cut, frames: o.frames,
+      };
+    },
+
+    // The same for find: its hits here, and the frames main should ask too.
+    hits(query, max) {
+      const frames = [];
+      return { ...this.find(query, max, frames), frames };
+    },
+
+    // Where one of this window's frames starts, in this window's viewport,
+    // brought into view first when `show` asks.
+    framePlace(path, show) {
+      let w = window;
+      let x = 0;
+      let y = 0;
+      for (const index of path) {
+        const el = [...w.document.querySelectorAll('iframe,frame')].find((f) => f.contentWindow === w[index]);
+        if (!el) throw new Error('that frame is gone from the page, take a fresh snapshot');
+        if (show) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        const r = el.getBoundingClientRect();
+        const css = getComputedStyle(el);
+        x += r.left + el.clientLeft + (parseFloat(css.paddingLeft) || 0);
+        y += r.top + el.clientTop + (parseFloat(css.paddingTop) || 0);
+        w = w[index];
+      }
+      return { x, y };
     },
 
     // Past max lines the reader is told where it stopped and how to ask for
@@ -347,6 +415,97 @@
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
       return secretField(el) ? { ok: true } : { ok: true, value: el.value ?? el.textContent };
+    },
+
+    /* A field filled from the vault: drawn as dots whatever type it is or
+       becomes, so a picture never shows it, and its value is never repeated.
+       Which site's form it is in comes from fieldInfo, asked first. */
+    fillSecret(target, value) {
+      const el = resolve(target);
+      fromVault.add(el);
+      el.style?.setProperty('-webkit-text-security', 'disc', 'important');
+      if (el.tagName === 'SELECT') {
+        const same = (o) => [o.value, o.text, o.label].some((t) => t === value || Number(t) === Number(value) && String(t).trim() !== '');
+        const opt = [...el.options].find(same);
+        if (!opt) throw new Error('that list has no option for the saved value');
+        el.value = opt.value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        this.fill(target, value);
+      }
+      return { ok: true };
+    },
+
+    // The same mark on the boxes of a code split one character to a box, which
+    // fill themselves from the keyboard.
+    markSecret(target) {
+      const el = resolve(target);
+      const box = el.closest('form, fieldset, [role=group]') || el.parentElement?.parentElement || el.parentElement;
+      for (const i of box ? box.querySelectorAll('input') : [el]) if (i.maxLength === 1) fromVault.add(i);
+      fromVault.add(el);
+      return { ok: true };
+    },
+
+    // Whether a mouse event has reached this document since it was asked to
+    // listen for one.
+    awaitMouse(type) {
+      mouseHeard = false;
+      addEventListener(type, () => { mouseHeard = true; }, { capture: true, once: true });
+    },
+    heardMouse() { return mouseHeard; },
+
+    /* The file input a target is, holds, labels or sits beside, stamped so the
+       debugger can find it. */
+    fileField(target, mark) {
+      const el = resolve(target);
+      const is = (e) => e && e.tagName === 'INPUT' && e.type === 'file';
+      let hit = [el, el.control, el.querySelector?.('input[type=file]')].find(is);
+      for (let up = el.parentElement, n = 0; !hit && up && n < 4; up = up.parentElement, n++) {
+        const inside = up.querySelectorAll('input[type=file]');
+        if (inside.length > 1) break;
+        hit = inside[0];
+      }
+      if (!hit) throw new Error('no file input there; point at the upload field or the button that opens it');
+      hit.setAttribute('data-conn-file', mark);
+      return { ok: true };
+    },
+    fileDone(mark) { document.querySelector(`[data-conn-file="${mark}"]`)?.removeAttribute('data-conn-file'); },
+
+    // Whose form a field is in, and whether it is one a password belongs in.
+    fieldInfo(target) {
+      const el = resolve(target);
+      return { origin: el.ownerDocument.defaultView.origin, single: el.maxLength === 1, password: el.type === 'password' || fromVault.has(el) || /\b(?:current|new)-password\b/.test(el.getAttribute('autocomplete') || '') };
+    },
+
+    /* Whether this document still has something from the vault in it: a filled
+       field with a value, or one of `values` in any field, attribute or text.
+       `shown` is whether a picture would show one: text on the page, or a
+       field that is not drawn as dots. */
+    holds(values = []) {
+      const squash = (t) => String(t || '').replace(/[\s-]/g, '');
+      const has = (t) => !!t && values.some((v) => String(t).includes(v) || (/^\d{12,}$/.test(v) && squash(t).includes(v)));
+      let held = false;
+      let shown = false;
+      for (const el of [...fromVault]) {
+        if (!el.isConnected) fromVault.delete(el);
+        else if (el.value || el.isContentEditable && el.textContent) held = true;
+      }
+      const look = (doc) => {
+        if (has(doc.body?.innerText)) held = shown = true;
+        if (has(doc.title) || has(doc.location?.href)) held = true;
+        for (const el of doc.querySelectorAll('*')) {
+          if ('value' in el && typeof el.value === 'string' && has(el.value)) {
+            held = true;
+            if (el.type !== 'password' && el.type !== 'hidden' && getComputedStyle(el).webkitTextSecurity === 'none') shown = true;
+          }
+          if (!held) for (const a of el.attributes) if (has(a.value)) { held = true; break; }
+          if (el.shadowRoot && has(el.shadowRoot.textContent)) held = shown = true;
+          if (el.tagName === 'IFRAME') { try { if (el.contentDocument) look(el.contentDocument); } catch { /* another site's */ } }
+        }
+      };
+      look(document);
+      return { held, shown };
     },
 
     select(target, value) {

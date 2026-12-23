@@ -11,7 +11,7 @@ const state = require('../../cli/state');
 const { TOOLS } = require('./tools');
 const { NAME: GMAIL_READ } = require('../shared/gmail-tool');
 const { NAME: GITHUB_READ } = require('../shared/github-tool');
-const { LIST: VAULT_LIST, FILL: VAULT_FILL } = require('../shared/vault-tool');
+const { isRoute: isVaultRoute } = require('../shared/vault-tool');
 const { NAMES: COMPUTER_TOOLS } = require('../shared/computer-tools');
 
 // conn_thread_read's route. Not a browser tool, so not in TOOLS: it reads the
@@ -315,7 +315,7 @@ class Bridge {
         report, claudeCode, signal: gone.signal,
         ...(name === GMAIL_READ && { gmailCapability: req.headers['x-conn-gmail-capability'] }),
         ...(name === GITHUB_READ && { githubCapability: req.headers['x-conn-github-capability'] }),
-        ...((name === VAULT_LIST || name === VAULT_FILL) && { vaultCapability: req.headers['x-conn-vault-capability'] }),
+        ...(isVaultRoute(name) && { vaultCapability: req.headers['x-conn-vault-capability'] }),
       });
       send(200, report ? { ok: true, ...out } : { ok: true, result: out });
     } catch (err) {

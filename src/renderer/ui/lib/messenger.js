@@ -217,6 +217,7 @@ export function plainAsk(tool, input = {}) {
       if (/^computer_/.test(name)) return 'use its computer';
       if (/routine/.test(name)) return 'set up a routine';
       if (name === 'create_teammate') return `add ${input.name || 'a teammate'} to the team`;
+      if (name === 'vault_request') return 'use something from your vault';
       if (name === 'vault_fill') return 'fill a form from your vault';
       if (name === 'github_read') return `read GitHub ${input.kind === 'pulls' ? 'pull requests' : 'issues'}`;
       if (name === 'gmail_read') return `read Gmail ${input.kind === 'threads' ? 'threads' : 'messages'}`;

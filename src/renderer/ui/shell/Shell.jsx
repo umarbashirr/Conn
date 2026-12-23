@@ -323,7 +323,7 @@ function TabStrip() {
         {teammate && !tabs.some((t) => t.kind === 'teammate') && (
           <span data-slot="teammate-computer" className="flex h-7 flex-none items-center gap-1.5 pr-1.5 pl-1 text-xs font-medium text-foreground/80">
             <TeammateAvatar teammate={teammate} size={18} />
-            <span className="max-w-[18ch] truncate">{teammate.name}'s computer</span>
+            <span className="max-w-[18ch] truncate">{teammate.name}'s {teammate.computer ? 'computer' : 'tabs'}</span>
           </span>
         )}
         {/* Tabs shrink, then scroll, inside their own box, so the strip's

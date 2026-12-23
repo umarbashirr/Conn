@@ -75,8 +75,8 @@ function blank() {
     effort: '',
     dir: OWN,
     instructions: '',
-    // Settled once Docker has answered: on where it can run, off where not.
-    computer: null,
+    // Off unless asked for: web work goes in the browser every teammate has.
+    computer: false,
     lead: false,
     hires: false,
     // The template it started from, whose routines are made with it when
@@ -126,8 +126,7 @@ function applyTemplate(form, template, list) {
     instructions: template.instructions,
     lead: !!template.lead && !list.some((mate) => mate.lead),
     hires: !!template.hires,
-    // A template that works on the web asks for a computer; where Docker is
-    // away the switch stays off whatever this says.
+    // Where Docker is away the switch stays off whatever a template says.
     computer: template.computer ? true : form.computer,
     template: template.id,
     routines: (template.routines || []).length > 0,
@@ -160,12 +159,11 @@ function EditorDialog({ editing, template }) {
   }, []);
 
   // Whether Docker can run a computer here, asked fresh each time the editor
-  // opens so one started meanwhile is seen. A new teammate gets one by
-  // default when it can.
+  // opens so one started meanwhile is seen.
   useSyncExternalStore(subscribeComputers, getComputersVersion, getComputersVersion);
   const docker = dockerAvailable();
   useEffect(() => {
-    checkDocker().then((a) => setForm((f) => (f.computer === null ? { ...f, computer: !!a?.ok } : f)));
+    checkDocker();
   }, []);
   const computerOn = docker?.ok === false ? false : !!form.computer;
 
@@ -559,8 +557,8 @@ function EditorDialog({ editing, template }) {
                       )}
                     </span>
                   )
-                  : 'A Linux desktop of its own, in Docker.'}
-                more={docker?.ok === false ? COMPUTER_NEEDS_DOCKER : 'It has a browser and your folder, and you can watch it work or take over. Needs Docker running on this computer.'} />
+                  : 'A Linux desktop of its own, in Docker, for desktop apps.'}
+                more={docker?.ok === false ? COMPUTER_NEEDS_DOCKER : 'Websites don’t need this: every teammate has Conn’s browser. The desktop has your folder, and you can watch it work or take over. Needs Docker running on this computer.'} />
 
               {/* The lead plans and hands out work; there is at most one, so
                   turning it on here says whom it takes over from, and saving

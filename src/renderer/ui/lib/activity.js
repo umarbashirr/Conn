@@ -58,6 +58,7 @@ function inputFor(items, at, label, input) {
 export function wants(items, at) {
   const ask = items[at];
   if (ask.tool === 'AskUserQuestion') return 'Has a question';
+  if (ask.tool === 'vault_request') return ask.title || 'Needs something from your vault';
   const label = toolLabel(ask.tool);
   return [
     'Wants to',

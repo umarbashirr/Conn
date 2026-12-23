@@ -122,6 +122,7 @@ import { openTab } from './shell/tabs-store';
 import { project as focusedDir } from '../project.js';
 // The messenger (teammates phase 6c).
 import { ActionCard, actionChip } from '@/components/action-card';
+import { VaultAskCard, isVaultAsk, vaultAskOutcome } from '@/components/vault-ask-card';
 import { WorkLine } from '@/components/work-line';
 import { TypingBubble } from '@/components/typing-bubble';
 import { StepsSheet } from '@/components/steps-sheet';
@@ -383,7 +384,7 @@ function focusIsIdle() {
 const allowButton = (doc, id) => doc.querySelector(`[data-perm-allow="${CSS.escape(id)}"]`);
 
 const permAnnouncement = (item) =>
-  item.tool === 'AskUserQuestion' ? 'Question from the agent' : `Permission needed: ${toolName(toolLabel(item.tool))}`;
+  item.tool === 'AskUserQuestion' ? 'Question from the agent' : isVaultAsk(item.tool) ? item.title : `Permission needed: ${toolName(toolLabel(item.tool))}`;
 
 const permTitleId = (id) => `perm-title-${id}`;
 
@@ -1532,7 +1533,7 @@ function MessengerLine({ item, agent, who }) {
   if (item.kind === 'perm') {
     return (
       <MetaLine data-perm-decided={item.decided} className="text-failed/80">
-        You said no to {plainAsk(item.tool, item.input)}
+        {isVaultAsk(item.tool) ? vaultAskOutcome(item) : `You said no to ${plainAsk(item.tool, item.input)}`}
       </MetaLine>
     );
   }
@@ -1611,6 +1612,7 @@ function PermActionCard({ item, agent, who }) {
       </div>
     );
   }
+  if (isVaultAsk(item.tool)) return <VaultAskCard item={item} name={name} titleId={permTitleId(item.id)} teammate onRefuse={() => decide('deny')} />;
   const label = toolLabel(item.tool);
   const plan = label === 'ExitPlanMode';
   const preview = plan ? null : permPreview(label, item.input || {}, { rowShown: false });
@@ -1689,7 +1691,8 @@ function WorkAskCards({ agent, who }) {
           data-work-ask={a.id}
           heading={`${where} needs you · ${title}`}
           title={a.line}>
-          <Button size="sm" className={actionChip(true)} onClick={() => agent.decide(a.id, 'allow', undefined, a.chat.key)}>Allow</Button>
+          {/* Something from the vault is typed into the card in that chat. */}
+          {!isVaultAsk(a.tool) && <Button size="sm" className={actionChip(true)} onClick={() => agent.decide(a.id, 'allow', undefined, a.chat.key)}>Allow</Button>}
           <Button size="sm" variant="outline" className={actionChip(false)} onClick={() => agent.decide(a.id, 'deny', undefined, a.chat.key)}>Deny</Button>
           <Button size="sm" variant="ghost" className="h-8 text-fg-2" onClick={() => (e ? openWork(e) : agent.open({ key: a.chat.key }))}>Open in {where} ›</Button>
         </ActionCard>
@@ -2779,6 +2782,7 @@ const Item = memo(function Item({ item, agent, mark, rowShown = false, who }) {
         );
       }
       if (item.tool === 'AskUserQuestion') return <MetaLine data-perm-decided={item.decided}>You skipped the question</MetaLine>;
+      if (isVaultAsk(item.tool)) return <MetaLine data-perm-decided={item.decided}>{vaultAskOutcome(item)}</MetaLine>;
       const what = toolSummary(label, item.input);
       if (item.decided === 'deny') return <DeniedCard label={label} what={what} input={item.input} />;
       const verb = item.decided === 'always' ? 'Always allowed' : 'Allowed';
@@ -2803,6 +2807,7 @@ const Item = memo(function Item({ item, agent, mark, rowShown = false, who }) {
         </div>
       );
     }
+    if (isVaultAsk(item.tool)) return <VaultAskCard item={item} name={asker} titleId={permTitleId(item.id)} teammate={!!who} onRefuse={() => onDecide(item.id, 'deny')} />;
     const preview = permPreview(label, item.input || {}, { rowShown });
     return (
       <div

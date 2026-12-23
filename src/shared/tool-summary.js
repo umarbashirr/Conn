@@ -54,6 +54,7 @@ const SUMMARY = {
   gmail_read: (i) => i.id ? 'Read email' : i.query ? 'Search Gmail' : 'List email',
   // The vault: which fields, never what went into them.
   vault_list: nothing,
+  vault_request: (i) => ({ login: 'login', card: 'card', contact: 'contact details', code: 'one-time code' }[i.kind] || ''),
   vault_fill: (i) => (Array.isArray(i.fields) ? i.fields : Object.keys(i.fields || {})).join(', '),
   github_read: (i) => `${i.kind === 'pulls' ? 'Pull requests' : 'Issues'}${i.number ? ` #${i.number}` : ''}`,
   // Recall (phase 5b): the query, the ref or the item, never the results.
@@ -69,6 +70,7 @@ const SUMMARY = {
   browser_click: (i) => [i.modifiers?.length && i.modifiers.join('+'), i.clickCount > 1 && `×${i.clickCount}`, i.target || (i.x != null && `at ${i.x}, ${i.y}`)].filter(Boolean).join(' '),
   browser_drag: (i) => `${spot(i.from)} to ${spot(i.to)}`,
   browser_fill: (i) => `${i.target} = ${JSON.stringify(i.value ?? '')}`,
+  browser_upload: (i) => `${(Array.isArray(i.files) ? i.files : []).join(', ')} into ${i.target}`,
   browser_type: (i) => [JSON.stringify(i.text ?? ''), i.target && `into ${i.target}`].filter(Boolean).join(' '),
   browser_press: (i) => i.key,
   browser_select: (i) => `${i.target} = ${JSON.stringify(i.value ?? '')}`,
@@ -134,7 +136,7 @@ function toolLabel(name) {
   return BROWSER_BY_ROUTE.get(bare.slice('browser_'.length)) ?? bare;
 }
 
-const NAMES = new Map([['ExitPlanMode', 'Proposed plan'], ['conn_thread_read', 'Read earlier items'], ['message_teammate', 'Message teammate'], ['create_routine', 'Create routine'], ['list_routines', 'List routines'], ['update_routine', 'Change routine'], ['create_teammate', 'Add teammate'], ['remember', 'Remember'], ['update_memory', 'Change memory'], ['list_memories', 'List memories'], ['list_skills', 'List skills'], ['save_skill', 'Save skill'], ['read_skill', 'Read skill'], ['github_read', 'Read GitHub'], ['vault_list', 'List vault items'], ['vault_fill', 'Fill from vault'], ['gmail_read', 'Read Gmail'], ...Object.entries(RECALL_LABELS)]);
+const NAMES = new Map([['ExitPlanMode', 'Proposed plan'], ['conn_thread_read', 'Read earlier items'], ['message_teammate', 'Message teammate'], ['create_routine', 'Create routine'], ['list_routines', 'List routines'], ['update_routine', 'Change routine'], ['create_teammate', 'Add teammate'], ['remember', 'Remember'], ['update_memory', 'Change memory'], ['list_memories', 'List memories'], ['list_skills', 'List skills'], ['save_skill', 'Save skill'], ['read_skill', 'Read skill'], ['github_read', 'Read GitHub'], ['vault_list', 'List vault items'], ['vault_request', 'Ask for your vault'], ['vault_fill', 'Fill from vault'], ['gmail_read', 'Read Gmail'], ...Object.entries(RECALL_LABELS)]);
 
 // What a person calls it: "Screenshot", not browser_screenshot.
 const toolName = (label) =>

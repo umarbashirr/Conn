@@ -638,6 +638,9 @@ contextBridge.exposeInMainWorld('conn', {
     list: () => ipcRenderer.invoke('vault:list'),
     save: (entry) => ipcRenderer.invoke('vault:save', entry),
     remove: (id) => ipcRenderer.invoke('vault:remove', id),
+    // The card a teammate's request puts in a chat, and what is typed into it.
+    ask: (id) => ipcRenderer.invoke('vault:card', id),
+    provide: (input) => ipcRenderer.invoke('vault:provide', input),
     importCsv: (input) => ipcRenderer.invoke('vault:importCsv', input),
     onePassword: {
       status: () => ipcRenderer.invoke('vault:onePasswordStatus'),

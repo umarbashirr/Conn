@@ -11,17 +11,20 @@
    screen and runs under plain node. */
 
 /**
- * @typedef {{ id: string, label: string, chat: string, background?: boolean }} Actor
+ * @typedef {{ id: string, label: string, chat: string, background?: boolean, mate?: boolean }} Actor
  *   id is unique within the window: 'main:<chat>' for a chat's main thread, the SDK task id
  *   for a Claude subagent, 'bridge' for a terminal caller. background is true for a subagent.
+ *   mate is true for a teammate's main thread, which browses in tabs of its own.
  * @typedef {{
  *   has(tab: string): boolean,
  *   ofChat(chat: string): string[],
  *   defaultTab(cwd: string, chat: string): string,
- *   newTab(cwd: string, chat: string, opts: { activate: boolean }): string,
+ *   newTab(cwd: string, chat: string, opts: { activate: boolean, mate?: boolean }): string,
+ *   mateTab?(chat: string): string | null,
+ *   isMateTab?(tab: string): boolean,
  * }} Panes
  *   defaultTab is the window's own rule for a chat: the tab on screen when it is this chat's,
- *   else the chat's first, else a new one.
+ *   else the chat's first, else a new one. mateTab is one a teammate opened for itself.
  */
 
 const keyOf = (actor) => `${actor.chat}/${actor.id}`;
@@ -35,6 +38,8 @@ function createTabRouter(panes) {
 
   /**
    * The tab this tool call acts on. In order:
+   *  0. a teammate opens pages only in a tab it opened itself, quietly, so a
+   *     page the person has in the same chat is never replaced or covered;
    *  1. the actor's pinned tab, if it still exists;
    *  2. a background actor's first navigate opens a tab of its own, quietly;
    *  3. otherwise the chat's default tab.
@@ -44,8 +49,13 @@ function createTabRouter(panes) {
   function tabFor(actor, tool, cwd, { pageChange }) {
     const key = keyOf(actor);
     const held = driving.get(key)?.tab;
+    if (actor.mate && tool === 'navigate' && !(held && panes.has(held) && panes.isMateTab(held))) {
+      return pin(actor, panes.mateTab(actor.chat) || panes.newTab(cwd, actor.chat, { activate: false, mate: true }));
+    }
     if (held && panes.has(held)) return held;
     if (held) driving.delete(key);
+    // A teammate whose chat has no tab yet starts with one of its own.
+    if (actor.mate && !panes.ofChat(actor.chat).length) return pin(actor, panes.newTab(cwd, actor.chat, { activate: false, mate: true }));
     const tab = actor.background && tool === 'navigate'
       ? panes.newTab(cwd, actor.chat, { activate: false })
       : panes.defaultTab(cwd, actor.chat);
@@ -53,9 +63,9 @@ function createTabRouter(panes) {
   }
 
   // browser_tab_new. A foreground actor's new tab comes to the front of its
-  // strip; a subagent's waits behind the one the person has.
+  // strip; a subagent's or a teammate's waits behind the one the person has.
   function open(actor, cwd) {
-    return pin(actor, panes.newTab(cwd, actor.chat, { activate: !actor.background }));
+    return pin(actor, panes.newTab(cwd, actor.chat, { activate: !actor.background && !actor.mate, ...(actor.mate && { mate: true }) }));
   }
 
   // browser_tab_select. Only a tab of the actor's own chat.

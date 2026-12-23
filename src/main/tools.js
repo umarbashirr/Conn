@@ -7,7 +7,7 @@ const TOOLS = {
   back: { args: '{}', help: 'Go back one entry in history.' },
   forward: { args: '{}', help: 'Go forward one entry in history.' },
   reload: { args: '{}', help: 'Reload the current page.' },
-  snapshot: { args: '{ max? }', help: 'Accessibility-style outline of the page with [ref=eN] handles, including same-origin iframes. Start here: refs feed click/fill/hover.' },
+  snapshot: { args: '{ max? }', help: 'Accessibility-style outline of the page with [ref=eN] handles, iframes included. Start here: refs feed click/fill/hover.' },
   find: { args: '{ query, max? }', help: 'Elements anywhere on the page whose role, name, text, placeholder, value or href contain query, as snapshot lines with [ref=eN]. Cheaper than a whole snapshot.' },
   text: { args: '{ max? }', help: 'Visible text of the page.' },
   html: { args: '{ max? }', help: 'Raw outer HTML.' },
@@ -15,6 +15,7 @@ const TOOLS = {
   drag: { args: '{ from, to, steps? }', help: 'Press at from, move to to in steps with the button held, release. Each end is a ref, a CSS selector or { x, y }.' },
   hover: { args: '{ target }', help: 'Move the mouse over an element.' },
   fill: { args: '{ target, value }', help: 'Set the value of an input, textarea, or contenteditable and fire input/change.' },
+  upload: { args: '{ target, files }', help: 'Put files into a file field. target is the field or the button that opens it; files are paths.' },
   select: { args: '{ target, value }', help: 'Pick an option in a <select>.' },
   type: { args: '{ text, target?, delay? }', help: 'Send real keystrokes, optionally focusing an element first.' },
   press: { args: '{ key }', help: 'Press a key or chord, e.g. "Enter", "ctrl+a", "Escape".' },
@@ -45,12 +46,12 @@ const TOOLS = {
 // Their results, when the caller asks, carry what the page reported after
 // them, so checking the console and the network after each one is not a call
 // of its own. tabNew reports too when it loads a url (see driveTool).
-const CAUSES = new Set(['navigate', 'back', 'forward', 'reload', 'click', 'drag', 'hover', 'fill', 'type', 'press', 'select',
+const CAUSES = new Set(['navigate', 'back', 'forward', 'reload', 'click', 'drag', 'hover', 'fill', 'upload', 'type', 'press', 'select',
   'scroll', 'scrollTo', 'highlight', 'evaluate', 'waitFor', 'setViewport', 'clearViewport']);
 
 // Input whose result also waits, inside the same report window, for the page
 // to stop changing, so the agent's next read sees what the input did.
-const SETTLES = new Set(['click', 'drag', 'fill', 'type', 'press', 'select']);
+const SETTLES = new Set(['click', 'drag', 'fill', 'upload', 'type', 'press', 'select']);
 
 // Tools that act on the chat's set of tabs rather than on a page. They never
 // need a pane, so runTool must not go looking for one.
@@ -71,7 +72,7 @@ async function runTool(name, a, ctx) {
     if (!ctx.tabs) throw new Error('no window');
     switch (name) {
       case 'tabs': return ctx.tabs.list();
-      case 'tabNew': return ctx.tabs.open(a.url);
+      case 'tabNew': return ctx.tabs.open(a.url, a);
       case 'tabSelect': return ctx.tabs.select(a.tab);
       case 'tabClose': return ctx.tabs.close(a.tab);
     }
@@ -83,7 +84,7 @@ async function runTool(name, a, ctx) {
     case 'back': return pane.back();
     case 'forward': return pane.forward();
     case 'reload': return pane.reload();
-    case 'snapshot': return pane.snapshot({ max: a.max });
+    case 'snapshot': return pane.snapshot({ max: a.max, reader: a.reader, full: a.full === true });
     case 'find': return pane.find(a.query, a.max);
     case 'text': return pane.text(a.max);
     case 'html': return pane.html(a.max);
@@ -91,6 +92,7 @@ async function runTool(name, a, ctx) {
     case 'drag': return pane.drag(a.from, a.to, a);
     case 'hover': return pane.hover(a.target ?? a.ref ?? a.selector);
     case 'fill': return pane.fill(a.target ?? a.ref ?? a.selector, a.value ?? a.text ?? '');
+    case 'upload': return pane.upload(a.target ?? a.ref ?? a.selector, ctx.files(a.files));
     case 'select': return pane.select(a.target ?? a.ref ?? a.selector, a.value);
     case 'type': return pane.type(a.text, a);
     case 'press': return pane.press(a.key, a);

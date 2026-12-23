@@ -52,7 +52,7 @@ const FULL_TOOLS = [
 ];
 
 class AgentSession extends EventEmitter {
-  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, env, vault, pane, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
+  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, env, vault, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
     super();
     this.cwd = cwd;
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
@@ -106,9 +106,6 @@ class AgentSession extends EventEmitter {
     this.routines = routines === true;
     // Whether the chat is the lead's, so it is offered create_teammate.
     this.hire = hire === true;
-    // False for a teammate with a computer of its own: the pane is the
-    // person's browser, so it is offered none of the browser tools.
-    this.pane = pane !== false;
     // Whether the chat's teammate keeps notes (phase 5), so it is offered the
     // memory tools. Settled when the session starts.
     this.memory = memory === true;
@@ -117,7 +114,9 @@ class AgentSession extends EventEmitter {
     // save_skill unless saving is off. The skills themselves come as the
     // conn-skills local plugin in `plugins`, which the CLI loads natively.
     this.github = !!github;
-    this.vault = !!vault;
+    // The vault tools, and whether they are loaded from the start ('loaded', a
+    // teammate's chat) or found when wanted.
+    this.vault = vault || false;
     this.gmail = !!gmail;
     this.skills = skills && typeof skills === 'object' ? { save: skills.save !== false } : null;
     // Whether Conn keeps the teammate's history (phase 5b), so it is offered
@@ -242,7 +241,7 @@ class AgentSession extends EventEmitter {
   // What goes on the end of the CLI's own system prompt: the browser notes
   // when there is a browser to drive, then the teammate's instructions.
   #appended() {
-    return [this.preview && this.pane ? INSTRUCTIONS : '', this.computer ? COMPUTER_INSTRUCTIONS : '', this.instructions].filter(Boolean).join('\n\n');
+    return [this.preview ? INSTRUCTIONS : '', this.computer ? COMPUTER_INSTRUCTIONS : '', this.instructions].filter(Boolean).join('\n\n');
   }
 
   /**
@@ -252,7 +251,7 @@ class AgentSession extends EventEmitter {
    */
   browserHandlers(z) {
     if (!this.invoke) return [];
-    const table = this.pane ? browserTools(z) : [];
+    const table = browserTools(z);
     // Reading this chat's earlier items, which a handoff names by id. Main
     // knows which chat this session is, so nothing the agent passes can name
     // another.
@@ -361,11 +360,8 @@ class AgentSession extends EventEmitter {
         }
       },
     })) : [];
-    const vaultTools = this.vault ? [
-      [vaultTool.LIST, vaultTool.LIST_DESCRIPTION, vaultTool.listSchema(z)],
-      [vaultTool.FILL, vaultTool.FILL_DESCRIPTION, vaultTool.fillSchema(z)],
-    ].map(([name, description, schema]) => ({
-      name, description, schema, alwaysLoad: true,
+    const vaultTools = this.vault ? vaultTool.table(z).map(([name, description, schema]) => ({
+      name, description, schema, alwaysLoad: this.vault === 'loaded',
       handler: async (args, extra) => {
         try {
           const { result } = await this.invoke(name, args, null, { report: true, signal: extra?.signal });

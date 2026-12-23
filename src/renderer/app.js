@@ -631,8 +631,11 @@ const TOAST_ROOM = 344;
 
 function syncBounds() {
   // The tree and the diff sit where the pane would be, so a tab that is not a
-  // preview parks the pane the same way a modal does.
-  if (previewParked || !previewInBox()) {
+  // preview parks the pane the same way a modal does. So does a panel nobody
+  // has open, whose slot measures nothing: a teammate's tab is behind one.
+  const slot = $('#paneslot');
+  const r = slot?.getBoundingClientRect();
+  if (previewParked || !previewInBox() || (r && !(r.width && r.height))) {
     // Park it just outside the window instead of hiding it. A hidden view stops
     // laying out, and the agent would get a 0x0 page while the pane is closed.
     document.documentElement.style.removeProperty('--toast-right');
@@ -643,9 +646,7 @@ function syncBounds() {
     }));
     return;
   }
-  const slot = $('#paneslot');
   if (!slot) return;
-  const r = slot.getBoundingClientRect();
   let box = { x: r.x, y: r.y, width: r.width, height: r.height };
 
   // A fixed viewport is the page's layout size. Stretching that page to fill

@@ -105,16 +105,28 @@ function Head({ mate, name, more, onNext, onClose }) {
 function PermissionCard({ need }) {
   const { run, error, busy } = useAct();
   const decide = (decision) => run('decide', { ...need.decide, decision });
+  const open = () => act('open', need.chat ? { chat: need.chat } : {});
+  // A login is typed into the card in Conn, never here.
+  const typed = need.tool === 'vault_request';
   return (
     <div data-bar-card="permission" className={DECISION_CARD}>
       <div className="text-[14px]">{need.title}</div>
       {need.text && <div className="mt-0.5 line-clamp-3 text-[13px] text-fg-2">{need.text}</div>}
       {need.command && <PermPreview preview={{ kind: 'command', command: need.command }} />}
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <Button size="sm" disabled={busy} className={chipClass(true)} data-bar-action="allow" onClick={() => decide('allow')}>Allow</Button>
-        <Button size="sm" disabled={busy} variant="outline" className={chipClass(false)} data-bar-action="always" onClick={() => decide('always')}>Always</Button>
-        <Button size="sm" disabled={busy} variant="outline" className={chipClass(false)} data-bar-action="deny" onClick={() => decide('deny')}>Deny</Button>
-        <Button size="sm" variant="ghost" className="ml-auto h-7 text-fg-3" data-bar-action="open" onClick={() => act('open', need.chat ? { chat: need.chat } : {})}>Open</Button>
+        {typed ? (
+          <>
+            <Button size="sm" className={chipClass(true)} data-bar-action="open" onClick={open}>Open in Conn</Button>
+            <Button size="sm" disabled={busy} variant="outline" className={chipClass(false)} data-bar-action="deny" onClick={() => decide('deny')}>Not now</Button>
+          </>
+        ) : (
+          <>
+            <Button size="sm" disabled={busy} className={chipClass(true)} data-bar-action="allow" onClick={() => decide('allow')}>Allow</Button>
+            <Button size="sm" disabled={busy} variant="outline" className={chipClass(false)} data-bar-action="always" onClick={() => decide('always')}>Always</Button>
+            <Button size="sm" disabled={busy} variant="outline" className={chipClass(false)} data-bar-action="deny" onClick={() => decide('deny')}>Deny</Button>
+            <Button size="sm" variant="ghost" className="ml-auto h-7 text-fg-3" data-bar-action="open" onClick={open}>Open</Button>
+          </>
+        )}
       </div>
       <Oops error={error} />
     </div>
