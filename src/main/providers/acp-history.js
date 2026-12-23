@@ -12,7 +12,9 @@ const { todoInput } = require('../../shared/plan');
 
 // Grok's initialize can take over thirty seconds and Cursor replays a long
 // chat in about ten, so these sit well past the shared handshake.
-const IDLE_MS = 5 * 60 * 1000;
+// The lists are remembered (session-lists.js), so a server is only wanted for
+// the burst of questions around it.
+const IDLE_MS = 30 * 1000;
 const INIT_MS = 60000;
 const CALL_MS = 20000;
 const LIST_MS = 15000;
@@ -156,6 +158,7 @@ const firstUserTitle = (messages) => {
 function createAcpHistory({ spec, label }) {
   let live = null;
   let idleTimer = null;
+  let busy = 0;
   const updatesBySession = new Map();
   const reads = new Map();
   const resolvedTitles = new Map();
@@ -170,7 +173,16 @@ function createAcpHistory({ spec, label }) {
     entry.rpc?.close();
   }
 
-  function keepAlive() {
+  // Idle counts from the last answer: a long chat can take longer to load than
+  // IDLE_MS, and must not lose its server halfway.
+  function hold() {
+    busy += 1;
+    clearTimeout(idleTimer);
+  }
+
+  function release() {
+    busy -= 1;
+    if (busy) return;
     clearTimeout(idleTimer);
     idleTimer = setTimeout(close, IDLE_MS);
     idleTimer.unref?.();
@@ -203,7 +215,6 @@ function createAcpHistory({ spec, label }) {
       if (init?.authMethods?.length && spec.authenticate) {
         try { await spec.authenticate(rpc, init); } catch {}
       }
-      keepAlive();
       return { rpc, caps: init?.agentCapabilities || {} };
     })()
       .catch(() => null)
@@ -218,16 +229,20 @@ function createAcpHistory({ spec, label }) {
   }
 
   async function withServer(fn) {
-    const first = await connect();
-    if (!first) return null;
-    keepAlive();
+    hold();
     try {
-      return await fn(first);
-    } catch (e) {
-      if (!first.rpc.closed) throw e;
-      const again = await connect();
-      if (!again) return null;
-      return fn(again);
+      const first = await connect();
+      if (!first) return null;
+      try {
+        return await fn(first);
+      } catch (e) {
+        if (!first.rpc.closed) throw e;
+        const again = await connect();
+        if (!again) return null;
+        return await fn(again);
+      }
+    } finally {
+      release();
     }
   }
 
@@ -255,7 +270,7 @@ function createAcpHistory({ spec, label }) {
       }
       return [...byId.values()];
     });
-    return (rows || []).sort((a, b) => b.at - a.at).slice(0, limit);
+    return rows && rows.sort((a, b) => b.at - a.at).slice(0, limit);
   }
 
   // null when the session holds nothing at all.
@@ -287,20 +302,24 @@ function createAcpHistory({ spec, label }) {
       }
     };
     await Promise.all(Array.from({ length: Math.min(TITLE_LOADS, todo.length) }, worker));
+    const late = Date.now() >= deadline - 50;
     for (const row of rows) {
+      // Out of time rather than untitled: the next listing goes on from here.
+      if (late && !row.title && !empty.has(row) && !resolvedTitles.has(row.id)) row.unresolved = true;
       row.title ||= `${label} chat`;
       delete row.dir;
     }
     return rows.filter((r) => !empty.has(r));
   }
 
+  // null when the CLI could not be asked, or not in time.
   async function listSessions(cwd, limit = 200) {
     const deadline = Date.now() + LIST_MS;
     try {
       const rows = await within(LIST_MS, collect(cwd, limit));
-      return await resolveTitles(rows, deadline);
+      return rows && await resolveTitles(rows, deadline);
     } catch {
-      return [];
+      return null;
     }
   }
 
@@ -354,7 +373,7 @@ function createAcpHistory({ spec, label }) {
     throw new Error(`${label} chats have no subagent transcripts to open`);
   }
 
-  return { listSessions, readSession, readSubagent, listSubagents, deleteSession, close };
+  return { startsProcess: true, listSessions, readSession, readSubagent, listSubagents, deleteSession, close };
 }
 
 module.exports = { createAcpHistory, foldUpdates, usageOf };

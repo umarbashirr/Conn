@@ -51,6 +51,7 @@ const hiddenSessions = require('./hidden-sessions');
 const { deleteChat } = require('./delete-chat');
 const { hideParts, showAgain, afterRetry } = require('./hidden-chats');
 const { createStitchCache } = require('./stitch-cache');
+const { createSessionLists } = require('./session-lists');
 const { createRelay } = require('./window-relay');
 const { createThreadReader } = require('./thread-read');
 const { THREAD_ROUTE, TEAM_ROUTE, ACTION_ROUTE, HIRE_ROUTE, WORK_ROUTES, WORK_ROUTE, ROUTINE_ROUTES, ROUTINES_ROUTE, MEMORY_ROUTES, MEMORIES_ROUTE, RECALL_ROUTES, HISTORY_ROUTE, SKILL_ROUTES, SKILLS_ROUTE } = require('./bridge');
@@ -443,10 +444,11 @@ const railTitles = new Map();
 const sessionAt = new Map();
 const ownerOf = (id) => rowOf(owners.get(id) || provider)?.history;
 
+const sessionLists = createSessionLists();
 async function sessionsIn(dir) {
   const lists = await Promise.all((registry?.all() || []).filter((row) => row.hasHistory && row.has()).map(async (row) => {
     const rows = await Promise.resolve()
-      .then(() => row.history.listSessions(dir))
+      .then(() => sessionLists.list(row.id, row.history, dir))
       .catch(() => []);
     return rows.map((r) => ({ ...r, provider: row.id }));
   }));
@@ -2000,6 +2002,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     if (trace && traceStore().append(trace)) m = { ...m, traceId: trace.turn };
     if (m?.type === 'result' || m?.type === 'rate_limit_event') soonPlans();
     wrote(agent.sessionId);
+    sessionLists.used(runs);
     // How full the chat is, for Conn's session size (phase 5b).
     contextWatch.feed(chat, m, { provider: runs });
     // Conn's own copy of a teammate chat (phase 5b): the turn tap.
@@ -5382,7 +5385,11 @@ function registerIpc() {
       const { removed, left } = await deleteChat({
         id,
         segments: segs.length ? segs : [{ session: id, provider: owners.get(id) }],
-        remove: (session, p) => ((isProviderId(p) && rowOf(p)?.history) || ownerOf(session)).deleteSession(dir, session),
+        remove: async (session, p) => {
+          const res = await ((isProviderId(p) && rowOf(p)?.history) || ownerOf(session)).deleteSession(dir, session);
+          sessionLists.forget(isProviderId(p) ? p : owners.get(session) || provider);
+          return res;
+        },
       });
       // Conn's own copy goes too (phase 5b), even when a CLI could not delete
       // its part: the person asked for the chat to go.
@@ -5686,6 +5693,7 @@ function registerIpc() {
       const dir = part.project || focusedCwd();
       try {
         await ((isProviderId(p) && rowOf(p)?.history) || ownerOf(part.session)).deleteSession(dir, part.session);
+        sessionLists.forget(isProviderId(p) ? p : provider);
         removed.push(part.session);
         owners.delete(part.session);
       } catch (e) {

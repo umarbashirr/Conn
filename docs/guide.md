@@ -671,6 +671,9 @@ outside those terminals can reach the tool routes without that token.
 - Cross-origin iframes appear in snapshots but their contents cannot be read.
 - `screenshot --full`, viewport emulation and `record` go through CDP, and none works while DevTools
   is open, since only one debugger can attach at a time.
+- A chat started outside Conn in Cursor, Grok, OpenCode or Copilot can take up to ten minutes to show
+  in the list. Conn remembers their lists rather than keep each CLI running to ask it again. Claude
+  Code and Codex chats show the next time you come back to the window.
 - Routines and teammate-to-teammate work happen only while Conn is running. A teammate's computer
   needs Docker, and containers made before 0.25 keep UTC on their clock until they are recreated.
 - Updates are not installed silently. Conn finds a new release, downloads the installer for your

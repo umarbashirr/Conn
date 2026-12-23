@@ -22,10 +22,10 @@
  * spawn, and IDLE_MS with nothing asked of it shuts the server down again so
  * an app sitting in the background is not holding a codex open all afternoon.
  *
- * Answers are not cached. They are cheap once the server is up, and a rail
- * still showing yesterday's list after a chat ends is the bug this exists to
- * fix. The one exception is the words a search reads out of a thread, which
- * are kept against the thread's updatedAt and so cannot outlive a write.
+ * Answers are not cached here. session-lists.js remembers a list, against
+ * storeStamp, so a rail never shows yesterday's after a chat ends. The words a
+ * search reads out of a thread are kept against the thread's updatedAt and so
+ * cannot outlive a write.
  */
 const fs = require('fs');
 const path = require('path');
@@ -42,14 +42,22 @@ const { clip } = require('./transcript-clip');
 const { codexFiles } = require('../shared/unified-diff');
 const { parseQuery, snippetOf, wordCache } = require('./transcript-search');
 
-const IDLE_MS = 5 * 60 * 1000;
+const IDLE_MS = 30 * 1000;
 const CALL_MS = 20000;
 
 let server = null;    // the live AppServer, or null when nothing is asking
 let starting = null;  // in-flight start, so a burst of projects spawns one
 let idleTimer = null;
+let busy = 0;         // questions still waiting for an answer
 
-function keepAlive() {
+function hold() {
+  busy += 1;
+  clearTimeout(idleTimer);
+}
+
+function release() {
+  busy -= 1;
+  if (busy) return;
   clearTimeout(idleTimer);
   idleTimer = setTimeout(close, IDLE_MS);
   // A history query must never be the reason a process stays up.
@@ -72,7 +80,6 @@ async function connect() {
     rpc.on('closed', () => { if (server === rpc) server = null; });
     await rpc.start({ clientInfo: CLIENT });
     server = rpc;
-    keepAlive();
     return rpc;
   })()
     // No codex, no login, no answer: the rail draws an empty project the same
@@ -84,20 +91,24 @@ async function connect() {
 }
 
 async function call(method, params) {
-  const rpc = await connect();
-  if (!rpc) return null;
-  keepAlive();
+  hold();
   try {
-    return await rpc.request(method, params, CALL_MS);
-  } catch (e) {
-    if (!rpc.closed) throw e;
-    // The server died between one question and the next, which is what an
-    // upgrade under a running app looks like. Retry once on a fresh process
-    // rather than making the first click after an upgrade the one that fails.
-    server = null;
-    const again = await connect();
-    if (!again) return null;
-    return again.request(method, params, CALL_MS);
+    const rpc = await connect();
+    if (!rpc) return null;
+    try {
+      return await rpc.request(method, params, CALL_MS);
+    } catch (e) {
+      if (!rpc.closed) throw e;
+      // The server died between one question and the next, which is what an
+      // upgrade under a running app looks like. Retry once on a fresh process
+      // rather than making the first click after an upgrade the one that fails.
+      server = null;
+      const again = await connect();
+      if (!again) return null;
+      return await again.request(method, params, CALL_MS);
+    }
+  } finally {
+    release();
   }
 }
 
@@ -217,16 +228,20 @@ const cwds = new Map();
 // those from paging through everything.
 const MAX_PAGES = 10;
 
+// null when codex could not be asked at all.
 async function threads(cwd, limit) {
   const where = foldersFor(cwd);
   const rows = [];
   let cursor = null;
   for (let page = 0; page < MAX_PAGES; page++) {
-    let res;
+    let res = null;
     try {
       res = await call('thread/list', { cwd: where, limit, sortKey: 'updated_at', ...(cursor && { cursor }) });
     } catch {
       // A later page that fails still leaves the ones already read.
+    }
+    if (!res) {
+      if (!page) return null;
       break;
     }
     keep(res?.data, rows);
@@ -281,7 +296,23 @@ async function runsIn(id, fallback) {
 }
 
 async function listSessions(cwd, limit = 200) {
-  return (await threads(cwd, limit)).map(({ stamp, ...row }) => row);
+  return (await threads(cwd, limit))?.map(({ stamp, ...row }) => row) ?? null;
+}
+
+/* What codex's own index of its threads looks like on disk, which thread/list
+   answers from: every write to a thread moves it, by whatever program, and a
+   listing does not. null when there is no index to go by. */
+function storeStamp() {
+  const home = codexHome();
+  try {
+    const parts = fs.readdirSync(home).filter((f) => /^state_\d+\.sqlite(-wal)?$/.test(f)).sort().map((f) => {
+      const st = fs.statSync(path.join(home, f));
+      return `${f}:${st.size}:${st.mtimeMs}`;
+    });
+    return parts.length ? parts.join('|') : null;
+  } catch {
+    return null;
+  }
 }
 
 const READ_BATCH = 8;
@@ -312,7 +343,7 @@ async function search(cwd, query, { limit = 20, signal } = {}) {
   const parsed = parseQuery(query);
   const none = { hits: [], searched: 0, left: 0 };
   if (!parsed) return none;
-  const rows = await threads(cwd, 200);
+  const rows = (await threads(cwd, 200)) || [];
   const hits = [];
   for (let i = 0; i < rows.length && hits.length < limit && !signal?.aborted; i += READ_BATCH) {
     const batch = rows.slice(i, i + READ_BATCH);
@@ -558,4 +589,4 @@ async function readSubagent(cwd, session, agentId) {
   return { ...t, id: agentId };
 }
 
-module.exports = { stamp, listSessions, search, readSession, readSubagent, listSubagents, deleteSession, close, injectedHandoffs, runsIn };
+module.exports = { startsProcess: true, stamp, storeStamp, listSessions, search, readSession, readSubagent, listSubagents, deleteSession, close, injectedHandoffs, runsIn };
