@@ -133,11 +133,27 @@ export function threadReadTitle(state, output) {
   return `Read ${n} earlier ${n === 1 ? 'item' : 'items'}`;
 }
 
+// A failed call says what did not happen: "Ran" or "Edited" in red would claim
+// the work was done, and "Bash" is a name only the agent knows.
+const FAILED = {
+  Bash: 'Command failed',
+  Read: 'Could not read',
+  NotebookRead: 'Could not read',
+  Glob: 'Search failed',
+  Grep: 'Search failed',
+  WebSearch: 'Search failed',
+  WebFetch: 'Could not fetch',
+  Edit: 'Could not edit',
+  MultiEdit: 'Could not edit',
+  NotebookEdit: 'Could not edit',
+  Write: 'Could not write',
+};
+
 // The word a row leads with. Browser tools are named by what they are, not by
-// a verb, so they never take one. A failed call keeps its name too: "Ran" or
-// "Edited" in red would claim the work happened.
+// a verb, so they never take one.
 export function toolTitle(label, state) {
-  if (label.startsWith('browser_') || label.startsWith('computer_') || state === 'output-error') return toolName(label);
+  if (label.startsWith('browser_') || label.startsWith('computer_')) return toolName(label);
+  if (state === 'output-error') return FAILED[label] || toolName(label);
   return (IN_FLIGHT.has(state) ? DOING : DONE)[label] || toolName(label);
 }
 

@@ -9,8 +9,11 @@ import { chatActivity, pendingAsks } from '@/lib/activity';
 import { chatCovered, subscribePages } from './shell/page-store.js';
 import { chatsGone, onTurnEnd, turnEnded } from '@/lib/turn-events';
 import { moveDraft, ownedStorageKey } from '@/lib/drafts';
+import { spell } from '@/lib/clock';
+import { appendLive, endLive } from '@/lib/live-text';
 import { planOf, withPlan } from '@/lib/plan';
 import { settle } from '@/lib/reasoning';
+import { useSteady } from '@/lib/steady';
 import { rewindow, storedOf, storedWindow, widerLimit } from '@/lib/stored';
 import { bucketOf } from '@/lib/tools';
 import { account, blankUsage, byModel, storedContext, totals, withStop } from '@/lib/usage';
@@ -58,6 +61,10 @@ function lastTurnFailed(items) {
 }
 
 const conn = () => window.conn;
+
+// How far the chat's own copy of a reply may fall behind the row drawing it.
+const COMMIT_MS = 900;
+const NO_SEGMENTS = [];
 
 const LONG_TURN_MS = 5000;
 // Enough messages to read any one transcript whole.
@@ -341,7 +348,9 @@ export function useAgent() {
   // The mode a new chat starts on: the one chosen in Settings, not whatever the
   // last chat was switched to. Read up front so the composer shows it before a
   // session has started and said which mode it is in.
-  const startMode = useRef(conn().settings.snapshot()?.agent?.mode || 'ask');
+  // Once: the read waits on the main process, and this runs on every render.
+  const startMode = useRef(null);
+  if (startMode.current === null) startMode.current = conn().settings.snapshot()?.agent?.mode || 'ask';
   useEffect(() => conn().settings.onChanged((next) => {
     if (next?.agent?.mode) startMode.current = next.agent.mode;
   }), []);
@@ -382,7 +391,8 @@ export function useAgent() {
     chatsGone([...gone]);
     for (const [k, st] of streams.current) {
       if (!gone.has(k.split('\0')[0])) continue;
-      if (st.raf) cancelAnimationFrame(st.raf);
+      clearTimeout(st.timer);
+      if (st.open) endLive(st.open.id);
       streams.current.delete(k);
     }
 
@@ -560,7 +570,7 @@ export function useAgent() {
   const streamOf = useCallback((chat, parent) => {
     const k = streamKey(chat, parent);
     let st = streams.current.get(k);
-    if (!st) { st = { chat, parent: parent || null, open: null, pending: '', raf: 0, seen: new Set() }; streams.current.set(k, st); }
+    if (!st) { st = { chat, parent: parent || null, open: null, pending: '', timer: 0, seen: new Set() }; streams.current.set(k, st); }
     return st;
   }, []);
 
@@ -599,9 +609,11 @@ export function useAgent() {
     edit(key, (c) => ({ ...c, items: c.items.map((it) => (it.id === id ? { ...it, ...changes } : it)) }));
   }, [edit]);
 
+  // Puts what has come in so far into the chat itself.
   const flushStream = useCallback((key, parent) => {
     const st = streamOf(key, parent);
-    st.raf = 0;
+    clearTimeout(st.timer);
+    st.timer = 0;
     const chunk = st.pending;
     const id = st.open?.id;
     st.pending = '';
@@ -612,10 +624,13 @@ export function useAgent() {
     }));
   }, [edit, streamOf]);
 
+  // The row showing this text draws it from the live store. Everything else
+  // that reads the chat can be a second behind.
   const appendStream = useCallback((key, parent, text) => {
     const st = streamOf(key, parent);
     st.pending += text;
-    if (!st.raf) st.raf = requestAnimationFrame(() => flushStream(key, parent));
+    appendLive(st.open.id, text);
+    if (!st.timer) st.timer = setTimeout(() => flushStream(key, parent), COMMIT_MS);
   }, [flushStream, streamOf]);
 
   // A thought is over once anything else takes its slot, whether or not its
@@ -626,6 +641,7 @@ export function useAgent() {
     if (open?.kind !== 'reasoning') return;
     flushStream(key, parent);
     st.open = null;
+    endLive(open.id);
     if (!open.pushed) return;
     const now = Date.now();
     edit(key, (c) => ({ ...c, items: c.items.map((it) => (it.id === open.id ? settle(it, now) : it)) }));
@@ -634,12 +650,16 @@ export function useAgent() {
   // Ends the chat's thoughts with its turn, so a delta that lands late cannot
   // grow a row that already folded. A background agent outlives the turn, and
   // so does its thought.
+  const landText = useCallback((key) => {
+    for (const st of streams.current.values()) if (st.chat === key) flushStream(key, st.parent);
+  }, [flushStream]);
   const dropThoughts = useCallback((key) => {
+    landText(key);
     const live = outlivingIds(chatsRef.current.find((c) => c.key === key)?.items || []);
     for (const st of streams.current.values()) {
       if (st.chat === key && !live.has(st.parent)) endThought(key, st.parent);
     }
-  }, [endThought]);
+  }, [endThought, landText]);
 
   useEffect(() => {
     const offs = [];
@@ -717,6 +737,7 @@ export function useAgent() {
           flushStream(chat, parent);
           if (st.open.kind === 'assistant') {
             patch(chat, st.open.id, { streaming: false });
+            endLive(st.open.id);
             st.open = null;
           } else endThought(chat, parent);
         }
@@ -909,9 +930,10 @@ export function useAgent() {
       }
 
       if (msg.type === 'result') {
+        landText(chat);
         // The next turn may well open with the words this one did.
         st.seen.clear();
-        const secs = msg.duration_ms ? `${(msg.duration_ms / 1000).toFixed(1)}s` : '';
+        const secs = msg.duration_ms ? spell(msg.duration_ms) : '';
         const failed = msg.is_error === true || (msg.subtype && msg.subtype !== 'success');
         const away = chat !== activeRef.current || chatCovered();
         edit(chat, (c) => {
@@ -1042,6 +1064,7 @@ export function useAgent() {
       // Parking an idle chat closes its session too, which ends no turn.
       if (chatsRef.current.find((c) => c.key === chat)?.busy) turnEnded({ chat, failed: true, error: 'The session ended mid-turn.' });
       const now = Date.now();
+      landText(chat);
       edit(chat, (c) => {
         const cut = c.items.some(isRunning);
         const items = withoutRetry(c.items).map((it) => settle(it, now));
@@ -1139,9 +1162,9 @@ export function useAgent() {
 
     return () => {
       offs.forEach((off) => { try { off?.(); } catch {} });
-      for (const st of streams.current.values()) if (st.raf) cancelAnimationFrame(st.raf);
+      for (const st of streams.current.values()) clearTimeout(st.timer);
     };
-  }, [push, patch, edit, appendStream, flushStream, streamOf, endThought, dropThoughts]);
+  }, [push, patch, edit, appendStream, flushStream, streamOf, endThought, dropThoughts, landText]);
 
   // The model list comes from the driver cache, not from a live session: asking
   // the SDK would spawn the agent binary just to draw a dropdown.
@@ -1228,7 +1251,12 @@ export function useAgent() {
   // Claude or codex was.
   const rowProviders = useMemo(() => sentTo(active.items, active.segments), [active.items, active.segments]);
 
+  // An agent whose own rows have not changed keeps its object, so its row can
+  // tell there is nothing to draw.
+  const built = useRef(new Map());
   const tree = useMemo(() => {
+    const before = built.current;
+    built.current = new Map();
     const kids = new Map();
     for (const it of active.items) {
       if (!it.parent) continue;
@@ -1236,9 +1264,15 @@ export function useAgent() {
       list.push(it);
       kids.set(it.parent, list);
     }
-    const build = (item) => (item.kind === 'agent'
-      ? { ...item, children: (kids.get(item.id) || []).map(build) }
-      : item);
+    const build = (item) => {
+      if (item.kind !== 'agent') return item;
+      const children = (kids.get(item.id) || []).map(build);
+      const was = before.get(item.id);
+      const same = was?.item === item && was.children.length === children.length && was.children.every((c, i) => c === children[i]);
+      const out = same ? was.out : { ...item, children };
+      built.current.set(item.id, { item, children, out });
+      return out;
+    };
     return active.items.filter((it) => !it.parent).map(build);
   }, [active.items]);
 
@@ -2736,7 +2770,7 @@ export function useAgent() {
     }
   }) ?? undefined, [edit]);
 
-  return {
+  return useSteady({
     items: tree,
     rowProviders,
     running,
@@ -2748,7 +2782,7 @@ export function useAgent() {
     // A switched chat's first session and its run of sessions, which export
     // reads whole.
     head: headOf(active),
-    segments: active.segments || [],
+    segments: active.segments || NO_SEGMENTS,
     // The folder the chat on screen runs in, which is not always the focused
     // one: you can read a chat in another project without moving the window.
     project: active.project || null,
@@ -2777,5 +2811,5 @@ export function useAgent() {
     changeEffort, changeLongContext,
     stopAgent, backgroundAgent, openAgent, peekAgent, loadEarlier,
     decidePause, stopTeamMessages,
-  };
+  });
 }

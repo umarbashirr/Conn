@@ -222,7 +222,10 @@ export function watchPaneOverlays() {
       syncPaneCover();
     });
   };
-  const obs = new MutationObserver(schedule);
+  // The transcript changes all the time and draws none of the layers inside
+  // itself. Looking anyway laid the whole window out again on each change.
+  const inChat = ({ target }) => target.nodeType === 1 && !!target.closest('[role="log"]');
+  const obs = new MutationObserver((seen) => { if (!seen.every(inChat)) schedule(); });
   obs.observe(document.body, {
     childList: true,
     subtree: true,

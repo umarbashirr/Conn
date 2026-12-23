@@ -26,16 +26,16 @@ export function SourceList({ sources, className }) {
 export function Sources({ sources }) {
   const [open, setOpen] = useState(false);
   return (
-    <div data-sources className="conn-in mt-1 text-xs">
+    <div data-sources className="conn-in text-[13px]">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
-        <ChevronRightIcon className={cn('size-3 shrink-0 text-muted-foreground/50 transition-transform', open && 'rotate-90')} />
+        className="flex items-center gap-1.5 rounded text-fg-3 outline-none hover:text-fg-2 focus-visible:ring-[3px] focus-visible:ring-ring/50">
         Used {sources.length} {sources.length === 1 ? 'source' : 'sources'}
+        <ChevronRightIcon className={cn('-ml-0.5 size-3.5 shrink-0 transition-transform', open && 'rotate-90')} />
       </button>
-      <Fold open={open} className="pt-1 pl-4"><SourceList sources={sources} /></Fold>
+      <Fold open={open} className="pt-1.5"><SourceList sources={sources} /></Fold>
     </div>
   );
 }

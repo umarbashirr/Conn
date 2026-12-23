@@ -29,7 +29,7 @@ export function foldable(item) {
   if (item.kind === 'agent') return item.status !== 'running' && !item.waiting;
   // A call you denied never ran. It folds with the rest, and the line says
   // "Denied" so the refusal is never hidden; open, it is the denied card.
-  if (item.kind === 'perm') return item.decided === 'deny';
+  if (item.kind === 'perm') return item.decided === 'deny' && item.tool !== 'AskUserQuestion';
   if (item.kind !== 'tool') return false;
   // A plan proposed for approval is the thing being asked about.
   if (toolLabel(item.name) === 'ExitPlanMode') return false;
@@ -104,6 +104,7 @@ export function doingNow(items) {
   return [toolTitle(label, it.state), toolSummary(label, it.input || {})].filter(Boolean).join(' ');
 }
 
+// A turn that failed before it said anything still fails under a name.
 const SPEAKS = new Set(['assistant', 'tool', 'reasoning', 'agent', 'plan']);
 
 /* Every turn in the transcript, by the id of the message that opened it
@@ -128,7 +129,7 @@ export function turnFolds(items, { busy = false } = {}) {
       continue;
     }
     byItem.set(it.id, cur.id);
-    if (!cur.head && SPEAKS.has(it.kind)) cur.head = it.id;
+    if (!cur.head && (SPEAKS.has(it.kind) || it.turnError)) cur.head = it.id;
     if (foldable(it) && !asked.has(it.id)) {
       cur.items.push(it);
       cur.ids.add(it.id);

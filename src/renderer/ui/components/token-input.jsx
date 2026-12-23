@@ -24,14 +24,18 @@ const BLOCK = new Set(['DIV', 'P', 'LI', 'BLOCKQUOTE', 'PRE']);
 // The DOM back to a string. Chromium likes to swap the spaces either side of
 // an inline node for non-breaking ones; they go back to ordinary spaces or the
 // agent receives characters nobody typed. A <br> in last place is Chromium's
-// placeholder for an empty final line, never content. A block starts a line of
-// its own, so loose text in front of one ends with a break.
+// placeholder for an empty final line, never content, and so is one with only
+// an empty text node after it, which is what Backspace leaves of the last
+// letter. A block starts a line of its own, so loose text in front of one ends
+// with a break.
 function valueOf(root) {
   let out = '';
+  let final = root.lastChild;
+  while (final?.nodeType === 3 && !final.nodeValue && final.previousSibling) final = final.previousSibling;
   for (const child of root.childNodes) {
     if (child.nodeType === 3) out += child.nodeValue.replace(/\u00a0/g, ' ');
     else if (isToken(child)) out += child.dataset.raw;
-    else if (child.nodeName === 'BR') out += (child === root.lastChild ? '' : '\n');
+    else if (child.nodeName === 'BR') out += (child === final ? '' : '\n');
     else {
       const block = BLOCK.has(child.nodeName);
       if (block && out && !out.endsWith('\n')) out += '\n';

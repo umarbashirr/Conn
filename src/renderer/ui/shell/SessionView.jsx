@@ -2,13 +2,14 @@
    (floating over its top right corner where a column has no room).
    Where it runs, its plan and running work, the MCP servers it has, the files
    it made or changed, its pull requests and open places, and what it has
-   spent against the plan and on its own. It took over from the chat overview
+   spent against the plan and on its own. A section with nothing in it is left
+   out. It took over from the chat overview
    panel, whose sections (chat-overview.jsx) live on here.
 
    Nothing here is new data. The chat publishes its useAgent value to the
    agents store, the plan windows are the rail's meters, the tokens are the
    chat's own usage meter and the files are the overview's list. A field a
-   provider does not report reads "—" rather than a zero that looks measured.
+   provider does not report is left out rather than a zero that looks measured.
 
    Buttons say what they do with `title` rather than a Tooltip, for the reason
    ChangesView gives: the preview is a native view over this document. */
@@ -27,7 +28,7 @@ import { Background, Places, Prs, useOverview } from '@/components/chat-overview
 import { useCatalog } from '../useCatalog';
 import { changedFiles } from '@/lib/overview';
 import { compact, money } from '@/lib/usage';
-import { useTick } from '@/lib/clock';
+import { spell, useTick } from '@/lib/clock';
 import { useProject, shortPath } from '../useProject';
 import { runCommand } from '../../app.js';
 import { project as focus } from '../../project.js';
@@ -38,7 +39,6 @@ import { dismissSessionFloat, sessionFits, sessionFloatOpen, setSessionFits, set
 import { getTeammatesVersion, subscribeTeammates, teammateById } from './teammates-store';
 import { useWorktrees } from './worktrees-store';
 
-const DASH = '—';
 const PLAN_LABEL = { claude: 'Claude', codex: 'Codex' };
 const INSTRUCTIONS = ['CLAUDE.md', 'AGENTS.md'];
 
@@ -254,14 +254,6 @@ function Meter({ w }) {
   );
 }
 
-const duration = (ms) => {
-  const s = Math.round(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ${s % 60}s`;
-  return `${Math.floor(m / 60)}h ${m % 60}m`;
-};
-
 // The turns' own durations, which each provider's result carries, and the one
 // running now. Zero when the chat was reopened from disk: replays have no notes
 // that say how long a turn took.
@@ -282,7 +274,8 @@ function Usage({ agent }) {
   const tokens = (t.input || 0) + (t.output || 0) + (t.cacheRead || 0) + (t.cacheWrite || 0);
   const asked = (t.input || 0) + (t.cacheRead || 0);
   const ms = activeMs(agent);
-  const cost = t.unpriced || !tokens ? DASH : money(t.cost) + (t.estimated ? ' est.' : '');
+  const cost = t.unpriced || !tokens ? '' : money(t.cost) + (t.estimated ? ' est.' : '');
+  if (!session && !weekly && !tokens && !ms) return null;
 
   return (
     <Section
@@ -297,14 +290,12 @@ function Usage({ agent }) {
           See all →
         </button>
       )}>
-      {session || weekly
-        ? [session, weekly].filter(Boolean).map((w) => <Meter key={w.id} w={w} />)
-        : <div className={cn(ROW, 'text-fg-2')}>No plan limits reported for this agent</div>}
-      <div className="px-2 pt-3 pb-0.5 font-medium text-[12px] text-fg-3">This session</div>
-      <Row label="Tokens" value={tokens ? compact(tokens) : DASH} title={tokens ? `${tokens.toLocaleString()} in, out and cache` : undefined} />
-      <Row label="Cache hit" value={asked && t.cacheRead ? `${Math.round((t.cacheRead / asked) * 100)}%` : asked ? '0%' : DASH} />
-      <Row label="Active time" value={ms ? duration(ms) : DASH} />
-      <Row label="Cost" value={cost} />
+      {[session, weekly].filter(Boolean).map((w) => <Meter key={w.id} w={w} />)}
+      {(session || weekly) && (tokens || ms) ? <div className="px-2 pt-3 pb-0.5 font-medium text-[12px] text-fg-3">This session</div> : null}
+      {tokens > 0 && <Row label="Tokens" value={compact(tokens)} title={`${tokens.toLocaleString()} in, out and cache`} />}
+      {asked > 0 && <Row label="Cache hit" value={`${Math.round(((t.cacheRead || 0) / asked) * 100)}%`} />}
+      {ms > 0 && <Row label="Active time" value={spell(Math.round(ms / 1000) * 1000)} />}
+      {cost && <Row label="Cost" value={cost} />}
     </Section>
   );
 }
@@ -349,13 +340,13 @@ const NEEDS_YOU = new Set(['failed', 'needs-auth']);
 // The MCP servers this folder gives a chat, with what the session says of each.
 function Connectors({ onAct }) {
   const catalog = useCatalog();
+  if (!catalog.mcp.length) return null;
   const manage = () => { window.connChat?.customize?.('mcp'); onAct(); };
   return (
     <Section
       title="Connectors"
       slot="connectors"
       action={<button type="button" className="rounded px-1 font-normal text-[13px] text-fg-2 transition-colors hover:text-foreground" onClick={manage}>Manage</button>}>
-      {!catalog.mcp.length && <div className={cn(ROW, 'text-fg-2')}>No MCP servers</div>}
       <Folded slot="connectors" items={catalog.mcp} keep={(m) => NEEDS_YOU.has(m.status)}>{(m) => {
         const [dot, word] = MCP_STATE[m.status] || MCP_STATE.configured;
         return (
@@ -374,9 +365,9 @@ function Connectors({ onAct }) {
 
 function Outputs({ agent, mine }) {
   const files = agent.project ? changedFiles(agent.items, agent.project) : [];
+  if (!files.length) return null;
   return (
     <Section title="Outputs" slot="outputs">
-      {!files.length && <div className={cn(ROW, 'text-fg-2')}>Nothing written yet</div>}
       <Folded slot="outputs" items={files}>{(f) => {
         const Icon = f.added && !f.removed ? FileIcon : FilePenIcon;
         const body = (
@@ -423,7 +414,7 @@ const FLOAT = 'conn-rise absolute right-4 z-20 flex flex-col overflow-hidden rou
 const OWN = '[data-slot=session-float],[data-slot=session-toggle],[data-slot=chat-menu],[data-slot=dropdown-menu-content]';
 
 // The panel's width, and the narrowest chat a docked panel may leave beside it.
-const WIDTH = 360;
+const WIDTH = 320;
 const CHAT_MIN = 480;
 
 /* Whether a docked column fits beside the chat: the row it would sit in is

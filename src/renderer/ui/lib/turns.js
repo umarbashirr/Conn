@@ -1,6 +1,7 @@
 // How the transcript's flat items read as a conversation. No JSX, so plain node
 // checks the same rules the rows are drawn by: scripts/turns-check.mjs.
 import { editHunks, hunkStats } from './diff.js';
+import { permPreview } from './perm-preview.js';
 import { fileOf, toolLabel } from './tools.js';
 
 const isCall = (it) => it?.kind === 'tool';
@@ -29,7 +30,15 @@ const settled = (it) => it.kind === 'perm' && it.decided && !it.answers;
    batch with one step denied reads denied. */
 const ANSWERS = ['deny', 'allow', 'always'];
 
-export function attachPerms(items) {
+export function attachPerms(all) {
+  // A question's card is the question, and its answer after; the call that
+  // asked it would only say its internal name beside them. A card still
+  // waiting shows the command or the change itself, and its row would say the
+  // same thing twice, and "Running" of something nobody has agreed to yet.
+  const stands = (it) => it.kind === 'perm' && it.forId
+    && (it.tool === 'AskUserQuestion' || (!it.decided && !it.batch && permPreview(toolLabel(it.tool), it.input || {})));
+  const asking = new Set(all.filter(stands).map((it) => it.forId));
+  const items = asking.size ? all.filter((it) => !(isCall(it) && asking.has(it.id))) : all;
   const marks = new Map();
   const placed = new Set();
   const place = (row, perm) => {

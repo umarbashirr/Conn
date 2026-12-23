@@ -11,6 +11,16 @@ export const clock = (ms) => {
   return `${Math.floor(s / 60)}:${pad(s % 60)}`;
 };
 
+// How long something took, in words: "0.9s", "42s", "1m 14s", "2h 5m".
+export const spell = (ms) => {
+  if (ms < 9950) return `${(Math.max(0, ms) / 1000).toFixed(1).replace(/\.0$/, '')}s`;
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? `${m}m ${s % 60}s` : `${m}m`;
+  return m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 60)}h`;
+};
+
 // A repaint a second while `live`, and no timer at all when it is not. The
 // count it keeps is thrown away. The point is that whoever called it reads
 // Date.now() again on the way through.

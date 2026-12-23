@@ -61,6 +61,7 @@ import TourLayer from '../tours/TourLayer';
 import { previewOf, subscribeBrowser, getBrowserVersion } from './browser-store';
 import { getVersion, layout, relayoutNow, setLayout, subscribe } from './layout-store';
 import { syncPaneCover, watchPaneOverlays } from './pane-cover';
+import { watchWindowDrag } from './window-drag.js';
 import { ComposerFloat, useComposerFloat } from './composer-float';
 import {
   activateTab,
@@ -533,6 +534,7 @@ export default function Shell() {
   }, [railOpen, rightOpen, full]);
 
   useEffect(() => watchPaneOverlays(), []);
+  useEffect(() => watchWindowDrag(), []);
 
   useEffect(() => {
     document.addEventListener('dblclick', onDragDoubleClick);

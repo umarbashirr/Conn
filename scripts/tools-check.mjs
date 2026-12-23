@@ -168,6 +168,9 @@ const TITLES = [
   ['WebSearch', 'output-available', 'Searched'],
   ['WebFetch', 'input-available', 'Fetching'],
   ['WebFetch', 'output-available', 'Fetched'],
+  // A failed call never claims the work was done, or shows an internal name.
+  ['Bash', 'output-error', 'Command failed'],
+  ['Edit', 'output-error', 'Could not edit'],
 ];
 for (const [label, state, want] of TITLES) assert.equal(toolTitle(label, state), want, `${label} reads "${want}" while ${state}`);
 for (const t of TOOLS) {
@@ -176,7 +179,9 @@ for (const t of TOOLS) {
   }
 }
 for (const label of ['Bash', 'Edit', 'Write', 'WebFetch']) {
-  assert.equal(toolTitle(label, 'output-error'), toolName(label), `a failed ${label} keeps its name instead of a past-tense verb`);
+  const said = toolTitle(label, 'output-error');
+  assert.match(said, /^Could not |failed$/, `a failed ${label} says it did not happen, never a past-tense verb`);
+  assert.notEqual(said, toolName(label), `and not the tool's internal name`);
 }
 assert.equal(toolTitle('ExitPlanMode', 'output-available'), 'Proposed plan', 'a tool with no verb keeps its name');
 assert.equal(toolTitle('create_issue', 'input-available'), 'create_issue', 'an MCP tool with no verb keeps its name');

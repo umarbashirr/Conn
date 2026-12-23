@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { browserSentence, browserShots } from '@/lib/browser-steps';
 import { clipSpans, parseAnsi, plainText } from '@/lib/ansi';
 import { inputFields } from '@/lib/fields';
+import { WORK_BODY, WORK_CLOCK, WORK_ICON, WORK_NEST, WORK_ROW, WorkChevron } from '@/components/work-row';
 import { clock, useTick } from '@/lib/clock';
 import { runSpan, callSpan } from '@/lib/runs';
 import { parseStack } from '@/lib/stacks';
@@ -116,12 +117,12 @@ export function PermMark({ perm }) {
 // What a row opens onto: one raised card, lined up under the tool's name. The
 // fields and steps inside drop their own panel, which would be a second one.
 const TOOL_BODY = cn(
-  'mt-0.5 mb-1.5 ml-[26px] rounded-[10px] bg-raised p-2.5',
+  WORK_BODY, 'rounded-[10px] bg-raised p-2.5',
   '[&_[data-slot=tool-fields]]:bg-transparent [&_[data-slot=tool-fields]]:p-0',
   '[&_[data-slot=batch-steps]]:bg-transparent [&_[data-slot=batch-steps]]:p-0',
 );
 
-export function ToolRow({ name, input, state, at, end, right, thumb = null, defaultOpen = false, title: told = null, children }) {
+export function ToolRow({ name, input, state, at, end, right, thumb = null, defaultOpen = false, title: told = null, bare = false, children }) {
   const [open, setOpen] = useState(defaultOpen);
   // The input arrives after the row does, so a row can turn into a diff a beat
   // later. Follow defaultOpen until the reader takes over.
@@ -147,38 +148,38 @@ export function ToolRow({ name, input, state, at, end, right, thumb = null, defa
   const title = told || toolTitle(name, state);
 
   return (
-    <div className={cn('rounded-[10px]', failed && 'bg-destructive/5')}>
+    <div>
       <Button
         variant="ghost"
         size="sm"
+        aria-expanded={open}
         onClick={() => { touched.current = true; setOpen((v) => !v); }}
-        className="group h-7 w-full justify-start gap-1.5 px-1.5 font-normal">
-        <ChevronRightIcon
-          className={cn('size-3 shrink-0 text-fg-3 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+        className={WORK_ROW}>
         {failed
-          ? <CircleAlertIcon className="size-3.5 shrink-0 text-destructive" />
-          : <Icon className="size-3.5 shrink-0 text-fg-3" />}
+          ? <CircleAlertIcon className={cn(WORK_ICON, 'text-failed')} />
+          : <Icon className={WORK_ICON} />}
         {running
-          ? <Shimmer as="span" className="shrink-0 text-[13px]">{title}</Shimmer>
-          : <span className={cn('shrink-0 text-[13px]', failed ? 'text-destructive' : 'text-fg-2')}>{title}</span>}
+          ? <Shimmer as="span" className="shrink-0">{title}</Shimmer>
+          : <span className={cn('shrink-0', failed ? 'text-failed' : 'text-fg-2')}>{title}</span>}
         {summary && (
-          <span className="truncate font-mono text-fg-3 text-xs">{summary}</span>
+          <span className="min-w-0 truncate font-mono text-fg-3 text-xs">{summary}</span>
         )}
+        <WorkChevron open={open} />
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
           {held >= 2000 && (
-            <span className="conn-in font-mono text-[11px] tabular-nums text-muted-foreground/70">
+            <span className={cn('conn-in', WORK_CLOCK)}>
               {clock(held)}
             </span>
           )}
           {took && (
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground/50">{clock(took)}</span>
+            <span className={WORK_CLOCK}>{clock(took)}</span>
           )}
-          {handedOver && <span className="text-[11px] text-muted-foreground/70">still running when handed over</span>}
+          {handedOver && <span className="text-[12px] text-fg-3">still running when handed over</span>}
           {right}
           {!open && thumb && <Thumb block={thumb} />}
         </span>
       </Button>
-      <Fold open={open} className={TOOL_BODY}>{children}</Fold>
+      <Fold open={open} className={bare ? WORK_BODY : TOOL_BODY}>{children}</Fold>
     </div>
   );
 }
@@ -265,32 +266,30 @@ export function ToolStrip({ items, children }) {
         size="sm"
         onClick={() => { settled.current = true; setOpen((v) => !v); }}
         title={open ? 'Fold these back into one line' : 'Show each call'}
-        className="h-7 w-full justify-start gap-1.5 px-1.5 font-normal">
-        <ChevronRightIcon
-          className={cn('size-3 shrink-0 text-fg-3 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+        aria-expanded={open}
+        className={WORK_ROW}>
         {/* Holds the icon column, so the summary starts where every tool
             name beside it does. A run that is only edits gets the pen, so
             it does not wear the same mark as a run of reads. */}
         {items.every((it) => bucketOf(it) === 'edit')
-          ? <FilePenIcon className="size-3.5 shrink-0 text-muted-foreground/70" />
-          : <ListIcon className="size-3.5 shrink-0 text-muted-foreground/70" />}
-        <span className="truncate text-[13px] text-fg-2">
+          ? <FilePenIcon className={WORK_ICON} />
+          : <ListIcon className={WORK_ICON} />}
+        <span className="min-w-0 truncate text-fg-2">
           {open ? `${items.length} before this` : summarise(items)}
         </span>
         {failed > 0 && (
-          <span className="shrink-0 font-mono text-[11px] text-destructive">
-            {failed} failed
-          </span>
+          <span className="shrink-0 text-failed">{failed} failed</span>
         )}
+        <WorkChevron open={open} />
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
           {total && (
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground/50">{clock(total)}</span>
+            <span className={WORK_CLOCK}>{clock(total)}</span>
           )}
           {!open && shot && <Thumb block={shot} />}
         </span>
       </Button>
 
-      <Fold open={open} className="ml-3 flex flex-col gap-px border-line border-l pl-1.5">{children}</Fold>
+      <Fold open={open} className={WORK_NEST}>{children}</Fold>
     </div>
   );
 }
@@ -306,7 +305,7 @@ export function ShownShot({ block, className }) {
         data-slot="browser-shot"
         title="Open full size"
         onClick={() => setBig(true)}
-        className={cn('mt-1 mb-1.5 ml-[26px] block max-w-[min(470px,calc(100%-26px))] cursor-zoom-in overflow-hidden rounded-[10px] border', className)}>
+        className={cn('mt-1 mb-1.5 ml-[22px] block max-w-[min(470px,calc(100%-22px))] cursor-zoom-in overflow-hidden rounded-[10px] border', className)}>
         <img alt="screenshot" loading="lazy" src={imageSrc(block)} className="block w-full" />
       </button>
       <Dialog open={big} onOpenChange={setBig}>
@@ -336,30 +335,28 @@ export function BrowserStrip({ items, children }) {
   const { thumbs, shown } = browserShots(calls);
 
   return (
-    <div data-slot="browser-strip" className="rounded-md">
+    <div data-slot="browser-strip" data-work>
       <Button
         variant="ghost"
         size="sm"
         onClick={() => { settled.current = true; setOpen((v) => !v); }}
         title={open ? 'Fold these back into one line' : 'Show each step'}
-        className="h-7 w-full justify-start gap-1.5 px-1.5 font-normal">
-        <ChevronRightIcon
-          className={cn('size-3 shrink-0 text-fg-3 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
-        <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground/70" />
+        aria-expanded={open}
+        className={WORK_ROW}>
+        <GlobeIcon className={WORK_ICON} />
         {running
-          ? <Shimmer as="span" className="truncate text-[13px]">{line}</Shimmer>
-          : <span className="truncate text-[13px] text-fg-2">{line}</span>}
-        {failed > 0 && (
-          <span className="shrink-0 font-mono text-[11px] text-destructive">{failed} failed</span>
-        )}
+          ? <Shimmer as="span" className="min-w-0 truncate">{line}</Shimmer>
+          : <span className="min-w-0 truncate text-fg-2">{line}</span>}
+        {failed > 0 && <span className="shrink-0 text-failed">{failed} failed</span>}
+        <WorkChevron open={open} />
         <span className="ml-auto flex shrink-0 items-center gap-1 pl-2">
           {total && !running && (
-            <span className="mr-1 font-mono text-[11px] tabular-nums text-muted-foreground/50">{clock(total)}</span>
+            <span className={cn('mr-1', WORK_CLOCK)}>{clock(total)}</span>
           )}
           {thumbs.map((b, i) => <Thumb key={i} block={b} />)}
         </span>
       </Button>
-      <Fold open={open} className="ml-3 flex flex-col gap-px border-line border-l pl-1.5">{children}</Fold>
+      <Fold open={open} className={WORK_NEST}>{children}</Fold>
       {shown && <ShownShot block={shown} />}
     </div>
   );

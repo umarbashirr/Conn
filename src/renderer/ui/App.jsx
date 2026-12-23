@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useStickToBottomContext } from 'use-stick-to-bottom';
-import { ArrowLeftIcon, ArrowUpCircleIcon, CheckIcon, ChevronRightIcon, CircleCheckIcon, FolderIcon, PinIcon, HistoryIcon, MessagesSquareIcon, PencilIcon, PlusIcon, RepeatIcon, RotateCcwIcon, SquareIcon, Undo2Icon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowUpCircleIcon, CheckIcon, ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, FolderIcon, PinIcon, HistoryIcon, MessagesSquareIcon, PencilIcon, PlusIcon, RepeatIcon, RotateCcwIcon, SquareIcon, Undo2Icon } from 'lucide-react';
 
 import { AgentPeek } from '@/components/agent-peek';
 import { Conversation, ConversationContent, useTurnPin } from '@/components/ai-elements/conversation';
@@ -41,9 +41,13 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 
+import { WORK_CLOCK } from '@/components/work-row';
+import { Spinner as Working } from '@/components/subagent-glyph';
 import { clock, useTick } from '@/lib/clock';
 import { useDictation } from '@/lib/dictation';
 import { editHunks, hunkStats } from '@/lib/diff';
+import { useLiveText } from '@/lib/live-text';
+import { liveView, useSteady } from '@/lib/steady';
 import { permPreview } from '@/lib/perm-preview';
 import { DECISION_CARD, KeyHint, NeedsYou, PermPreview, chipClass } from '@/components/perm-preview';
 import { MemoryLine, MessagedLine, MetaLine, RoutineLine, SeamLine, SkillLine } from '@/components/meta-line';
@@ -234,27 +238,58 @@ function useSettled(on, ms) {
   return at;
 }
 
-// The word on its own was the whole answer for a while, and it is not enough.
-// A shimmer sweeps at the same rate after ninety seconds as after two, so a
-// long tool call and a dead socket look identical, and the person sits there
-// deciding whether to reload. A number that goes up cannot be faked by a stuck
-// render. It waits a couple of seconds first, because a clock reading 0:00 on
-// a wait nobody had noticed yet only invents the worry.
-function ThinkingLine({ since }) {
-  useTick(true);
-  const held = Date.now() - since;
+// A step that is over in a blink would swap the words under the reader's eye
+// several times a second. Each stays up for at least `ms`, and the newest one
+// takes over when that has passed.
+function useSteadyWords(words, ms) {
+  const [shown, setShown] = useState(words);
+  const since = useRef(0);
+  useEffect(() => {
+    if (words === shown) return undefined;
+    const t = setTimeout(() => { since.current = Date.now(); setShown(words); }, shown ? Math.max(0, ms - (Date.now() - since.current)) : 0);
+    return () => clearTimeout(t);
+  }, [words, shown, ms]);
+  return shown;
+}
 
+/* What the agent is doing this moment: the one moving line of a turn, always
+   at the foot of the chat, where the next thing will appear. It names the
+   step ("Running npm test", "Reading index.html") or says "Thinking", and
+   counts once a step has taken a couple of seconds, since a word that only
+   shimmers looks the same after ninety seconds as after two. It steps aside
+   when something else is already moving there: a reply being written, a card
+   waiting on the person, or the step's own row while the turn is open. A
+   click opens the turn's steps. */
+function LiveLine({ items, turn, open, onToggle, blocked }) {
+  const running = open ? null : turn.items.findLast(isRunning);
+  const thought = open ? null : turn.items.findLast((it) => it.kind === 'reasoning' && it.streaming);
+  const last = items[items.length - 1];
+  const writing = last?.kind === 'assistant' && last.streaming;
+  const quiet = blocked || writing || (!running && !thought && !stalled(items));
+  const doing = quiet ? '' : running ? (isBrowser(running) ? browserSentence([running], { running: true }) : doingNow([running])) : 'Thinking';
+  const settledAt = useSettled(!!doing, 400);
+  const words = useSteadyWords(doing, 500);
+  // When this step began: its own time when it has one, else when the words changed.
+  const step = running?.id || thought?.id || last?.id || '';
+  const began = useMemo(() => running?.at || thought?.at || Date.now(), [step, !!running]);
+  useTick(!!doing);
+  if (!doing || !settledAt) return null;
+  const held = Date.now() - began;
+  const slow = running && liveOf(running) && held > LIVE_AFTER_MS ? running : null;
+  const steps = turn.items.length > 0;
   return (
-    <div className="conn-in flex h-7 items-center gap-1.5 px-1.5">
-      {/* Same two columns the tool rows spend on the chevron and the icon,
-          so "Thinking" starts where "Edit" does instead of hanging off the
-          left of the list. */}
-      <span className="w-3 shrink-0" />
-      <span className="w-3.5 shrink-0" />
-      <Shimmer className="text-[13px]">Thinking</Shimmer>
-      {held >= 2500 && (
-        <span className="font-mono text-[11px] tabular-nums text-muted-foreground/70">{clock(held)}</span>
-      )}
+    <div data-live-line data-work className="conn-in flex min-w-0 flex-col">
+      <button
+        type="button"
+        disabled={!steps}
+        title={steps ? (open ? 'Fold the steps' : 'Show each step') : undefined}
+        onClick={onToggle}
+        className="flex h-7 w-fit max-w-full items-center gap-2 text-left text-[13px] enabled:cursor-pointer">
+        <Working className="shrink-0 text-working" />
+        <Shimmer as="span" className="min-w-0 truncate">{words || doing}</Shimmer>
+        {held >= 2500 && <span className={WORK_CLOCK}>{clock(held)}</span>}
+      </button>
+      {slow && <LiveOutput key={slow.id} text={slow.live} />}
     </div>
   );
 }
@@ -396,6 +431,7 @@ export default function App() {
   // the right column's label.
   const teammatesVersion = useSyncExternalStore(subscribeTeammates, getTeammatesVersion, getTeammatesVersion);
   const teammate = teammateById(agent.teammate);
+  const who = useMemo(() => speaker(teammate, agent.provider), [teammate, agent.provider]);
   useEffect(() => { setActiveTeammate(teammate?.id || null); }, [teammate?.id]);
   // The ledger of teammates' messages, which the lines read their state from.
   useEffect(() => { loadTeam(); }, []);
@@ -414,7 +450,7 @@ export default function App() {
   useEffect(() => { setBoard(agent.project, agent.canvas); }, [agent.project, agent.canvas]);
   // Subagents and background shells still running, for the Working pill.
   const working = useMemo(() => backgroundJobs(agent.items).filter(isLive), [agent.items]);
-  const catalog = useCatalog();
+  const catalog = useSteady(useCatalog());
   const project = useProject();
   const { settings, set, reset } = useSettings();
   // A teammate's chat draws as a messenger unless Settings turned it off.
@@ -424,7 +460,7 @@ export default function App() {
   // A project chat a teammate started: its header links back (phase 6c).
   const delegated = !teammate ? delegatedBy({ key: agent.activeKey, head: agent.head }) : null;
   const delegator = delegated ? teammateById(delegated.teammate) : null;
-  const updates = useUpdates();
+  const updates = useSteady(useUpdates());
   const [restartDismissedFor, setRestartDismissedFor] = useState(null);
   const dismissRestart = useCallback(
     () => setRestartDismissedFor(updates.restart.installed),
@@ -886,9 +922,6 @@ export default function App() {
     input.current?.focus();
     return true;
   };
-  // A gap the transcript is not already explaining, once it has lasted long
-  // enough to be a gap rather than the wire.
-  const thinkingSince = useSettled(agent.busy && stalled(agent.items), 400);
   // Any chat, not just the one on screen: a turn running in a background chat
   // is just as real a reason to think before restarting.
   const anyTurnRunning = agent.chats.some((c) => c.busy);
@@ -919,10 +952,10 @@ export default function App() {
   );
 
   // One transcript either way too, drawn in the chat or in the peek.
-  const transcript = (
+  const transcript = useMemo(() => (
     <Conversation className={!empty ? 'min-h-0 flex-1' : peeking ? 'my-auto min-h-0 flex-initial' : 'mt-auto flex-none'}>
       {/* The Working pill stands on the floor, so the last row ends above it. */}
-      <ConversationContent data-chat-column className={cn('mx-auto w-full max-w-[792px] gap-3 pt-5', !empty && working.length ? 'pb-14' : 'pb-6')}>
+      <ConversationContent data-chat-column className={cn('mx-auto w-full max-w-[792px] gap-3 pt-5', !empty && working.length ? 'pb-16' : 'pb-6')}>
         {empty && teammate ? (
           <TeammateWelcome mate={teammate} onPick={(t) => { input.current?.insertText(t); input.current?.focus(); }} />
         ) : empty ? (
@@ -931,12 +964,12 @@ export default function App() {
             {agent.folderless ? 'What is on your mind?' : 'What should change?'}
           </h1>
         ) : (
-          <Transcript key={agent.activeKey} items={agent.items} agent={agent} who={speaker(teammate, agent.provider)} view={view} />
+          <Transcript key={agent.activeKey} items={agent.items} agent={agent} who={who} view={view} />
         )}
-        {messenger && !empty && <WorkAskCards agent={agent} who={speaker(teammate, agent.provider)} />}
-        {messenger
-          ? agent.busy && <TypingBubble avatar={<TeammateAvatar teammate={teammate} size={40} state="working" />} word={agent.busy ? activityOf(agent.items) : PRESENCE_WORD[presence] || 'working…'} since={agent.busy ? agent.startedAt : 0} />
-          : thinkingSince > 0 && <ThinkingLine since={thinkingSince} />}
+        {messenger && !empty && <WorkAskCards agent={agent} who={who} />}
+        {/* Not while a card waits: it is the person's turn, not the bot's.
+            Anywhere else the transcript draws its own live line. */}
+        {messenger && agent.busy && !blockedIn(agent.items) && <TypingBubble avatar={<TeammateAvatar teammate={teammate} size={40} state="working" />} word={agent.busy ? activityOf(agent.items) : PRESENCE_WORD[presence] || 'working…'} since={agent.busy ? agent.startedAt : 0} />}
       </ConversationContent>
       {!empty && <ChatOutline items={agent.items} />}
       {!empty && (
@@ -947,9 +980,9 @@ export default function App() {
       )}
       {stepsOf && <StepsSheet title={stepsOf.title} items={stepsOf.items} agent={agent} Items={Items} onClose={() => setStepsOf(null)} />}
     </Conversation>
-  );
+  ), [agent, empty, teammate, who, view, messenger, presence, peeking, working, stepsOf]);
 
-  const dialogs = (
+  const dialogs = useMemo(() => (
     <>
       <RestartDialog updates={updates} busy={anyTurnRunning} open={restartOpen} onDismiss={dismissRestart} />
       <WhatsNewDialog release={whatsNew} onDismiss={dismissWhatsNew} />
@@ -962,7 +995,8 @@ export default function App() {
       <PipelinesDialog />
       <ScheduleDialog />
     </>
-  );
+  ), [updates, anyTurnRunning, restartOpen, dismissRestart, whatsNew, dismissWhatsNew, agent, catalog, settings, set, reset]);
+  const details = useMemo(() => (empty ? null : <SessionPanel agent={agent} dock top={14} />), [empty, agent]);
 
   // The chat under its header.
   const chat = (
@@ -1052,7 +1086,7 @@ export default function App() {
       {/* The chat, and Session details docked on its right. */}
       <div className="relative flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col">{chat}</div>
-        {!empty && <SessionPanel agent={agent} dock top={14} />}
+        {details}
       </div>
     </div>
   );
@@ -1215,7 +1249,25 @@ function deniedAsCards({ marks, rest }) {
   };
 }
 
-function DeveloperItems({ items, agent, from = 0, fold = false, who = null }) {
+/* The agent as a row reads it: always the chat as it is now, and a new object
+   only when something a row draws from has changed. The rows take it as a prop,
+   so one that has nothing new to say is not drawn again. */
+function useRowAgent(agent, items) {
+  const latest = useRef(agent);
+  latest.current = agent;
+  // Retry is offered on the newest turn only, and a card reads its answer
+  // from the message that gave it.
+  const asked = items.findLast((it) => it.kind === 'user' && !it.parent)?.id;
+  return useMemo(() => liveView(latest), [
+    agent.busy, agent.activeKey, agent.provider, agent.project, agent.session, agent.teammate, agent.segments, asked,
+  ]);
+}
+
+// The rows that are an agent's working: they stand close, like lines of one list.
+const WORK = new Set(['tool', 'reasoning', 'agent', 'plan']);
+
+function DeveloperItems({ items, agent: chat$, from = 0, fold = false, who = null }) {
+  const agent = useRowAgent(chat$, items);
   const { marks, rest: drawn } = useMemo(() => deniedAsCards(attachPerms(items)), [items]);
   // remember and update_memory draw no rows: the Memory line after the turn
   // stands for them (see memoryTurns).
@@ -1227,7 +1279,7 @@ function DeveloperItems({ items, agent, from = 0, fold = false, who = null }) {
   const footers = new Map(turns.flatMap((t, i) => (t.files.length && finished(i) ? [[t.end, t]] : [])));
   const plan = useMemo(() => (fold ? turnFolds(rest, { busy: agent.busy }) : null), [fold, rest, agent.busy]);
   const days = useMemo(() => (fold ? daySeparators(rest) : null), [fold, rest]);
-  // The turns a card is still waiting in: their line says "Blocked".
+  // The turns a card is still waiting in: the live line steps aside for it.
   const blocked = useMemo(() => new Set(plan ? rest.filter((it) => blockedIn([it])).map((it) => plan.byItem.get(it.id)) : []), [plan, rest]);
   // When each turn was asked, for the time beside the agent's name.
   const sentAt = useMemo(() => new Map(rest.filter((it) => it.kind === 'user' && it.sentAt).map((it) => [it.id, it.sentAt])), [rest]);
@@ -1255,12 +1307,13 @@ function DeveloperItems({ items, agent, from = 0, fold = false, who = null }) {
     }
     return out;
   }, [groups, from, plan, opened]);
+  const shown = (it) => it.kind === 'perm' && !!it.forId && calls.has(it.forId);
   // A turn that ended well says how long it took under it. That is detail,
   // so it shows on hover (index.css); a failed turn's line always shows.
   const quietFoot = (it) => it.kind === 'note' && it.ended && !it.error && !it.turnError;
   const row = (it) => (
-    <Row data-turn={it.kind === 'user' ? it.id : undefined} data-turn-foot={quietFoot(it) || undefined}>
-      <Item item={it} agent={agent} mark={marks.get(it.id)} calls={calls} who={who} />
+    <Row data-turn={it.kind === 'user' ? it.id : undefined} data-turn-foot={quietFoot(it) || undefined} data-work={WORK.has(it.kind) || undefined}>
+      <Item item={it} agent={agent} mark={marks.get(it.id)} rowShown={shown(it)} who={who} />
     </Row>
   );
 
@@ -1275,13 +1328,18 @@ function DeveloperItems({ items, agent, from = 0, fold = false, who = null }) {
     return t ? [<TurnMemory key={`${t.id}:memory`} turn={t} teammate={who.teammate} chat={chat} orphans={orphans} />] : [];
   };
 
-  return groups.slice(from).flatMap((g) => [...drawGroup(g), ...memoryAfter(g.run || [g.item])]);
+  const now = agent.busy && plan ? [...plan.turns.values()].at(-1) : null;
+  return [
+    ...groups.slice(from).flatMap((g) => [...drawGroup(g), ...memoryAfter(g.run || [g.item])]),
+    now && <LiveLine key="live-line" items={rest} turn={now} open={opened.has(now.id)} onToggle={() => toggle(now.id)} blocked={blocked.has(now.id)} />,
+  ];
 
   function drawGroup(g) {
     const members = g.run || [g.item];
     const last = members[members.length - 1];
     const turn = footers.get(last.id);
-    const used = sources.get(last.id);
+    // Counted once the turn is over: a number that climbs is not a source list.
+    const used = plan?.turns.get(plan.byItem.get(last.id))?.live ? null : sources.get(last.id);
     const footer = (turn || used) && (
       <>
         {used && <Sources sources={used} />}
@@ -1300,17 +1358,17 @@ function DeveloperItems({ items, agent, from = 0, fold = false, who = null }) {
         if (day) lead.push(<DayLine key={`${it.id}:day`} label={day} />);
         if (t && it.id === t.head && who) lead.push(<TurnHead key={`${t.id}:head`} who={who} at={it.at || sentAt.get(t.id)} />);
         if (t && it.id === t.first) {
-          lead.push(<FoldLine key={`${t.id}:fold`} turn={t} open={opened.has(t.id)} onToggle={() => toggle(t.id)} blocked={blocked.has(t.id)} />);
+          lead.push(<FoldLine key={`${t.id}:fold`} turn={t} open={opened.has(t.id)} onToggle={() => toggle(t.id)} />);
         }
       }
       if (t?.items.length && !opened.has(t.id)) shut = t;
     }
 
     if (shut) {
-      const shown = members.filter((it) => !shut.ids.has(it.id));
+      const left = members.filter((it) => !shut.ids.has(it.id));
       return [
         ...lead,
-        ...shown.map((it) => <Fragment key={it.id}>{row(it)}</Fragment>),
+        ...left.map((it) => <Fragment key={it.id}>{row(it)}</Fragment>),
         ...(footer ? [<Fragment key={`${last.id}:foot`}>{footer}</Fragment>] : []),
       ];
     }
@@ -1321,7 +1379,7 @@ function DeveloperItems({ items, agent, from = 0, fold = false, who = null }) {
       return [...lead, (
         <Fragment key={g.id}>
           <BrowserStrip items={g.run}>
-            {g.run.map((it) => <Item key={it.id} item={it} agent={agent} mark={marks.get(it.id)} calls={calls} who={who} />)}
+            {g.run.map((it) => <Item key={it.id} item={it} agent={agent} mark={marks.get(it.id)} rowShown={shown(it)} who={who} />)}
           </BrowserStrip>
           {footer}
         </Fragment>
@@ -1344,15 +1402,15 @@ function DeveloperItems({ items, agent, from = 0, fold = false, who = null }) {
     const current = g.run[g.run.length - 1];
     return [...lead, (
       <Fragment key={g.id}>
-        <div className="flex flex-col gap-px">
+        <div data-work className="flex flex-col gap-px">
           <ToolStrip items={done.filter((it) => it.kind === 'tool')}>
-            {done.map((it) => <Item key={it.id} item={it} agent={agent} mark={marks.get(it.id)} calls={calls} who={who} />)}
+            {done.map((it) => <Item key={it.id} item={it} agent={agent} mark={marks.get(it.id)} rowShown={shown(it)} who={who} />)}
           </ToolStrip>
           {/* Keyed, so the row the run is currently on is a new element each
               time the run moves on. Without the key React reconciles the next
               tool call into the last one's markup and the reader inherits
               whatever they had opened on the call before. */}
-          <Row key={current.id}><Item item={current} agent={agent} mark={marks.get(current.id)} calls={calls} who={who} /></Row>
+          <Row key={current.id}><Item item={current} agent={agent} mark={marks.get(current.id)} rowShown={shown(current)} who={who} /></Row>
         </div>
         {footer}
       </Fragment>
@@ -1366,7 +1424,8 @@ function DeveloperItems({ items, agent, from = 0, fold = false, who = null }) {
    messages, the teammate's final message of each turn, quiet lines, cards and
    failures. Everything else stays in the transcript, the mirror and the
    Steps sheet of the message it led to. */
-function MessengerItems({ items, agent, from = 0, who }) {
+function MessengerItems({ items, agent: chat$, from = 0, who }) {
+  const agent = useRowAgent(chat$, items);
   const { rest: drawn } = useMemo(() => attachPerms(items), [items]);
   const { rest, memTurns: byLast, ids: allIds } = useMemo(() => memoryTurns(drawn), [drawn]);
   const days = useMemo(() => daySeparators(rest), [rest]);
@@ -1377,7 +1436,7 @@ function MessengerItems({ items, agent, from = 0, who }) {
       switch (r.kind) {
         case 'day': return <DayLine label={r.label} />;
         case 'person': return <UserRow item={r.item} agent={agent} run={r.run} />;
-        case 'bot': return <BotMessage item={r.item} steps={r.steps} who={who} agent={agent} />;
+        case 'bot': return <BotMessage item={r.item} steps={r.steps} who={who} />;
         case 'memory': {
           const orphans = r.turn.final ? { session: agent.session, key: agent.activeKey, ids: allIds } : null;
           return <TurnMemory turn={r.turn} teammate={who?.teammate} chat={chat} orphans={orphans} />;
@@ -1400,7 +1459,11 @@ function MessengerItems({ items, agent, from = 0, who }) {
    the width more than the box. Copy and Steps fade in under it on hover; Steps
    opens the turn's working, read-only, in a sheet, and never puts rows back
    into the stream. */
-function BotMessage({ item, steps, who, agent }) {
+// The steps are gathered afresh each time, and are the same if each one is.
+const sameMessage = (a, b) => a.item === b.item && a.who === b.who
+  && (a.steps || []).length === (b.steps || []).length && (a.steps || []).every((it, i) => it === b.steps[i]);
+
+const BotMessage = memo(function BotMessage({ item, steps, who }) {
   const [hot, bind] = useMountOnHover();
   if (isInternalAnswerArtifact(item.text)) return null;
   const did = (steps || []).some((it) => it.kind === 'tool' || it.kind === 'agent' || it.kind === 'reasoning' || it.kind === 'perm');
@@ -1437,7 +1500,7 @@ function BotMessage({ item, steps, who, agent }) {
       </div>
     </div>
   );
-}
+}, sameMessage);
 
 const OPEN_STEPS = 'conn:open-steps';
 
@@ -1696,7 +1759,7 @@ function DayLine({ label }) {
 
 // Who is speaking and when, once at the top of each turn, as a messenger
 // heads a run of messages from one person.
-function TurnHead({ who, at }) {
+const TurnHead = memo(function TurnHead({ who, at }) {
   return (
     <div data-turn-head className="mt-3 -mb-0.5 flex items-center gap-2 text-[13px]">
       {who.avatar}
@@ -1704,53 +1767,57 @@ function TurnHead({ who, at }) {
       {at > 0 && <span className="text-[12px] text-fg-3 tabular-nums">{clockTime(at)}</span>}
     </div>
   );
-}
+});
 
-const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// Made once: making a formatter costs more than drawing the row it is for.
+const CLOCK_TIME = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
+const clockTime = (ms) => CLOCK_TIME.format(ms);
 
 // How long a command runs before its output opens by itself.
 const LIVE_AFTER_MS = 2000;
 // A command still running that has printed something.
 const liveOf = (item) => !!item.live && item.state === 'input-available';
 
-/* A turn's working, as one quiet line at prose size with a trailing `›`, the
-   way Claude Desktop says it ("Ran 2 commands ›"). Shut, it says how much of
-   what; open, the rows it stands for are drawn under it as they always were,
-   and the line stays as the way to shut them. A live turn says what is running
-   now, with the spinner inline. Status rides on the line in its own tone, so
-   folding never hides it: "Blocked" while a card waits on the person (the card
-   itself always shows, under the line), "Denied" for a call they refused, and
-   the count of calls that failed. A command that is taking its time shows its
-   output under the line as it comes, since the row it belongs to is folded. */
-function FoldLine({ turn, open, onToggle, blocked = false }) {
-  const live = turn.live && turn.items.some((it) => it.kind === 'tool' && (it.state === 'input-streaming' || it.state === 'input-available'));
-  // A turn that only used the browser says what it did there, present tense
-  // for the step still going, with the pictures it took on the line and the
-  // one it ended on drawn under it, since a shut turn hides the rows.
-  const tools = turn.items.filter((it) => it.kind === 'tool' || it.kind === 'agent');
+// Its first letter raised: "run a command" as a card's title.
+const sentence = (s) => s[0].toUpperCase() + s.slice(1);
+
+// A call still going. A subagent's row keeps its call's state after it is done,
+// and has a status of its own.
+const isRunning = (it) => it.kind === 'tool' && (it.state === 'input-streaming' || it.state === 'input-available');
+
+/* What a turn has done so far, as one quiet line ("Read 2 files · ran 1
+   command ›"), smaller and greyer than the answer so the answer is what the
+   eye lands on. Shut, it stands for the rows; open, they are drawn under it
+   as they always were and the line is the way to shut them. It only counts
+   what is finished: what is still going is the live line's to say, at the
+   foot of the chat. Refusals and failures ride on it in their own tone, so
+   folding never hides one. */
+function FoldLine({ turn, open, onToggle }) {
+  const items = turn.live ? turn.items.filter((it) => !isRunning(it) && !it.streaming) : turn.items;
+  // A turn that only used the browser says what it did there, with the
+  // pictures it took on the line and the one it ended on drawn under it,
+  // since a shut turn hides the rows.
+  const tools = items.filter((it) => it.kind === 'tool' || it.kind === 'agent');
   const browsing = tools.length > 0 && tools.every(isBrowser);
-  const doing = live && !browsing && !blocked ? doingNow(turn.items) : '';
-  const slow = !open && live ? turn.items.findLast((it) => liveOf(it) && Date.now() - it.at > LIVE_AFTER_MS) : null;
-  const failed = failedIn(turn.items);
-  const denied = deniedIn(turn.items);
+  const failed = failedIn(items);
+  const denied = deniedIn(items);
   // A turn whose only call was refused names that call, since nothing ran.
-  const refused = turn.items.find((it) => it.kind === 'perm' && it.decided === 'deny');
-  const summary = (browsing ? browserSentence(tools, { running: live }) : activityLine(turn.items))
+  const refused = items.find((it) => it.kind === 'perm' && it.decided === 'deny');
+  const summary = (browsing ? browserSentence(tools) : activityLine(items))
     || (refused ? toolSummary(toolLabel(refused.tool), refused.input || {}) || toolName(toolLabel(refused.tool)) : '');
+  // Nothing done yet but a thought: the live line is saying so.
+  if (!summary || (turn.live && !open && !tools.length && !refused)) return null;
   const { thumbs, shown } = browsing ? browserShots(tools) : { thumbs: [], shown: null };
   return (
-    <div className="flex flex-col">
+    <div data-work className="flex flex-col">
       <button
         type="button"
         data-fold-line={turn.id}
         aria-expanded={open}
-        title={open ? 'Fold the working back into one line' : 'Show each step'}
+        title={open ? 'Fold the steps back into one line' : 'Show each step'}
         onClick={onToggle}
-        className="group/fold flex min-h-7 w-fit max-w-full cursor-pointer items-center gap-2 text-left text-[15px] leading-prose text-fg-2 transition-colors duration-(--dur-fast) hover:text-fg">
-        <span className="min-w-0 truncate">{doing || summary}</span>
-        {doing && summary && <span className="shrink-0 truncate text-fg-3">{summary}</span>}
-        {live && !blocked && <Spinner data-fold-live className="size-3.5 shrink-0 text-fg-3 motion-reduce:animate-none" />}
-        {blocked && <span data-fold-status="blocked" className="shrink-0 text-needs">Blocked</span>}
+        className="group/fold flex min-h-6 w-fit max-w-full cursor-pointer items-center gap-1.5 text-left text-[13px] text-fg-3 transition-colors duration-(--dur-fast) hover:text-fg-2">
+        <span className="min-w-0 truncate">{summary}</span>
         {denied > 0 && <span data-fold-status="denied" className="shrink-0 text-failed">Denied{denied > 1 ? ` ${denied}` : ''}</span>}
         {failed > 0 && <span data-fold-status="failed" className="shrink-0 text-failed">{failed} failed</span>}
         {!open && thumbs.length > 0 && (
@@ -1758,10 +1825,9 @@ function FoldLine({ turn, open, onToggle, blocked = false }) {
         )}
         <ChevronRightIcon
           aria-hidden="true"
-          className={cn('-ml-0.5 size-4 shrink-0 text-fg-3 transition-transform duration-(--dur-fast) group-hover/fold:text-fg-2 motion-reduce:transition-none', open && 'rotate-90')} />
+          className={cn('-ml-0.5 size-3.5 shrink-0 transition-transform duration-(--dur-fast) motion-reduce:transition-none', open && 'rotate-90')} />
       </button>
       {!open && shown && <ShownShot block={shown} className="ml-0" />}
-      {slow && <LiveOutput key={slow.id} text={slow.live} />}
     </div>
   );
 }
@@ -1941,7 +2007,7 @@ function rowProvider(agent, item) {
   return agent.rowProviders?.get(item.id) || agent.provider;
 }
 
-function UserRow({ item, agent, run: place }) {
+const UserRow = memo(function UserRow({ item, agent, run: place }) {
   // A teammate's instructions that rode ahead of this message, as the window
   // sent it or as the transcript stored it. Drawn folded above the bubble;
   // the bubble, an edit and a retry all work on what was typed.
@@ -1968,7 +2034,7 @@ function UserRow({ item, agent, run: place }) {
   const report = splitReport(split.text);
   if (report.report) return <WorkReportRow report={report.report} />;
   return <TypedRow item={item} agent={agent} split={split} run={place} />;
-}
+});
 
 // A message that carries on from the one before sits 2px under it: the
 // chat column's 12px gap less the 10px taken back here.
@@ -2059,7 +2125,7 @@ function TypedRow({ item, agent, split, run }) {
                 <Button type="button" size="xs" disabled={empty || agent.busy} onClick={resend}>Send</Button>
               </div>
             </>
-          ) : <TokenText text={said} />}
+          ) : <TokenText text={said} drawn={images.map((img) => img.name)} />}
           {item.resent && <span className="text-xs opacity-70">{RESENT[item.resent]}</span>}
           {item.undone && <span className="text-xs opacity-70">{undoneCaption(item.undone)}</span>}
         </MessageContent>
@@ -2443,24 +2509,32 @@ function TurnErrorRow({ item, agent }) {
   const left = latest && action === 'wait' && retryAt ? retryAt - Date.now() : 0;
   useTick(left > 0);
   return (
-    <div data-turn-error={kind} role="alert" className="flex flex-col items-start gap-1.5 py-1">
-      <div className="text-[13px] text-destructive">
-        {message.split('`').map((part, i) => (i % 2 ? <code key={i} className="rounded bg-muted px-1 font-mono text-foreground text-xs">{part}</code> : part))}
+    <div data-turn-error={kind} role="alert" className="flex max-w-xl items-start gap-2 rounded-[10px] border border-failed/20 bg-failed/6 px-3 py-2.5 text-[13px]">
+      <CircleAlertIcon aria-hidden="true" className="mt-[3px] size-3.5 shrink-0 text-failed" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="text-fg leading-normal">
+          {message.split('`').map((part, i) => (i % 2 ? <code key={i} className="rounded bg-hover px-1 font-mono text-xs">{part}</code> : part))}
+        </div>
+        {detail && <div className="wrap-anywhere text-fg-3 text-xs">{detail}</div>}
+        {(latest || item.trace) && (
+          <div className="mt-1.5 flex items-center gap-1">
+            {latest && (
+              <Button size="xs" variant="outline" className="rounded-full px-3 font-normal" disabled={agent.busy || left > 0} onClick={() => agent.retryTurn(item.id)}>
+                {left > 0 ? `Retry in ${clock(Math.ceil(left / 1000) * 1000)}` : 'Retry'}
+              </Button>
+            )}
+            {item.trace && <span className={cn('text-xs', !latest && '-ml-3')}><RunTraceButton id={item.trace} /></span>}
+          </div>
+        )}
       </div>
-      {detail && <div className="text-muted-foreground text-xs">{detail}</div>}
-      {item.trace && <div className="-ml-1 text-xs"><RunTraceButton id={item.trace} /></div>}
-      {latest && (
-        <Button size="xs" variant="outline" disabled={agent.busy || left > 0} onClick={() => agent.retryTurn(item.id)}>
-          {left > 0 ? `Retry in ${clock(Math.ceil(left / 1000) * 1000)}` : 'Retry'}
-        </Button>
-      )}
     </div>
   );
 }
 
 function AssistantRow({ item }) {
   const [hot, bind] = useMountOnHover();
-  if (isInternalAnswerArtifact(item.text)) return null;
+  const text = useLiveText(item);
+  if (isInternalAnswerArtifact(text)) return null;
   return (
     <Message from="assistant" aria-busy={item.streaming || undefined} className="conn-pop-bot relative w-full max-w-full" {...bind}>
       {/* No bubble: a long answer with code in it reads better at the full
@@ -2472,7 +2546,7 @@ function AssistantRow({ item }) {
         <MessageResponse
           className={item.streaming ? 'conn-streaming' : undefined}
           isAnimating={item.streaming}>
-          {item.text}
+          {text}
         </MessageResponse>
       </MessageContent>
       {hot && !item.streaming && item.text && (
@@ -2519,7 +2593,7 @@ function HandoffRow({ item, who }) {
   );
 }
 
-function Item({ item, agent, mark, calls, who }) {
+const Item = memo(function Item({ item, agent, mark, rowShown = false, who }) {
   const onDecide = agent.decide;
   // Who the card says is waiting. A subagent's sheet passes no speaker.
   const asker = who?.name || providerLabel(agent.provider);
@@ -2601,6 +2675,7 @@ function Item({ item, agent, mark, calls, who }) {
           state={item.state}
           at={item.at}
           end={item.end}
+          bare
           defaultOpen
           right={(
             <>
@@ -2703,13 +2778,14 @@ function Item({ item, agent, mark, calls, who }) {
           </div>
         );
       }
+      if (item.tool === 'AskUserQuestion') return <MetaLine data-perm-decided={item.decided}>You skipped the question</MetaLine>;
       const what = toolSummary(label, item.input);
       if (item.decided === 'deny') return <DeniedCard label={label} what={what} input={item.input} />;
       const verb = item.decided === 'always' ? 'Always allowed' : 'Allowed';
       return (
         <MetaLine data-perm-decided={item.decided}>
-          {verb}{' '}<span className="font-mono text-fg-2">{toolName(label)}</span>
-          {what && <>{' '}<span className="truncate font-mono">{what}</span></>}
+          {verb}: {plainAsk(item.tool, item.input || {})}
+          {what && <>{' '}<span className="truncate font-mono text-fg-2">{what}</span></>}
         </MetaLine>
       );
     }
@@ -2727,7 +2803,7 @@ function Item({ item, agent, mark, calls, who }) {
         </div>
       );
     }
-    const preview = permPreview(label, item.input || {}, { rowShown: !!item.forId && !!calls?.has(item.forId) });
+    const preview = permPreview(label, item.input || {}, { rowShown });
     return (
       <div
         data-perm-card={item.id}
@@ -2756,10 +2832,10 @@ function Item({ item, agent, mark, calls, who }) {
             </Button>
           )}
           <span id={permTitleId(item.id)} className="text-[14px] text-fg">
-            {item.title || <>Allow <span className="font-mono font-medium">{label}</span>?</>}
+            {item.title || `${sentence(plainAsk(item.tool, item.input || {}))}?`}
           </span>
-          {preview?.kind !== 'command' && (
-            <span className="truncate font-mono text-fg-2 text-xs">
+          {!preview && toolSummary(label, item.input) && (
+            <span className="min-w-0 truncate font-mono text-fg-2 text-xs">
               {toolSummary(label, item.input)}
             </span>
           )}
@@ -2794,12 +2870,12 @@ function Item({ item, agent, mark, calls, who }) {
   }
 
   return (
-    <div className={cn('font-mono text-[11px]', item.error ? 'text-destructive' : 'text-fg-3')}>
+    <div className={cn('text-[12px] first-letter:uppercase', item.error ? 'text-failed' : 'text-fg-3')}>
       {item.text}
       <RunTraceButton id={item.trace} />
     </div>
   );
-}
+});
 
 /* A call you refused stays readable: what it would have run, whole, with a
    way to copy it, and who stopped it. Only a card you answered lands here, so
@@ -2811,8 +2887,8 @@ function DeniedCard({ label, what, input }) {
   return (
     <div data-perm-decided="deny" className="flex max-w-xl flex-col rounded-[10px] border border-line text-[13px]">
       <div className="flex min-w-0 items-center gap-2 px-3 pt-2 pb-1.5">
-        <span className="font-mono text-fg-2">{toolName(label)}</span>
-        {what && <span className="truncate text-fg-3">{what}</span>}
+        <span className="shrink-0 text-fg-2">{sentence(plainAsk(label, input || {}))}</span>
+        {what && what !== body && <span className="min-w-0 truncate font-mono text-fg-3 text-xs">{what}</span>}
       </div>
       <div className="relative mx-3 rounded-md bg-raised">
         <pre className="max-h-48 overflow-auto px-2.5 py-2 pr-8 font-mono text-xs text-fg-2 whitespace-pre-wrap break-all">{body}</pre>

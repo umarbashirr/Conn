@@ -71,7 +71,7 @@ async function main() {
 
     const before = await users();
     const at = await evaluate(s, `(() => {
-      const b = [...document.querySelectorAll('#agent-root [data-turn-error] button')].at(-1);
+      const b = [...document.querySelectorAll('#agent-root [data-turn-error] button')].filter((e) => /^Retry/.test(e.innerText)).at(-1);
       if (!b) return null;
       const r = b.getBoundingClientRect();
       return Math.round(r.x + r.width / 2) + ',' + Math.round(r.y + r.height / 2);

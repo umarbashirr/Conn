@@ -106,7 +106,7 @@ async function checkScreenReaderCues(drive) {
     const bash = await until(async () => (await region()) === 'Permission needed: Bash');
     check('announcer-reads-the-tool-after-a-card-arrives', !!bash, J(await region()));
     check('card-is-a-group', (await card('a1'))?.role === 'group', J(await card('a1')));
-    check('card-is-named-by-its-title', /^Allow\s+Bash\?$/.test((await card('a1'))?.title ?? ''), J(await card('a1')));
+    check('card-is-named-by-its-title', /^Run a command\?$/.test((await card('a1'))?.title ?? ''), J(await card('a1')));
 
     await perm(s, { id: 'a2', tool: 'Edit' });
     await until(async () => (await region()) === 'Permission needed: Edit');

@@ -256,9 +256,12 @@ button:not(:is(#agent-root, #composer-float) button):not([data-slot] button):not
    lives in one rounded sheet inset 8px from the top, right and bottom. The
    ground is a drag handle; the sheet is not, except along its top edge, where
    each header that lands there says so with [data-drag]. Anything you can
-   press inside a drag region is taken back out of it. */
-#shell { background: hsl(var(--ground)); -webkit-app-region: drag; }
-#shell :is(button, input, a, [role="button"], [role="tab"]) { -webkit-app-region: no-drag; }
+   press inside a drag region is taken back out of it. Every rule here waits
+   for [data-window-drag], since the regions slow down every layout while they
+   are on (ui/shell/window-drag.js). */
+#shell { background: hsl(var(--ground)); }
+[data-window-drag] #shell { -webkit-app-region: drag; }
+[data-window-drag] #shell :is(button, input, a, [role="button"], [role="tab"]) { -webkit-app-region: no-drag; }
 #sheet {
   position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column;
   margin: 8px 8px 8px 0;
@@ -266,20 +269,20 @@ button:not(:is(#agent-root, #composer-float) button):not([data-slot] button):not
   border: 1px solid hsl(var(--line));
   border-radius: 14px;
   overflow: hidden;
-  -webkit-app-region: no-drag;
 }
+[data-window-drag] #sheet { -webkit-app-region: no-drag; }
 /* In dark the sheet sits closer to the window's right and bottom edges, a card
    laid on the frame. Its hairline is nearly gone there, so the darker ground
    showing round it is what draws the edge. */
 [data-theme="dark"] #sheet { margin: 8px 4px 4px 0; }
-#sheet [data-drag] { -webkit-app-region: drag; }
-#sheet [data-drag] :is(button, input, textarea, select, a, [role="button"], [role="tab"], [role="combobox"], [contenteditable]) { -webkit-app-region: no-drag; }
+[data-window-drag] #sheet [data-drag] { -webkit-app-region: drag; }
+[data-window-drag] #sheet [data-drag] :is(button, input, textarea, select, a, [role="button"], [role="tab"], [role="combobox"], [contenteditable]) { -webkit-app-region: no-drag; }
 
 /* The computer viewer covers the window, ground and all, so it takes the
    drag back everywhere but its header. */
-[data-slot="computer-viewer"] { -webkit-app-region: no-drag; }
-[data-slot="computer-viewer"] [data-drag] { -webkit-app-region: drag; }
-[data-slot="computer-viewer"] [data-drag] button { -webkit-app-region: no-drag; }
+[data-window-drag] [data-slot="computer-viewer"] { -webkit-app-region: no-drag; }
+[data-window-drag] [data-slot="computer-viewer"] [data-drag] { -webkit-app-region: drag; }
+[data-window-drag] [data-slot="computer-viewer"] [data-drag] button { -webkit-app-region: no-drag; }
 
 /* The window buttons float over the sheet's top right, so whichever header is
    rightmost there leaves them room: the side panel's strip while it is open,
@@ -289,7 +292,7 @@ button:not(:is(#agent-root, #composer-float) button):not([data-slot] button):not
 /* Menus, dialogs and toasts portal to the end of <body>. A drag region under
    one would still take its clicks, and a region marked no-drag later in the
    document is what cuts it back out. */
-:is([data-slot$="-content"], [data-slot$="-overlay"], [data-radix-popper-content-wrapper], [data-sonner-toaster]) { -webkit-app-region: no-drag; }
+[data-window-drag] :is([data-slot$="-content"], [data-slot$="-overlay"], [data-radix-popper-content-wrapper], [data-sonner-toaster]) { -webkit-app-region: no-drag; }
 #sheet[data-right] section#right [data-head-right],
 #sheet:not([data-right]) section#agent [data-head-right] { padding-right: var(--winctl); }
 

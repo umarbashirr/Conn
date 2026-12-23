@@ -72,6 +72,11 @@ check('turns, their fold and who speaks first', () => {
   assert.equal(t1.live, false);
 });
 
+check('a turn that failed before saying anything still has a name over it', () => {
+  const { turns } = turnFolds([user('u1'), { id: 'n1', kind: 'note', ended: true, error: true, turnError: { kind: 'server' } }]);
+  assert.equal(turns.get('u1').head, 'n1');
+});
+
 check('a call a card is still asking about is never folded', () => {
   const input = { file_path: '/src/a.js', old_string: 'a', new_string: 'b' };
   const items = [
@@ -138,6 +143,7 @@ check('a denied call folds and the line says so; a waiting card never folds', ()
   const waiting = { id: 'w', kind: 'perm', tool: 'Bash', forId: 'y' };
   assert.equal(foldable(denied), true, 'a refused call folds with the turn');
   assert.equal(foldable(waiting), false, 'a card waiting on the person');
+  assert.equal(foldable({ ...denied, tool: 'AskUserQuestion' }), false, 'a skipped question is not a denied call');
   assert.equal(foldable({ ...denied, decided: 'allow' }), false, 'an allowed answer is a mark, not a row');
   const items = [user('u1'), tool('a', 'Bash', { input: { command: 'ls' } }), denied, tool('y', 'Bash', { state: 'input-available' }), waiting];
   const { turns } = turnFolds(items, { busy: true });

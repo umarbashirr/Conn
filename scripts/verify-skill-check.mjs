@@ -401,7 +401,7 @@ async function main() {
     await click(c, 'Later').catch(() => {});
     await evaluate(c, `document.querySelector('#agent-root [contenteditable="true"]').focus()`);
     await type(c, 'write notes.txt: from the real cli', { enter: true });
-    const asked = await until(() => evaluate(c, `/Allow Write\\?/.test(document.querySelector('#agent-root').innerText)`), 30000);
+    const asked = await until(() => evaluate(c, `/needs you/.test(document.querySelector('#agent-root').innerText)`), 30000);
     await hover(c, 'Allow');
     check('claude-mode-hover-reaches-the-card', await evaluate(c, `!!document.querySelector('#agent-root button:hover')`), 'nothing under the pointer is hovered');
     if (asked) await click(c, 'Allow');

@@ -64,8 +64,8 @@ export function AgentMeta({ item }) {
   );
 }
 
-// The glyph sits where a tool row has its chevron and icon, so the name starts
-// at the same edge as every tool name.
+// The glyph sits where a tool row has its icon, so the name starts at the same
+// edge as every tool name (work-row.jsx).
 export function AgentRow({ item, onStop, onBackground, onShow }) {
   const running = isLive(item);
   const under = activityOf(item);
@@ -77,8 +77,8 @@ export function AgentRow({ item, onStop, onBackground, onShow }) {
       onClick={() => onShow?.(item)}
       title="Open this agent"
       data-subagent={item.id}
-      className="group/agent h-auto w-full items-start justify-start gap-2 px-2 py-1 text-left font-normal">
-      <span className="grid h-5 w-[26px] shrink-0 place-items-center"><SubagentGlyph item={item} /></span>
+      className="group/agent -mx-1.5 h-auto w-[calc(100%+12px)] items-start justify-start gap-2 px-1.5 py-1 text-left font-normal">
+      <span className="grid h-5 w-3.5 shrink-0 place-items-center"><SubagentGlyph item={item} /></span>
 
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-2">
@@ -97,7 +97,7 @@ export function AgentRow({ item, onStop, onBackground, onShow }) {
         )}
       </span>
 
-      <span className="flex shrink-0 items-center gap-2 pl-2 font-mono text-[11px] text-muted-foreground/75">
+      <span className="flex shrink-0 items-center gap-2 pl-2 text-[12px] text-fg-3">
         <AgentMeta item={item} />
         <AgentActions item={item} onStop={onStop} onBackground={onBackground} />
       </span>

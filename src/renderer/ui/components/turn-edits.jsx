@@ -29,10 +29,18 @@ export function TurnEdits({ turn, transcript }) {
   const removed = files.reduce((n, f) => n + f.removed, 0);
   return (
     <>
-      <div data-turn-edits={turn.userId} className="conn-in mt-1 flex max-w-md flex-col rounded-[10px] border border-line text-xs">
-        <div className="px-3 pt-2 pb-1 text-fg-2 text-[13px]">
+      <div data-turn-edits={turn.userId} className="conn-in mt-1 flex w-full max-w-md flex-col rounded-[10px] border border-line text-xs">
+        {/* The whole tree's diff, not this turn's alone: Changes has no view
+            scoped to a turn. A file below opens this turn's own hunks. */}
+        <button
+          type="button"
+          title="Open the Changes tab"
+          onClick={() => runCommand('changes', true)}
+          className="group/edits flex items-center gap-2 rounded-t-[10px] px-3 pt-2 pb-1 text-left text-[13px] text-fg-2 outline-none hover:text-fg focus-visible:ring-[3px] focus-visible:ring-ring/50">
           Changed {files.length} {files.length === 1 ? 'file' : 'files'}
-        </div>
+          {files.length > 1 && <span className="font-mono text-xs"><Counts added={added} removed={removed} /></span>}
+          <span className="ml-auto text-fg-3 text-xs group-hover/edits:text-fg-2">View changes ›</span>
+        </button>
         <div className="flex flex-col gap-0.5 px-3 pb-2 font-mono">
           {listed.map((f) => (
             <button
@@ -59,16 +67,6 @@ export function TurnEdits({ turn, transcript }) {
             </button>
           )}
         </div>
-        {/* The whole tree's diff, not this turn's alone: Changes has no view
-            scoped to a turn. A file above opens this turn's own hunks. */}
-        <button
-          type="button"
-          title="Open the Changes tab"
-          onClick={() => runCommand('changes', true)}
-          className="flex items-center justify-between gap-2 border-t border-line px-3 py-1.5 text-left text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:ring-[3px] focus-visible:ring-ring/50">
-          View changes
-          <span className="font-mono"><Counts added={added} removed={removed} /></span>
-        </button>
       </div>
       {shown && <FileDialog file={shown} transcript={transcript} onClose={() => setShown(null)} />}
     </>

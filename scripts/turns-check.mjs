@@ -42,7 +42,15 @@ const WAIT = 'mcp__preview__browser_wait';
   ];
   const got = attachPerms(items);
   assert.deepEqual(pairs(got), {}, 'an answered question marks no row');
-  assert.deepEqual(ids(got.rest), ['tq1', 'p3'], 'it keeps its Q/A line');
+  assert.deepEqual(ids(got.rest), ['p3'], 'it keeps its Q/A line, and the call that asked is not a second one');
+}
+
+{
+  const asked = (decided) => [call('te1', 'Bash'), perm('p9', 'Bash', { forId: 'te1', input: { command: 'npm test' }, ...(decided && { decided }) })];
+  assert.deepEqual(ids(attachPerms(asked()).rest), ['p9'], 'a waiting card that shows the command stands for its row');
+  assert.deepEqual(ids(attachPerms(asked('allow')).rest), ['te1'], 'once allowed the row is back and the card is its mark');
+  const plan = [call('tp1', 'ExitPlanMode'), perm('p10', 'ExitPlanMode', { forId: 'tp1' })];
+  assert.deepEqual(ids(attachPerms(plan).rest), ['tp1', 'p10'], 'a card with nothing of its own to show keeps the row that does');
 }
 
 {
@@ -130,7 +138,7 @@ const WAIT = 'mcp__preview__browser_wait';
   ];
   const got = attachPerms(items);
   assert.deepEqual(pairs(got), { tw1: 'b1', tb1: 'p1' }, 'a mixed turn marks the two rows it can');
-  assert.deepEqual(ids(got.rest), ['u1', 'tw1', 'tb1', 'tq1', 'p2', 'p3', 'n1'], 'rest keeps the order it was given');
+  assert.deepEqual(ids(got.rest), ['u1', 'tw1', 'tb1', 'p2', 'p3', 'n1'], 'rest keeps the order it was given');
 }
 
 {

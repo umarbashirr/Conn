@@ -93,7 +93,7 @@ async function main() {
     const docked = () => js(`!!document.querySelector('[data-slot="session-float"][data-docked]')`);
     const st = await until(async () => { const x = await state(); return x.panel && x; }) || await state();
     check('docked-open-by-default', !!st.panel && st.pressed === 'true' && await docked(), J({ panel: st.panel, pressed: st.pressed }));
-    check('sections-in-order', J(st.sections) === J(['environment', 'plan', 'running', 'connectors', 'outputs', 'prs', 'places', 'usage']), J(st.sections));
+    check('sections-in-order', J(st.sections) === J(['environment', 'plan', 'running', 'outputs', 'prs', 'places', 'usage']), J(st.sections));
     check('environment-names-folder-and-branch', /shop/.test(st.text) && /main/.test(st.text), J(st.text));
     check('plan-lists-the-todos', J(st.plan) === J(['completed', 'in_progress', 'pending']) && /Writing notes/.test(st.text), J(st.plan));
     check('places-are-changes-browser-terminal-files-worktrees', J(st.places.map((p) => p.kind)) === J(['changes', 'browser', 'terminal', 'files', 'worktrees']), J(st.places));

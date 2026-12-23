@@ -45,6 +45,9 @@ is(classify.claude({ error: 'server_error', text: DNS_TEXT }), { kind: 'network'
 const odd = classify.claude({ error: 'server_error', text: CUT_TEXT });
 is(odd, { kind: 'unknown', action: 'retry', retryAt: null }, 'claude server error');
 assert.match(odd.message, /response stopped arriving/, 'an unknown error keeps the provider message');
+const down = classify.claude({ error: 'server_error', text: 'API Error: 500 Internal server error' });
+is(down, { kind: 'server', action: 'retry', retryAt: null, detail: 'API Error: 500 Internal server error' }, 'the provider is down');
+assert.match(down.message, /servers had a problem/, 'said in words, with the raw text kept as the detail');
 const bare = classify.claude({ result: { subtype: 'error_during_execution', is_error: true, errors: ['Tool exploded'] } });
 is(bare, { kind: 'unknown', action: 'retry' }, 'claude result errors');
 assert.match(bare.message, /Tool exploded/, 'the result errors are the message');

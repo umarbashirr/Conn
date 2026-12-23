@@ -8,7 +8,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowLeftIcon } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -136,10 +135,6 @@ export function QuestionCard({ input, titleId, name, onAnswer, onSkip }) {
       )}
 
       <div className="pt-3">
-        {/* With several questions the row above already names this one. */}
-        {q.header && questions.length === 1 && (
-          <Badge variant="outline" className="mb-1.5">{q.header}</Badge>
-        )}
         <p className="pb-2.5 text-[14px] leading-snug">{q.question}</p>
 
         {typedOnly ? null : multi ? (

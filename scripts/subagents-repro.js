@@ -262,6 +262,16 @@ async function main() {
 
     const live = (await page.evaluate(tabRows))?.filter((r) => r.state === 'running').map((r) => r.id);
     check('tab-lists-remaining-first', JSON.stringify(live) === JSON.stringify(['toolu_design', 'toolu_audit']), JSON.stringify(live));
+    // An update notice can come up at any time, right over this button.
+    const over = await page.evaluate(() => {
+      const r = document.querySelector('[data-slot="background-stop-all"]').getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      if (top?.closest('[data-slot="background-stop-all"]')) return '';
+      const text = document.body.innerText.match(/[^\n]* is out/)?.[0] || top?.outerHTML.slice(0, 120);
+      [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Later')?.click();
+      return text || 'something';
+    });
+    if (over) { console.log(`put away what covered Stop all: ${over}`); await new Promise((r) => setTimeout(r, 600)); }
     await click(page, '[data-slot="background-stop-all"]');
     const stopped = await until(page, () => !document.querySelector('[data-slot="working-pill"]') || null, null, 3000);
     const calls = await main.run('globalThis.__stopped');

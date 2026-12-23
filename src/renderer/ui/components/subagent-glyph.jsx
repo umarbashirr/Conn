@@ -17,7 +17,7 @@ export function SubagentGlyph({ item, className }) {
       return <Spinner className={cn(item.waiting ? 'text-needs' : 'text-working', className)} />;
     case 'done':
       return isExplore(item)
-        ? <FunnelIcon className={cn(icon, 'text-foreground')} />
+        ? <FunnelIcon className={cn(icon, 'text-muted-foreground')} />
         : <CheckIcon className={cn(icon, 'text-muted-foreground')} />;
     case 'error':
       return <TriangleAlertIcon className={cn(icon, 'text-destructive')} />;

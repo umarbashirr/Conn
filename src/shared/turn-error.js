@@ -16,10 +16,15 @@ const AUTH = /not logged in|unauthori[sz]ed|authenticat|oauth|invalid api key|\/
 const RATE = /rate.?limit|usage limit|session limit|too many requests|quota|\b429\b/i;
 const NETWORK = /EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|can'?t reach|fetch failed|socket hang up/i;
 
+// The provider's own side broke or is full: its status code means nothing to a
+// person, and the only thing to do is wait a little.
+const SERVER = /API Error: 5\d\d|internal server error|bad gateway|service unavailable|overloaded|\b529\b/i;
+
 const sniff = (raw) => {
   if (AUTH.test(raw)) return 'auth';
   if (RATE.test(raw)) return 'rate_limit';
   if (NETWORK.test(raw)) return 'network';
+  if (SERVER.test(raw)) return 'server';
   return 'unknown';
 };
 
@@ -36,6 +41,7 @@ function build(id, kind, raw, { retryAt = null, fallback = '' } = {}) {
     rate_limit: `${name} hit its usage limit. ${retryAt ? `It resets at ${when(retryAt)}.` : 'Retry once it resets.'}`,
     auth: `${name} is not logged in. Run \`${login}\` in a terminal, then retry.`,
     network: `${name} could not reach its servers. Check your connection, then retry.`,
+    server: `${name}'s servers had a problem. Wait a moment, then retry.`,
     unknown: said || fallback || `${name} ended the turn with an error.`,
   }[kind];
   return {

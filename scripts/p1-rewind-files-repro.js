@@ -208,7 +208,7 @@ async function inTheApp() {
       await type(s, text, { enter: true });
     };
     const allow = () => until(async () => {
-      if (!/Allow Edit\?|Allow Write\?|Allow Bash\?/.test(await transcript())) return false;
+      if (!/needs you/.test(await transcript())) return false;
       await click(s, 'Allow');
       return true;
     }, 20000, 250);
