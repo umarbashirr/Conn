@@ -8,7 +8,7 @@ import {
   GlobeIcon, HighlighterIcon, HourglassIcon, InfoIcon, KeyboardIcon, LogsIcon, MonitorSmartphoneIcon,
   MousePointer2Icon, MousePointerClickIcon, MoveVerticalIcon, PanelRightIcon, RotateCwIcon, ScanTextIcon,
   MoveIcon, SearchIcon, ShieldCheckIcon, ShieldXIcon, SparklesIcon, SquareIcon, SquarePlusIcon, SquareTerminalIcon, SquareXIcon, ServerIcon, PlayIcon,
-  TextCursorInputIcon, TextIcon, CodeIcon, UsersIcon, VideoIcon, WrenchIcon,
+  TextCursorInputIcon, TextIcon, CodeIcon, UsersIcon, VideoIcon, WrenchIcon, UploadIcon,
 } from 'lucide-react';
 
 import { Shimmer } from '@/components/ai-elements/shimmer';
@@ -51,6 +51,7 @@ const ICONS = {
   browser_click: MousePointerClickIcon,
   browser_drag: MoveIcon,
   browser_fill: TextCursorInputIcon,
+  browser_upload: UploadIcon,
   browser_type: TextCursorInputIcon,
   browser_press: KeyboardIcon,
   browser_select: ChevronsUpDownIcon,

@@ -14,6 +14,9 @@ const KINDS = new Set(['secret', 'login', 'contact', 'card']);
 // The kinds whose sealed part is a JSON object of fields.
 const FIELDED = new Set(['contact', 'card']);
 const FIELD_MAX = 256;
+// What an agent-usable item is called while its details cannot be opened, and
+// what its file says in the clear at all times.
+const SEALED_NAME = 'Locked item';
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 // Names the agent or Conn itself depends on, which a secret may not replace.
 const RESERVED = /^(PATH|HOME|USER|LOGNAME|SHELL|PWD|TERM|TMPDIR|LANG|NODE_OPTIONS|NODE_PATH|LD_.*|DYLD_.*|CONN_.*|CLAUDE_.*|CODEX_.*|ANTHROPIC_BASE_URL)$/;
@@ -63,6 +66,54 @@ function createVault(dir, safeStorage, platform = process.platform) {
     return record;
   }
 
+  const unseal = (sealed) => safeStorage.decryptString(Buffer.from(sealed, 'base64'));
+  const seal = (text) => safeStorage.encryptString(text).toString('base64');
+
+  /* An agent-usable item's name and meta (a login's site and username, a
+     card's brand and last digits) are sealed like its value: the file says
+     only its kind and which teammates may use it. One saved before that has
+     them in the clear until sealDetails() has been over it. */
+  function detailsOf(record) {
+    if (!record.kind) return { name: record.name };
+    if (!record.details) return { name: record.name, meta: record.meta || {} };
+    if (!available()) return null;
+    try {
+      const { name, meta } = JSON.parse(unseal(record.details));
+      return typeof name === 'string' ? { name, meta: meta || {} } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const recordOf = ({ name, sealed, app, kind, meta, access }) => (kind
+    ? { name: SEALED_NAME, sealed, kind, meta: {}, access, details: seal(JSON.stringify({ name, meta })) }
+    : { name, sealed, ...(app && { app }) });
+
+  /* Seals the details of every item saved before they were. Each is read back
+     through the keyring before its file is replaced, so one that cannot be
+     opened again keeps the file it had. */
+  function sealDetails() {
+    if (!available()) return 0;
+    let done = 0;
+    let folders = [];
+    try { checkDir(dir); folders = fs.readdirSync(dir); } catch { return 0; }
+    for (const id of folders) {
+      if (!ID.test(id)) continue;
+      try {
+        const folder = path.join(dir, id);
+        const was = read(folder);
+        if (!was.kind || was.details) continue;
+        const next = recordOf(was);
+        const back = JSON.parse(unseal(next.details));
+        if (back.name !== was.name || JSON.stringify(back.meta) !== JSON.stringify(was.meta)) continue;
+        write(folder, next);
+        done++;
+      } catch { /* left as it was */ }
+    }
+    if (done) unsealed = null;
+    return done;
+  }
+
   function write(folder, record) {
     const temporary = path.join(folder, `.write-${randomUUID()}`);
     try {
@@ -81,8 +132,11 @@ function createVault(dir, safeStorage, platform = process.platform) {
         const id = folder.name;
         if (!folder.isDirectory() || !ID.test(id)) continue;
         try {
-          const { name, app, kind, meta, access } = read(path.join(dir, id));
-          entries.push({ id, name, ...(app && { app }), ...(kind && { kind, meta, access: access ?? 'all' }) });
+          const record = read(path.join(dir, id));
+          const { app, kind, access } = record;
+          const details = detailsOf(record);
+          if (!details) entries.push({ id, name: SEALED_NAME, kind, meta: {}, access: access ?? 'all', unreadable: true });
+          else entries.push({ id, name: details.name, ...(app && { app }), ...(kind && { kind, meta: details.meta, access: access ?? 'all' }) });
         } catch (err) {
           if (err.code !== 'ENOENT') entries.push({ id, name: 'Unreadable credential', unreadable: true });
         }
@@ -191,8 +245,8 @@ function createVault(dir, safeStorage, platform = process.platform) {
         checkDir(dir);
         temporary = fs.mkdtempSync(path.join(dir, '.new-'));
       }
-      sealed ||= safeStorage.encryptString(secret).toString('base64');
-      write(temporary || target, { name: label, sealed, ...(app && { app }), ...(kind && { kind, meta, access }) });
+      sealed ||= seal(secret);
+      write(temporary || target, recordOf({ name: label, sealed, app, kind, meta, access }));
       if (temporary) fs.renameSync(temporary, target);
       unsealed = null;
       return { entry };
@@ -241,7 +295,7 @@ function createVault(dir, safeStorage, platform = process.platform) {
     if (!available()) return [];
     const opened = [];
     for (const entry of list().entries || []) {
-      if (!entry.kind) continue;
+      if (!entry.kind || entry.unreadable) continue;
       try {
         const { sealed } = read(path.join(dir, entry.id));
         opened.push({ ...entry, value: safeStorage.decryptString(Buffer.from(sealed, 'base64')) });
@@ -287,6 +341,30 @@ function createVault(dir, safeStorage, platform = process.platform) {
       .map(({ value, ...entry }) => entry);
   }
 
+  /* The logins saved for a page's site (or every item of another kind), with
+     whether this chat may use each. For main, which offers the person's own
+     item to them on the card before asking for a new one. */
+  function saved(kind, page, mate) {
+    return items().filter((item) => item.kind === kind && (kind !== 'login' || kinds.sameSite(item.meta.site, page)))
+      .map(({ value, ...entry }) => ({ ...entry, allowed: reaches(entry.access, mate) }));
+  }
+
+  // Lets one more teammate use an item, changing nothing else about it.
+  function share(id, mate) {
+    const item = items().find((i) => i.id === id);
+    if (!item) return { error: MISSING };
+    if (reaches(item.access, mate)) return { entry: { id } };
+    const folder = path.join(dir, id);
+    try {
+      const was = read(folder);
+      write(folder, { ...was, access: mate ? [...new Set([...item.access, mate])] : 'all' });
+      unsealed = null;
+      return { entry: { id } };
+    } catch {
+      return { error: 'Could not share the item.' };
+    }
+  }
+
   // One field of an item, for vault_fill in main. Null when the chat may not
   // use the item or it has no such field.
   function field(id, name, mate) {
@@ -299,7 +377,7 @@ function createVault(dir, safeStorage, platform = process.platform) {
     return fields[name] || null;
   }
 
-  return { list, save, remove, readSecret, envFor, values, fillable, field };
+  return { list, save, remove, readSecret, envFor, values, fillable, field, saved, share, sealDetails, available };
 }
 
 function localRenderer(event, contents, rendererUrl) {

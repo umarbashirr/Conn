@@ -30,6 +30,7 @@ const { createRedactor } = require('./redact');
 const { createOpenRouter, registerOpenRouterIpc } = require('./openrouter');
 const { createGitHubApp, registerGitHubIpc, capabilityMatches, DENIED: GITHUB_DENIED } = require('./github-app');
 const githubTool = require('../shared/github-tool');
+const { createVaultAsk } = require('./vault-ask');
 const vaultTool = require('../shared/vault-tool');
 const vaultKinds = require('../shared/vault-kinds');
 const { createGmailApp, registerGmailIpc, DENIED: GMAIL_DENIED } = require('./gmail-app');
@@ -186,6 +187,8 @@ let openrouter = null;
 // with, and the redactor that keeps their values out of everything Conn shows,
 // sends to the phone or writes down. Both wait for registerIpc too.
 let vault = null;
+// The cards in chats asking the person for something the vault does not have.
+let vaultAsk = null;
 let onePassword = null;
 // Passwords read from 1Password for a fill, hidden like the vault's own.
 const fetchedSecrets = [];
@@ -1057,10 +1060,12 @@ function previewOf(dir, chat = null) {
    page nobody can click to is a page nobody can take back off the agent.
    `activate` is whether that tab comes to the front of its strip: a page the
    main thread opens does, a subagent's waits behind the one the person has. */
-function newTab(dir, chat, { activate = true } = {}) {
+function newTab(dir, chat, { activate = true, mate = false } = {}) {
   const key = dir && open.has(dir) ? dir : focused;
   const tab = `mn${++paneSeq}`;
   const pane = paneOf(tab, { project: key, chat });
+  // One a teammate opened for itself, which is where its pages go.
+  if (mate && pane) panes.get(tab).mate = true;
   send('preview:tab', { project: key, tab, chat, activate });
   return { tab, pane };
 }
@@ -1144,7 +1149,13 @@ const router = createTabRouter({
   ofChat: tabsOfChat,
   defaultTab: (cwd, chat) => previewOf(cwd, chat).tab,
   newTab: (cwd, chat, opts) => newTab(cwd, chat, opts).tab,
+  mateTab: (chat) => tabsOfChat(chat).find((tab) => panes.get(tab).mate) || null,
+  isMateTab: (tab) => !!panes.get(tab)?.mate,
 });
+
+// What a chat's agents were shown of a page is gone from a session that
+// started over or compacted, so the next snapshot is a whole one again.
+const forgetReaders = (chat) => { for (const rec of panes.values()) rec.pane.forgetReader(`${chat}/`); };
 
 // The agent SDK and the MCP server both spawn `node`. A packaged app cannot
 // assume the user has one, so leave a shim at the end of PATH that runs this
@@ -1645,7 +1656,6 @@ function teammateOfChat(chat, resume) {
   return (id && teammates.get(id)) || null;
 }
 
-const PANE_REFUSED = 'Not done: the browser pane is the person\'s own. Open pages in your computer\'s Chromium with computer_open, and look with computer_screenshot.';
 // Whether the chat's teammate has a computer now, which an edit can change
 // under a running session.
 const ownsComputer = (chat) => !!teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.computer;
@@ -1791,18 +1801,21 @@ function teammateLatest() {
 
 // What a session is told about the vault secrets in its environment. Only
 // the names: the values are in the environment and nowhere else.
-function vaultNote(names, fillable, prefix) {
-  if (!names.length && !fillable) return '';
+function vaultNote(names, forms, prefix) {
+  if (!names.length && !forms) return '';
   return [
     names.length ? [
       'These secrets from the Conn vault are set as environment variables for your shell commands:',
       ...names.map(({ env, name }) => `- $${env} (${name})`),
       `Use them by name in commands, such as "$${names[0].env}".`,
     ].join('\n') : '',
-    fillable ? `The person's vault also has logins, contact details or cards you may use in the browser pane. Call ${prefix}vault_list to see them and ${prefix}vault_fill to fill a form with one: you pass element refs, never values, and you never see what was filled.` : '',
-    'Never print, echo, log or write a vault value, never copy one from a screenshot or a page, never put one in a file, a commit or a message, and never ask the person to paste a password, key or card number into the chat.',
+    forms ? `When a page in the browser needs a sign-in, a card, contact details or a one-time code, use the person's Conn vault: ${prefix}vault_list shows what you may use and ${prefix}vault_fill fills it in. If it is not there, ${prefix}vault_request puts a private card in this chat where the person types it. You pass element refs and never see a value.` : '',
+    'Never print, echo, log or write a vault value, never copy one from a screenshot or a page, never put one in a file, a commit or a message, and never ask the person to type a password, code, key or card number into the chat.',
   ].filter(Boolean).join('\n');
 }
+
+// What a teammate is told about the browser it shares a chat's panel with.
+const mateTabsNote = (prefix) => `Your browser pages open in tabs of your own, behind whatever the person is looking at, and sign-ins in them last. ${prefix}browser_show brings the one you are on to the front; use it only when the person should see it.`;
 
 // `chat` is the panel's name for one conversation and outlives the session
 // under it: a chat the panel parked is resumed on the next message, under the
@@ -1839,8 +1852,6 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
 
   const row = rowOf(runs);
   const computer = await offersComputer(teammateOfChat(chat, resume));
-  // A teammate given a computer never drives the person's pane, even while
-  // Docker is down and the computer cannot be offered: it says so instead.
   const ownComputer = !!teammateOfChat(chat, resume)?.computer;
   // Codex reaches the tool through the conn MCP server, so it is told its
   // full name there; Claude's in-process tool and the ACP agents' go bare.
@@ -1876,10 +1887,11 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   const light = runs === 'claude' && !!mate && !mate.fullSetup;
   // The vault's secrets this chat may use, as environment variables.
   const secrets = vault ? vault.envFor(mate?.id) : { env: {}, names: [] };
-  // The vault tools, for a chat with anything to fill or any secret. Agents
-  // other than Claude call them through the conn MCP server, with a key.
-  const fillable = !!vault && (vault.fillable(mate?.id).length > 0 || !!onePassword?.sharedWith(mate?.id));
-  const vaultOn = !!vault && (secrets.names.length > 0 || fillable);
+  // The vault tools, for every chat the vault can work in: one that has
+  // nothing saved yet asks for it. Agents other than Claude call them through
+  // the conn MCP server, with a key.
+  const forms = !!vault?.available();
+  const vaultOn = !!vault && (secrets.names.length > 0 || forms);
   const vaultAccess = vaultOn ? (runs === 'claude' ? 'claude' : randomBytes(32).toString('hex')) : null;
   const agent = row.createSession({
     resume: resume || null,
@@ -1890,12 +1902,10 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // the same way; Claude's in-process session adds it itself, and the ACP
     // agents read it off the conn MCP server.
     instructions: takesInstructions(runs)
-      ? [runs === 'codex' && computer ? computerInstructions('mcp__conn__') : '', teamNote, routinesNote, hireNote, skillsNote, messengerNote, workNote, memoryNote, teammateInstructions(chat, resume), memoryParts.blocks, vaultNote(secrets.names, fillable, runs === 'codex' ? 'mcp__conn__' : '')].filter(Boolean).join('\n\n')
+      ? [runs === 'codex' && computer ? computerInstructions('mcp__conn__') : '', teamNote, routinesNote, hireNote, skillsNote, messengerNote, workNote, memoryNote, teammateInstructions(chat, resume), memoryParts.blocks, mate ? mateTabsNote(own) : '', vaultNote(secrets.names, forms, own)].filter(Boolean).join('\n\n')
       : '',
     computer,
     env: secrets.env,
-    // A teammate with a computer browses there, never in the person's pane.
-    pane: !ownComputer,
     // Its projects' folders, where its writes are refused: a change there
     // goes to a project session (project-guard.js).
     guard: guardOf(chat, resume),
@@ -1909,7 +1919,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     skills: skillsOn ? { save: skillsSave } : null,
     github: !!githubAccess,
     gmail: !!gmailAccess,
-    vault: vaultOn,
+    vault: vaultOn && (mate ? 'loaded' : 'wanted'),
     ...(plugin && { plugins: [plugin] }),
     model: runs === 'claude' && prefs.model === 'default' ? null : prefs.model,
     mode: prefs.mode,
@@ -1932,7 +1942,6 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
       ...(githubAccess?.capability && { CONN_GITHUB_CAPABILITY: githubAccess.capability }),
       ...(vaultAccess && vaultAccess !== 'claude' && { CONN_VAULT_CAPABILITY: vaultAccess }),
       ...(computer ? { CONN_COMPUTER: '1' } : {}),
-      ...(ownComputer ? { CONN_PANE: '0' } : {}),
       ...(teamNote ? { CONN_TEAM: '1', CONN_TEAM_NOTE: teamNoteFor(chat, resume) } : {}),
       ...(routinesNote ? { CONN_ROUTINES: '1', CONN_ROUTINES_NOTE: routinesNoteFor(chat, resume) } : {}),
       ...(hireNote ? { CONN_HIRE: '1', CONN_HIRE_NOTE: hireNoteFor(chat, resume) } : {}),
@@ -1946,7 +1955,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     shared: light ? [] : mcpRegistry.launchList(nodeBin(), bridge?.env()),
     invoke: (tool, args, actor, opts) => (tool === THREAD_ROUTE
       ? threadRead(chat, args).then((result) => (opts?.report ? { result } : result))
-      : tool === vaultTool.LIST || tool === vaultTool.FILL
+      : vaultTool.isRoute(tool)
         ? vaultToolCall(chat, tool, args, { cwd, signal: opts?.signal }).then((result) => (opts?.report ? { result } : result))
       : tool === githubTool.NAME
         ? readAppForChat(chat, 'githubAccess', github, GITHUB_DENIED, githubAccess, args, opts?.signal).then((result) => (opts?.report ? { result } : result))
@@ -1968,9 +1977,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
         ? messengerToolCall(chat, tool, args, opts?.toolUseId).then((result) => (opts?.report ? { result } : result))
       : computerTool(tool)
         ? runComputerTool(chat, tool, args).then((result) => (opts?.report ? { result } : result))
-        : ownsComputer(chat)
-          ? Promise.reject(new Error(PANE_REFUSED))
-          : driveTool(tool, args, { cwd, actor: actorOf(chat, actor), ...opts }).then(redact)),
+        : driveTool(tool, args, { cwd, actor: actorOf(chat, actor), ...opts }).then(redact)),
   });
   agent.provider = runs;
   agent.ownComputer = ownComputer;
@@ -1978,6 +1985,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   agent.vaultAccess = vaultAccess;
   agent.gmailAccess = gmailAccess;
   sessions.set(chat, agent);
+  forgetReaders(chat);
   const tracer = createTracer({ chat, provider: runs, model: () => agent.model, session: () => agent.sessionId });
 
   // A turn ending or the account saying its limits moved: the rail's plan
@@ -1986,6 +1994,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   agent.on('message', (m) => {
     // Before the trace, the teammate's mirror and delegations write it down.
     m = redact(m);
+    if (m?.type === 'system' && m.subtype === 'compact_boundary') forgetReaders(chat);
     // A running command's output so far. Its whole output comes with the
     // call's result, so nothing here keeps it, and it is not worth the
     // phone's data either.
@@ -2134,19 +2143,23 @@ const BRIDGE_ACTOR = Object.freeze({ id: 'bridge', label: 'a terminal agent' });
 /* Every actor is built here. A chat's main thread is one actor whether it runs
    Claude in-process or reached the bridge from a Codex or ACP chat that named
    itself. A Claude subagent is a background actor: its page loads stay off
-   screen. A terminal caller has no chat of its own, so it borrows the one it
-   was matched to and keeps its own name. */
+   screen. A teammate's main thread browses in tabs of its own, quietly too,
+   unless it asks for the panel with browser_show. A terminal caller has no
+   chat of its own, so it borrows the one it was matched to and keeps its own
+   name. */
 function actorOf(chat, raw) {
   if (raw?.id === 'bridge') return { ...BRIDGE_ACTOR, chat };
   if (raw?.id && raw.id !== 'main') return { ...raw, chat, background: true };
-  return { id: `main:${chat}`, label: 'the main thread', chat };
+  const mate = teammateOfChat(chat, sessions.get(chat)?.sessionId || null);
+  return { id: `main:${chat}`, label: mate?.name || 'the main thread', chat, ...(mate && { mate: true }) };
 }
 
 // What the tab tools can do, bound to one call. Each answer carries what
 // browser_state says of a page, url and title, so the agent need not ask twice.
-function tabOps(cwd, actor) {
+function tabOps(cwd, actor, reads = false) {
   const row = (tab) => {
-    const st = panes.get(tab).pane.state();
+    const { pane } = panes.get(tab);
+    const st = pane.guard.scrub(pane.state());
     return {
       id: tab, url: st.url, title: st.title, onScreen: tab === shownTab,
       driver: router.current(actor) === tab ? 'you' : router.driverOf(tab)?.label ?? null,
@@ -2155,13 +2168,13 @@ function tabOps(cwd, actor) {
   const page = (tab) => { const { url, title } = row(tab); return { tab, url, title }; };
   return {
     list: () => ({ current: router.current(actor), tabs: tabsOfChat(actor.chat).map(row) }),
-    open: async (url) => {
+    open: async (url, { outline } = {}) => {
       const tab = router.open(actor, cwd);
       // The load is an ordinary navigate on the tab just pinned: leased,
       // announced and brought forward the same way. A load that failed says
       // so, as navigate's own answer does.
-      const loaded = url ? await driveTool('navigate', { url }, { cwd, actor }) : null;
-      return loaded?.error ? { ...page(tab), error: loaded.error } : page(tab);
+      const loaded = url ? await driveTool('navigate', { url, outline }, { cwd, actor, reads }) : null;
+      return { ...page(tab), ...(loaded?.error && { error: loaded.error }), ...(loaded?.outline && { outline: loaded.outline }) };
     },
     select: (tab) => page(router.select(actor, tab)),
     close: (tab) => {
@@ -2264,12 +2277,33 @@ function launchStop(project, name) {
   return { stopped: name };
 }
 
+/* The files browser_upload may hand a website: ones in the chat's own folder,
+   as the file system has them, so a link in it leads nowhere else. */
+function filesToSend(list, cwd) {
+  const names = Array.isArray(list) ? list : [];
+  if (!names.length || names.some((f) => typeof f !== 'string' || !f)) throw new Error('name at least one file to add');
+  if (!cwd) throw new Error('no project is open to take files from');
+  const root = fs.realpathSync(cwd);
+  const own = path.join(fs.realpathSync(app.getPath('userData')), path.sep);
+  const inside = (dir, file) => file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+  return names.map((name) => {
+    let file;
+    try { file = fs.realpathSync(path.resolve(root, name)); } catch { throw new Error(`there is no file ${name}`); }
+    if (!inside(root, file)) throw new Error(`${name} is outside this chat's folder. Copy it into the folder first.`);
+    // Conn's own data can sit inside a folder as wide as the home folder.
+    if (inside(own, file) && !inside(own, root)) throw new Error(`${name} is Conn's own data and is not sent to websites.`);
+    if (!fs.statSync(file).isFile()) throw new Error(`${name} is not a file`);
+    return file;
+  });
+}
+
 // Permission is already settled by the caller; this never asks. With
 // `report` the answer is { result, caused }: the pane's report of what a
 // page-changing tool left in the console and the network, or null, for the
 // agent's copy of the result. Without it the result is as it always was, for
-// the CLI and anything else reading it.
-async function driveTool(tool, args, { cwd, actor, report = false }) {
+// the CLI and anything else reading it. `reads` is whether the answer goes to
+// an agent that keeps it, which is what a snapshot of only the changes needs.
+async function driveTool(tool, args, { cwd, actor, report = false, reads = report }) {
   if (LAUNCH_TOOLS.has(tool)) {
     send('agent:activity', { tool, args, t: Date.now(), actor, project: cwd || focused, tab: router.current(actor), reveal: false });
     const result = await runTool(tool, args, {
@@ -2290,7 +2324,7 @@ async function driveTool(tool, args, { cwd, actor, report = false }) {
   if (TAB_TOOLS.has(tool)) {
     send('agent:activity', { tool, args, t: Date.now(), actor, project: cwd || focused, tab: router.current(actor), reveal: false });
     const since = Date.now();
-    const result = await runTool(tool, args, { tabs: tabOps(cwd, actor) });
+    const result = await runTool(tool, args, { tabs: tabOps(cwd, actor, report) });
     if (!report) return result;
     // A tab opened on a url loaded a page there, which reports like a navigate.
     const pane = tool === 'tabNew' && args?.url ? panes.get(router.current(actor))?.pane : null;
@@ -2305,7 +2339,7 @@ async function driveTool(tool, args, { cwd, actor, report = false }) {
   try {
     // Reveal a main thread's tab in its own panel. A background chat's panel
     // waits there until the person selects it; it cannot take the window.
-    const wanted = tool === 'navigate' && !actor.background;
+    const wanted = tool === 'navigate' && !actor.background && !actor.mate;
     if (wanted) showPreview(true, cwd, actor.chat, tab);
     const reveal = wanted && tab !== poppedTab;
     send('agent:activity', { tool, args, t: Date.now(), actor, project: cwd || focused, tab, reveal });
@@ -2320,9 +2354,15 @@ async function driveTool(tool, args, { cwd, actor, report = false }) {
     // A tab whose page was discarded while idle loads it again first, so the
     // tool finds the page it left rather than a blank one.
     await panes.get(tab)?.pane.revive();
+    await panes.get(tab)?.pane.vet(tool, args);
+    // Who reads is said here and never by the caller.
+    const ran = tool === 'snapshot' || tool === 'navigate'
+      ? { ...args, reader: reads && actor.id !== 'bridge' ? `${actor.chat}/${actor.id}` : null }
+      : args;
     // Each pane this call touches stays unthrottled while the call runs (and a
     // grace after), so waits and timers on a hidden tab run at full speed.
-    const result = await runTool(tool, args, {
+    const result = await runTool(tool, ran, {
+      files: (list) => filesToSend(list, cwd || focusedCwd()),
       getPane: () => {
         const p = panes.get(tab)?.pane || null;
         if (p && !held.has(p)) { held.add(p); p.hold(); }
@@ -2333,8 +2373,14 @@ async function driveTool(tool, args, { cwd, actor, report = false }) {
     const pane = panes.get(tab)?.pane;
     if (pane && tool === 'setViewport') pane.viewportBy = { id: actor.id, chat: actor.chat };
     if (pane && tool === 'clearViewport') pane.viewportBy = null;
-    if (!report) return result;
-    return { result, caused: pane && CAUSES.has(tool) ? await pane.caused(since, { settle: SETTLES.has(tool) }) : null };
+    // Whatever the vault put in this tab is taken out of what it answers.
+    const said = pane ? pane.guard.scrub(result) : result;
+    if (!report) return said;
+    return { result: said, caused: pane && CAUSES.has(tool) ? pane.guard.scrub(await pane.caused(since, { settle: SETTLES.has(tool) })) : null };
+  } catch (err) {
+    const guard = panes.get(tab)?.pane.guard;
+    if (guard && err?.message) err.message = guard.scrub(err.message);
+    throw err;
   } finally {
     for (const p of held) p.release();
     l.done(tool, actor);
@@ -2419,7 +2465,7 @@ function settleBridge(id, decision, chat = null) {
 
 // The last card in a chat answered: a run waiting in it is running again.
 function settleWaiting(chat) {
-  const left = sessions.get(chat)?.pending?.size || [...bridgePending.values()].some((b) => b.chat === chat);
+  const left = sessions.get(chat)?.pending?.size || [...bridgePending.values()].some((b) => b.chat === chat) || vaultAsk?.waitingIn(chat);
   if (!left) routines.waiting(chat, false);
 }
 
@@ -2428,6 +2474,7 @@ function stopBridgeChat(chat) {
   for (const id of [...bridgePending.keys()]) {
     if (bridgePending.get(id)?.chat === chat) settleBridge(id, 'deny');
   }
+  vaultAsk?.stopChat(chat);
 }
 
 // A card whose caller gave up, or whose batch was stopped, is denied. A batch
@@ -2455,16 +2502,17 @@ function askBridge(chat, tool, args, { reason, signal, batch, app }) {
   });
 }
 
-/* vault_list and vault_fill (docs/plans/vault/plan.md phases 3 and 4). The
-   chat's teammate decides which items it may use, read again on every call
-   so an item deleted or narrowed meanwhile is gone at once. A value goes
-   from the vault into the page and nowhere else: not into the arguments,
-   the approval card or the result. */
+/* vault_list, vault_request and vault_fill (docs/plans/vault/plan.md phases
+   3, 4 and 7). The chat's teammate decides which items it may use, read again
+   on every call so an item deleted or narrowed meanwhile is gone at once. A
+   value goes from the vault, or from the card the person typed it into, to
+   the page and nowhere else: not into the arguments, the approval card or the
+   result. Neither does a username or a card's last digits. */
 const vaultGrants = new Set();
 
 function vaultMateOf(chat) {
   const session = sessions.get(chat);
-  return teammateOfChat(chat, session?.sessionId || session?.resume)?.id;
+  return teammateOfChat(chat, session?.sessionId || session?.resume);
 }
 
 // The vault's own items this chat may fill, then 1Password's.
@@ -2472,36 +2520,24 @@ async function vaultFillable(mate) {
   return [...vault.fillable(mate), ...(onePassword ? await onePassword.items(mate) : [])];
 }
 
+const vaultLine = (item) => `- ${item.id}: ${item.name} (${item.kind === 'login' ? `login for ${item.meta.site}` : item.kind === 'card' ? 'card' : 'contact info'}); fields: ${vaultKinds.FILL_FIELDS[item.kind].join(', ')}`;
+
 async function vaultList(chat) {
   if (!vault) throw new Error('The vault is not open.');
-  const mate = vaultMateOf(chat);
-  const lines = (await vaultFillable(mate)).map((item) => {
-    const what = item.kind === 'login' ? `login for ${item.meta.site}${item.meta.username ? ` as ${item.meta.username}` : ''}`
-      : item.kind === 'card' ? `card, ${item.meta.brand} ending ${item.meta.last4}, expires ${item.meta.exp}`
-        : 'contact info';
-    return `- ${item.id}: ${item.name} (${what}); fields: ${vaultKinds.FILL_FIELDS[item.kind].join(', ')}`;
-  });
+  const mate = vaultMateOf(chat)?.id;
+  const lines = (await vaultFillable(mate)).map(vaultLine);
   const secrets = vault.envFor(mate).names.map(({ env, name }) => `- $${env} (${name})`);
-  if (!lines.length && !secrets.length) return 'Nothing in the vault is shared with this chat. The person adds items in Settings › Vault.';
+  if (!lines.length && !secrets.length) return 'Nothing in the vault is shared with this chat. Open the page that needs something and call vault_request to ask the person for it.';
   return [
-    lines.length ? `Items vault_fill can put into the browser pane:\n${lines.join('\n')}` : '',
+    lines.length ? `Items vault_fill can put into the browser pane:\n${lines.join('\n')}` : 'No logins, cards or contact details yet. vault_request asks the person for one.',
     secrets.length ? `Environment variables your shell commands have (use them by name, never print them):\n${secrets.join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 }
 
-async function vaultFill(chat, args, { cwd, signal } = {}) {
-  if (!vault) throw new Error('The vault is not open.');
-  if (ownsComputer(chat)) throw new Error('vault_fill fills the browser pane, and this teammate browses on its own computer.');
-  const mate = vaultMateOf(chat);
-  const item = (await vaultFillable(mate)).find((i) => i.id === args?.item || i.name === args?.item);
-  if (!item) throw new Error('No vault item by that id is shared with this chat. Call vault_list.');
-  const allowed = vaultKinds.FILL_FIELDS[item.kind];
-  const fields = Object.entries(args?.fields || {});
-  if (!fields.length) throw new Error(`Name at least one field to fill: ${allowed.join(', ')}.`);
-  const wrong = fields.map(([name]) => name).filter((name) => !allowed.includes(name));
-  if (wrong.length) throw new Error(`A ${item.kind} has no ${wrong.join(', ')}. Its fields are ${allowed.join(', ')}.`);
-  if (fields.some(([, ref]) => typeof ref !== 'string' || !ref)) throw new Error('Pass each field\'s element ref from a snapshot.');
-
+/* The page a chat's agent has open, leased while `work` runs on it. `work`
+   gets the pane, the page's site and `where`, which says whose form a field
+   is in. */
+async function onVaultPage(chat, cwd, work) {
   const actor = actorOf(chat);
   const tab = router.tabFor(actor, 'fill', cwd, { pageChange: true });
   const lease = leaseFor(tab);
@@ -2513,20 +2549,105 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
     if (!pane) throw new Error('Open the page in the browser pane first.');
     await pane.revive();
     pane.hold();
-    const page = vaultKinds.siteOf(pane.state().url);
-    if (!page) throw new Error('The page in the browser pane is not a web page vault_fill can fill.');
-    const host = vaultKinds.hostOf(page);
-    const grant = `${chat}\n${item.id}\n${page}`;
-    let reason = null;
-    const lookalike = item.kind === 'login' && !vaultKinds.sameSite(item.meta.site, page);
-    if (item.source === '1password') {
-      // Every 1Password use is the person's to approve.
-      reason = `Fill ${item.name} from 1Password on ${host}.${lookalike ? ` The login is saved for ${vaultKinds.hostOf(item.meta.site)}. Only allow this if it's the same service. A lookalike site could take your password.` : ''}`;
-    } else if (lookalike && !vaultGrants.has(grant)) {
-      reason = `This page is ${host}, but the login was saved for ${vaultKinds.hostOf(item.meta.site)}. Only allow this if it's the same service as the saved site. A lookalike site could take your password.`;
-    } else if (item.kind === 'card' && !vaultGrants.has(grant)) {
-      reason = `Fill your ${item.meta.brand} card ending ${item.meta.last4} on ${host}.`;
+    const site = () => vaultKinds.siteOf(pane.state().url);
+    if (!site()) throw new Error('Open the web page that needs it in the browser pane first.');
+    const where = async (ref) => {
+      const info = await pane.fieldInfo(ref);
+      const at = info.origin === 'null' ? null : vaultKinds.siteOf(info.origin);
+      // A frame with no site of its own (a blank or sandboxed one) belongs to nobody known.
+      if (!at) throw new Error(`The form ${ref} is in has no site of its own, so nothing is filled into it.`);
+      return { ...info, site: at };
+    };
+    return await work({ pane, tab, site, where });
+  } finally {
+    pane?.release();
+    lease.done('fill', actor);
+  }
+}
+
+const NOT_GIVEN = 'The person did not add it. Go on without it or say what you could not do. Do not ask for it in the chat.';
+
+/* The page says whose login is wanted, never the agent, so a page that talks
+   an agent into asking for another site's password gets a card that names the
+   page's own site. The tab is not held while the person types. */
+async function vaultRequest(chat, args, { cwd } = {}) {
+  if (!vault || !vaultAsk) throw new Error('The vault is not open.');
+  if (!vault.available()) throw new Error('This computer\'s keyring is locked or missing, so the vault cannot keep anything. Tell the person to unlock it.');
+  const { kind } = args || {};
+  if (!vaultTool.REQUEST_KINDS.includes(kind)) throw new Error(`kind is one of ${vaultTool.REQUEST_KINDS.join(', ')}.`);
+  const mate = vaultMateOf(chat);
+  const field = typeof args.field === 'string' && args.field ? args.field : null;
+  if (kind === 'code' && !field) throw new Error('Pass field, the ref of the input the code goes into.');
+  const reason = typeof args.reason === 'string' ? args.reason.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  const page = await onVaultPage(chat, cwd, async ({ tab, site, where }) => ({ tab, site: site(), at: field ? (await where(field)).site : site() }));
+  const spec = { chat, kind, site: page.at, reason, teammate: mate ? { id: mate.id, name: mate.name } : null };
+
+  if (kind === 'code') {
+    const answer = await vaultAsk.ask({ ...spec, field });
+    if (!answer) return NOT_GIVEN;
+    if (answer.code) {
+      await onVaultPage(chat, cwd, async ({ pane, tab, site, where }) => {
+        const now = tab === page.tab && site() === page.site ? await where(field).catch(() => null) : null;
+        if (now?.site !== page.at) throw new Error('The page changed while the person was typing, so the code was not entered. Ask again on the page as it is now.');
+        if (now.single) await pane.typeSecret(field, answer.code, { label: 'one-time code', field: 'code' });
+        else await pane.fillSecret(field, answer.code, { label: 'one-time code', field: 'code' });
+        if (typeof args.submit === 'string' && args.submit) await pane.click(args.submit);
+      });
     }
+    return `The code was typed in${args.submit ? ' and submitted' : ''}. It is not shown to you; take a snapshot to see the page.`;
+  }
+
+  const have = [
+    ...vault.saved(kind, page.at, mate?.id),
+    ...(onePassword ? await onePassword.items(mate?.id) : []).filter((i) => i.kind === kind && (kind !== 'login' || vaultKinds.sameSite(i.meta.site, page.at))).map((i) => ({ ...i, allowed: true })),
+  ];
+  const mine = have.filter((i) => i.allowed);
+  const old = args.item ? mine.find((i) => i.id === args.item || i.name === args.item) : null;
+  if (args.item && !old) throw new Error(`No ${kind} by that id is shared with this chat${kind === 'login' ? ` for ${vaultKinds.hostOf(page.at)}` : ''}. Call vault_list.`);
+  if (old?.source) throw new Error(`${old.name} is kept in 1Password. Tell the person to change it there.`);
+  if (!old && mine.length) return `Already in the vault, so nobody was asked. Use vault_fill:\n${mine.map(vaultLine).join('\n')}\nIf the site refuses it, call vault_request again with its id as item.`;
+  const answer = await vaultAsk.ask({
+    ...spec,
+    ...(old && { replace: old, ...(kind === 'login' && { site: old.meta.site }) }),
+    offers: old ? [] : have.filter((i) => !i.allowed),
+  });
+  if (!answer?.item) return NOT_GIVEN;
+  return `The person ${old ? 'changed' : 'added'} it. Use vault_fill with item ${answer.item.id} (${answer.item.name}); fields: ${vaultKinds.FILL_FIELDS[kind].join(', ')}. Its values are not shown to you.`;
+}
+
+async function vaultFill(chat, args, { cwd, signal } = {}) {
+  if (!vault) throw new Error('The vault is not open.');
+  const mate = vaultMateOf(chat)?.id;
+  const item = (await vaultFillable(mate)).find((i) => i.id === args?.item || i.name === args?.item);
+  if (!item) throw new Error('No vault item by that id is shared with this chat. Call vault_list, or vault_request to ask the person for it.');
+  const allowed = vaultKinds.FILL_FIELDS[item.kind];
+  const fields = Object.entries(args?.fields || {});
+  if (!fields.length) throw new Error(`Name at least one field to fill: ${allowed.join(', ')}.`);
+  const wrong = fields.map(([name]) => name).filter((name) => !allowed.includes(name));
+  if (wrong.length) throw new Error(`A ${item.kind} has no ${wrong.join(', ')}. Its fields are ${allowed.join(', ')}.`);
+  if (fields.some(([, ref]) => typeof ref !== 'string' || !ref)) throw new Error('Pass each field\'s element ref from a snapshot.');
+
+  return onVaultPage(chat, cwd, async ({ pane, site, where }) => {
+    const page = site();
+    const places = new Map();
+    for (const [name, ref] of fields) {
+      const at = await where(ref);
+      // Anywhere else it would be on show: a comment box, a search field.
+      if (name === 'password' && !at.password) throw new Error(`${ref} is not a password field, so the password was not put there.`);
+      places.set(name, at.site);
+    }
+    // Whose forms these are: the page's own, or a frame's inside it.
+    const sites = [...new Set(places.values())];
+    const frames = sites.filter((s) => s !== page);
+    const host = `${vaultKinds.hostOf(page)}${frames.length ? ` (in a form from ${frames.map(vaultKinds.hostOf).join(', ')})` : ''}`;
+    const grant = [chat, item.id, page, ...sites.sort()].join('\n');
+    const strange = item.kind === 'login' ? sites.find((s) => !vaultKinds.sameSite(item.meta.site, s)) : null;
+    const lookalike = strange ? `This form is from ${vaultKinds.hostOf(strange)}, but the login was saved for ${vaultKinds.hostOf(item.meta.site)}. Only allow this if it's the same service as the saved site. A lookalike site could take your password.` : null;
+    let reason = null;
+    // Every 1Password use is the person's to approve.
+    if (item.source === '1password') reason = [`Fill ${item.name} from 1Password on ${host}.`, lookalike].filter(Boolean).join(' ');
+    else if (lookalike && !vaultGrants.has(grant)) reason = lookalike;
+    else if (item.kind === 'card' && !vaultGrants.has(grant)) reason = `Fill your ${item.meta.brand} card ending ${item.meta.last4} on ${host}.`;
     if (reason) {
       const ok = await askBridge(chat, vaultTool.FILL, { item: vaultKinds.describe(item), page: host, fields: fields.map(([name]) => name) }, {
         reason, signal,
@@ -2536,19 +2657,22 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
         app: { title: `Use ${item.name} on ${host}?`, name: 'Vault', always: () => { if (item.source !== '1password') vaultGrants.add(grant); } },
       });
       if (!ok) throw new Error(`The person did not allow ${item.name} on ${host}.`);
-      if (vaultKinds.siteOf(pane.state().url) !== page) throw new Error('The page changed while waiting, so nothing was filled.');
     }
-    const filled = [];
     const external = item.source === '1password' ? await onePassword.fields(item.id, mate) : null;
     if (item.source === '1password' && !external) throw new Error('1Password is no longer shared with this chat.');
     if (external?.password) {
       fetchedSecrets.push({ name: item.name, value: external.password });
       if (fetchedSecrets.length > 200) fetchedSecrets.shift();
     }
+    const filled = [];
     for (const [name, ref] of fields) {
       const value = external ? external[name] : vault.field(item.id, name, mate);
       if (!value) continue;
-      await pane.fill(ref, value);
+      // Asked again at the last moment: the page may have moved on meanwhile.
+      if (site() !== page || (await where(ref)).site !== places.get(name)) {
+        throw new Error(`The page changed, so ${filled.length ? 'the rest was not' : 'nothing was'} filled.`);
+      }
+      await pane.fillSecret(ref, value, { label: `${item.name} ${name}`, field: name });
       filled.push(name);
     }
     if (!filled.length) throw new Error(`${item.name} has none of those fields saved.`);
@@ -2558,14 +2682,12 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
       submitted = true;
     }
     return `Filled ${filled.join(', ')} from ${item.name} on ${host}${submitted ? ', then clicked submit' : ''}. The values are not shown to you; take a snapshot to see the page.`;
-  } finally {
-    pane?.release();
-    lease.done('fill', actor);
-  }
+  });
 }
 
 function vaultToolCall(chat, tool, args, opts) {
-  return tool === vaultTool.LIST ? vaultList(chat) : vaultFill(chat, args, opts);
+  if (tool === vaultTool.LIST) return vaultList(chat);
+  return tool === vaultTool.REQUEST ? vaultRequest(chat, args, opts) : vaultFill(chat, args, opts);
 }
 
 function appAccessFor(app, mate, provider) {
@@ -2600,7 +2722,7 @@ async function readAppForChat(chat, key, app, denied, access, args, signal) {
    rather than guessed at. No name is a terminal, which drives the chat on
    screen as it always has. */
 async function runBridgeTool(tool, args, from, named = null, { report = false, signal = null, ask = false, batch, claudeCode = false, githubCapability, gmailCapability, vaultCapability } = {}) {
-  if (tool === vaultTool.LIST || tool === vaultTool.FILL) {
+  if (vaultTool.isRoute(tool)) {
     const access = named && sessions.get(named)?.vaultAccess;
     if (!capabilityMatches(access, vaultCapability)) throw new Error('This chat has no vault access.');
     const result = await vaultToolCall(named, tool, args, { cwd: chatProjects.get(named) || from, signal });
@@ -2722,13 +2844,6 @@ async function runBridgeTool(tool, args, from, named = null, { report = false, s
     return report ? { result, caused: null } : result;
   }
   if (named && !chatProjects.has(named)) throw new Error(`no chat ${named} in this window`);
-  // The pane is the person's browser. A teammate with a computer is offered
-  // none of its tools; a call that arrives anyway (an old server, a guess)
-  // is refused, pointing at its own browser.
-  // Read off the chat's teammate, not its session: a parked chat has none.
-  if (named && ownsComputer(named)) {
-    throw new Error(PANE_REFUSED);
-  }
   const chat = named || chatForTool(from);
   // Each step comes back through here under its own route, so it is judged,
   // asked about and leased exactly as the same call made alone would be.
@@ -3160,7 +3275,7 @@ phoneTeam = createPhoneTeam({
       : { chat: null, session: null, project: mate?.dir || null };
   },
   headChat: (head, mate) => phoneHeadChat(head, mate),
-  stillPending: (chat, id) => !!sessions.get(chat)?.pending?.has?.(id) || bridgePending.has(id),
+  stillPending: (chat, id) => !!sessions.get(chat)?.pending?.has?.(id) || bridgePending.has(id) || !!vaultAsk?.has(id),
   openCards: () => actions.list({ state: 'open' }),
   teammates: () => teammates.list(),
   teammateTags: () => Object.entries(chatTeammates.all()).map(([head, v]) => ({ head, ...v })),
@@ -4120,6 +4235,9 @@ function deliverDecision({ chat, id, decision, input, from = null }) {
   const owner = windowChatOf(chat);
   if (typeof owner !== 'string' || !owner) return false;
   if (settleBridge(id, decision, owner)) return true;
+  // What the vault asked for is typed into the card in this window. From
+  // anywhere else it can only be turned down.
+  if (vaultAsk?.has(id)) return decision === 'deny' && vaultAsk.refuse(id, owner);
   const ok = sessions.get(owner)?.decide(id, decision, input) === true;
   if (ok) settleWaiting(owner);
   // The window draws its own answers; one from the phone or an overlay it
@@ -4703,9 +4821,34 @@ function registerIpc() {
   const contents = () => win?.webContents;
   const rendererUrl = pathToFileURL(RENDERER_FILE).href;
   registerVaultIpc(ipcMain, vault, contents, rendererUrl);
+  // Items saved before their names and usernames were encrypted are now.
+  vault.sealDetails();
+  vaultAsk = createVaultAsk({
+    vault,
+    // This goes to the phone and the overlays as well as the window, so it
+    // says what is wanted and never what the person has. The window reads the
+    // rest with vault:card.
+    show: ({ id, chat, kind, host, reason }) => {
+      routines.waiting(chat, true);
+      const what = { login: 'your login', card: 'a card', contact: 'your contact details', code: 'a one-time code' }[kind];
+      send('agent:permission', {
+        chat, id, tool: vaultTool.REQUEST, input: { kind, host },
+        title: `Add ${what} for ${host}`,
+        reason: [reason, 'Type it into the card in Conn on your computer. It is encrypted, and the agent never sees it.'].filter(Boolean).join(' '),
+        agent: { id: 'bridge', label: 'Vault' },
+      });
+    },
+    settled: ({ chat, id, decision }) => {
+      send('agent:decided', { chat, id, decision });
+      settleWaiting(chat);
+      phoneTeam?.dirty();
+    },
+  });
   onePassword = createOnePassword({ file: path.join(app.getPath('userData'), 'apps', '1password.json'), vault, run: runOp });
   const vaultHandle = (name, action) => ipcMain.handle(`vault:${name}`, (event, input) => (
     localRenderer(event, contents(), rendererUrl) ? action(input) : { error: 'The vault is only available in Conn Settings.' }));
+  vaultHandle('card', (id) => vaultAsk.card(id));
+  vaultHandle('provide', (input) => vaultAsk.provide(input));
   // CSV import: the file is picked and read here, and never sent to the window.
   vaultHandle('importCsv', async ({ access } = {}) => {
     const picked = await dialog.showOpenDialog(win, {

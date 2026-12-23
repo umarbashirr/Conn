@@ -231,14 +231,21 @@ the conversation list, or **New → New teammate**.
   to that agent, so it is off by default.
 - **Skills.** A teammate can save a procedure it worked out as a Conn skill and use it again later.
   Skills live in Conn's own library (Marketplace → Skills), not in each CLI's.
-- **A computer.** With Docker installed, a teammate gets a Linux desktop to work on, shown in Conn.
+- **The browser.** A teammate opens websites in Conn's browser, in background tabs of its own, and never
+  replaces the page you have open. The tabs are in the browser pane of its chat, where you can watch.
+- **A computer.** Off unless you turn it on, for work that needs a desktop app rather than a website.
+  With Docker installed, a teammate gets a Linux desktop to work on, shown in Conn.
   **Watching** lets you look while it works, and **Take control** pauses it until you hand back. By
   default the team shares one computer, with a folder for each teammate; Settings → Computer and
   Docker gives each teammate its own.
 - **Apps and the Vault.** Marketplace → Apps connects **GitHub** (read issues and pull requests from
   one repository) and **Gmail** (search and read one mailbox, read-only), and you choose which
   teammates may use each. Secrets go in the **Vault** (Settings → Vault), encrypted with the
-  system's credential storage, and never into prompts. In 0.25 GitHub connects with a token from
+  system's credential storage, and never into prompts. When a teammate reaches a sign-in, a payment
+  form or a one-time code, it uses what the Vault has. If the Vault has nothing for that site, a card
+  in the chat asks you to type it there: it goes to the Vault encrypted, the teammate gets only the
+  item's name, and Conn fills the page. While a page holds something from the Vault, the agent cannot
+  run scripts on it or read its HTML. In 0.25 GitHub connects with a token from
   the Vault and Gmail with your own Google OAuth client; browser sign-in comes later.
 
 ## The agent panel
@@ -668,7 +675,8 @@ outside those terminals can reach the tool routes without that token.
 - Started from a desktop launcher, an app inherits a PATH with none of your own directories on it, so
   an MCP server configured as a bare command name would fail to start. The app asks your login shell
   for its PATH once at startup and hands that to the agent and to its servers.
-- Cross-origin iframes appear in snapshots but their contents cannot be read.
+- A file field inside an iframe from another site cannot be filled by an agent, and `evaluate` and `html`
+  read the page itself, not such an iframe.
 - `screenshot --full`, viewport emulation and `record` go through CDP, and none works while DevTools
   is open, since only one debugger can attach at a time.
 - A chat started outside Conn in Cursor, Grok, OpenCode or Copilot can take up to ten minutes to show

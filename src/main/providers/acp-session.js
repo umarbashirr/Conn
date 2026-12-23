@@ -142,7 +142,7 @@ function callInput(update) {
    only (teammates phase 3), and so are the routine tools (phase 4) and the
    memory tools (phase 5), the skill tools (phase 6) and the history tools
    (phase 5b). */
-const OWN_NAME = /^(?:mcp__conn__|conn-|conn_)((?:browser|computer)_\w+|message_teammate|create_routine|list_routines|update_routine|create_teammate|remember|update_memory|list_memories|list_skills|read_skill|save_skill|search_history|read_history|work|ask_person|start_project_work|project_work_status|stop_project_work|github_read|gmail_read|vault_list|vault_fill)$/;
+const OWN_NAME = /^(?:mcp__conn__|conn-|conn_)((?:browser|computer)_\w+|message_teammate|create_routine|list_routines|update_routine|create_teammate|remember|update_memory|list_memories|list_skills|read_skill|save_skill|search_history|read_history|work|ask_person|start_project_work|project_work_status|stop_project_work|github_read|gmail_read|vault_list|vault_request|vault_fill)$/;
 const HOST_KINDS = new Set(['execute', 'edit', 'delete', 'move']);
 function ownTool(call) {
   const kind = call?.kind || call?._meta?.['x.ai/tool']?.kind;
@@ -258,7 +258,7 @@ function optionFor(options, decision) {
 }
 
 class AcpSession extends EventEmitter {
-  constructor({ spec, cwd, resume, model, mode, effort, bridgeEnv, env, mcp, shared, pane, guard, bot }) {
+  constructor({ spec, cwd, resume, model, mode, effort, bridgeEnv, env, mcp, shared, guard, bot }) {
     super();
     this.spec = spec;
     this.cwd = cwd;
@@ -270,7 +270,6 @@ class AcpSession extends EventEmitter {
     // Vault secrets for this chat, in the agent's own environment.
     this.env = env || {};
     this.mcp = mcp || null;
-    this.pane = pane;
     // A teammate's projects' folders, where it may not write (project-guard.js).
     this.guard = Array.isArray(guard) ? guard : [];
     this.shared = shared || [];
@@ -288,9 +287,7 @@ class AcpSession extends EventEmitter {
     this.block = null;
     // Browser instructions ride ahead of the first turn only, the same way
     // Codex puts them on thread/start.
-    // A teammate with a computer is offered no pane tools (`pane: false`),
-    // so it hears nothing about the pane either.
-    this.preface = this.mcp && this.pane !== false ? ACP_INSTRUCTIONS : null;
+    this.preface = this.mcp ? ACP_INSTRUCTIONS : null;
     this.modes = [];
     this.config = [];
     this.startedAt = 0;

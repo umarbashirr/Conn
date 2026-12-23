@@ -135,13 +135,12 @@ const LOOKS = new Set(['computer_screenshot']);
 function computerInstructions(prefix = '') {
   const n = (name) => `${prefix}${name}`;
   return [
-    'You have your own Linux computer, a desktop the person can watch: Chromium, a terminal and a file manager.',
-    'Do web tasks there, in its Chromium, where sign-ins persist between sessions: signing in, filling in forms, research.',
+    'You have your own Linux computer, a desktop the person can watch, for work that needs a desktop app.',
+    'Do web tasks in the browser_* tools instead: they are faster, and the person\'s vault fills sign-ins there and not on the computer.',
     `Your folder is shared with it under /workspace, and ${n('computer_exec')} starts in it; keep the files you make there.`,
     `Use ${n('computer_screenshot')} to look before you click (coordinates are its screen pixels), and again after each meaningful step.`,
     'Ask the person before paying for anything or doing anything that cannot be undone.',
     'If a computer tool says the person has control, or that another teammate is using the computer, wait and try again.',
-    'The browser pane beside this chat is the person\'s own, and you have no tools for it: every page you open, including a local dev server, goes in your computer\'s Chromium.',
   ].join(' ');
 }
 const COMPUTER_INSTRUCTIONS = computerInstructions();

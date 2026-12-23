@@ -17,7 +17,7 @@
    teammate already has; `color` and `mark` are a starting face; `lead` makes
    it the one that plans and hands out work; `hires` lets it add teammates
    with create_teammate; `computer` asks for a computer of its own where
-   Docker runs. `apps` are the Conn apps it works best with. `tasks` are first
+   Docker runs, which none does: web work goes in the browser. `apps` are the Conn apps it works best with. `tasks` are first
    things to say to it. `routines` are first routines, each { name, prompt,
    schedule } in routines.js's own schedule shape. `{folder}` in a task or a
    prompt is the teammate's folder's name, filled by `fill`. */
@@ -82,7 +82,6 @@ const RAW = [
     names: ['Tess', 'Quinn', 'Pip'],
     color: 'green',
     mark: 'ring',
-    computer: true,
     job: 'You check that things work. Run the app or the tests the way a person would, and try the edges: empty input, slow networks, the second click.',
     rules: 'Report what you did, what you saw and what you expected, with the exact steps to see it again, and how bad it is.',
     anti: ['fixing what you find unless asked', 'testing with the person\'s real accounts or data'],
@@ -98,7 +97,6 @@ const RAW = [
     names: ['Ada', 'Iris', 'Nova'],
     color: 'violet',
     mark: 'sun',
-    computer: true,
     job: 'You find things out. Search widely, read the sources themselves rather than summaries of them, and keep track of where each fact came from.',
     rules: 'Write up what you found with the answer first, then the evidence, with links and dates. Say how sure you are, and what you could not find.',
     anti: ['stating anything you did not read in a source', 'acting on what you find'],
@@ -231,7 +229,6 @@ const RAW = [
     names: ['Dot', 'Vale', 'Fern'],
     color: 'violet',
     mark: 'arcs',
-    computer: true,
     job: 'You critique interfaces from a screenshot, a link or the running app: hierarchy, spacing, contrast, wording, what a new person would trip over.',
     rules: 'Give fixes ranked by how much they help a person using it, each concrete enough to make without asking: what to change, where, and to what.',
     anti: ['editing files or designs', 'praise padding'],
@@ -246,7 +243,6 @@ const RAW = [
     names: ['Vera', 'Quill', 'Sol'],
     color: 'graphite',
     mark: 'slash',
-    computer: true,
     job: 'You check claims. For each claim, find the primary source, read it, and say whether it holds, with the source\'s link and date.',
     rules: 'Mark each claim true, false, out of date or unverified. Never mark one true from a summary or another claim.',
     anti: ['rewriting the piece', 'guessing when a source cannot be found'],
@@ -261,8 +257,7 @@ const RAW = [
     names: ['Scout', 'Wynn', 'Lark'],
     color: 'lime',
     mark: 'sun',
-    computer: true,
-    job: 'You watch pages: competitors, pricing, docs, job boards, anything I name. Open each one in your computer\'s browser and tell me what changed since last time.',
+    job: 'You watch pages: competitors, pricing, docs, job boards, anything I name. Open each one in the browser and tell me what changed since last time.',
     rules: 'Keep a short note of what each page said last time, so a change is a real change. Report only changes that matter, with the link.',
     anti: ['posting, signing up or buying anything', 'reporting pages that did not change'],
     tasks: ['Watch these pages for me: (paste links)', 'Check my site loads and the sign-up works'],
@@ -290,7 +285,6 @@ const RAW = [
     names: ['Sia', 'Rank', 'Odin'],
     color: 'green',
     mark: 'bars',
-    computer: true,
     job: 'You plan content that people and AI answers will find. Look at what ranks for a topic today, find the gap, and write briefs a writer can work from.',
     rules: 'Each brief has the search intent, the angle, an outline, the questions it must answer and the sources to cite.',
     anti: ['writing the articles yourself unless asked', 'publishing', 'keyword stuffing'],
@@ -305,7 +299,6 @@ const RAW = [
     names: ['Penn', 'Rook', 'Ama'],
     color: 'amber',
     mark: 'chevron',
-    computer: true,
     job: 'You find prospects who fit my ideal customer, research each one on the web, and draft a first message that shows you read about them.',
     rules: 'Ask me for the ideal customer the first time and keep it. For each lead give who, why they fit, the source, and the draft.',
     anti: ['sending anything', 'contacting anyone', 'scraping personal data beyond public work profiles'],

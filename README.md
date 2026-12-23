@@ -23,7 +23,8 @@ Conn runs the agent CLI you already have, with its own login. No API key and no 
 - **Routines.** Weekdays at 9:00, every Friday, or whenever you press Run now. Keep Conn in the tray and they run while the window is closed.
 - **A team, not a single agent.** Teammates message each other, a lead hands out work, and a teammate can hand a task to a project chat and report back.
 - **Memory, history and skills.** Teammates save short notes as they work, search their own past chats, and keep procedures they worked out as skills. All of it stays on your computer.
-- **A computer they can use.** With Docker, a teammate gets a Linux desktop. Watch it work, or take control and hand back.
+- **Sign-ins they never see.** When a teammate needs a login, a card or a code, a card in the chat asks you for it. It goes into Conn's encrypted Vault, and Conn fills the page.
+- **A computer, if you want one.** With Docker, a teammate can have a Linux desktop for desktop apps. Watch it work, or take control and hand back.
 - **Apps.** Connect GitHub and Gmail from the Marketplace, with secrets kept in Conn's Vault, and choose which teammates may use them.
 
 ## The workbench

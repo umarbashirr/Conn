@@ -1021,7 +1021,7 @@ export function useAgent() {
     offs.push(conn().agent.onPermission(({ chat, ...p }) => {
       push(chat, { ...p, id: p.id, kind: 'perm' });
       if (p.agent?.toolUseId) patch(chat, p.agent.toolUseId, { waiting: true });
-      notify(chat, `${p.tool} needs your permission`);
+      notify(chat, p.tool === 'vault_request' ? p.title : `${p.tool} needs your permission`);
     }));
 
     offs.push(conn().agent.onReveal(({ chat }) => {

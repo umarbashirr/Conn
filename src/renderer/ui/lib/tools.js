@@ -57,6 +57,7 @@ export const DOING = {
   browser_click: 'Clicking',
   browser_drag: 'Dragging',
   browser_fill: 'Filling',
+  browser_upload: 'Adding files',
   browser_type: 'Typing',
   browser_press: 'Pressing',
   browser_select: 'Selecting',

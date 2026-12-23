@@ -1070,11 +1070,9 @@ await check('finding-4-acp-trusts-names-not-titles', async () => {
 
 await check('computer-instructions', () => {
   const text = computerInstructions('mcp__conn__');
-  for (const bit of [/own Linux computer/, /Chromium/, /sign-ins persist/, /\/workspace/, /mcp__conn__computer_screenshot/, /Ask the person before paying/, /Do web tasks there, in its Chromium/]) {
+  for (const bit of [/own Linux computer/, /\/workspace/, /mcp__conn__computer_screenshot/, /Ask the person before paying/, /Do web tasks in the browser_\* tools instead/]) {
     assert.match(text, bit);
   }
-  // It has no pane tools, and once told of the pane it browsed there.
-  assert.doesNotMatch(text, /preview browser/);
   const agent = fs.readFileSync(path.join(ROOT, 'src/main/agent.js'), 'utf8');
   assert.match(agent, /this\.computer \? COMPUTER_INSTRUCTIONS : ''/, 'Claude appends them');
   const index = fs.readFileSync(path.join(ROOT, 'src/main/index.js'), 'utf8');

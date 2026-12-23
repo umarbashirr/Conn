@@ -30,7 +30,6 @@ function create({ cacheDir, settings }) {
       bridgeEnv: opts.bridgeEnv,
       env: opts.env,
       previews: opts.mcp || null,
-      pane: opts.pane,
       guard: opts.guard,
       shared: opts.shared,
       instructions: opts.instructions,

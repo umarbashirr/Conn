@@ -11,7 +11,7 @@ const EVALUATE_CHARS = 10000;   // what a script hands back
 // How much a read hands an agent that names no amount: a page's worth rather
 // than all of it, with a cut that says how much there was. The pane's own
 // defaults are larger, and are what the conn CLI prints.
-const READ = { text: 8000, html: 20000, snapshot: 400, rows: 20 };
+const READ = { text: 8000, html: 20000, snapshot: 400, open: 80, rows: 20 };
 
 // The first n characters, one fewer when the nth is the first half of an
 // emoji or other pair: half a pair is not text, and encoders mangle it.
@@ -37,7 +37,10 @@ const page = (r) => [
   r.note,
 ].filter(Boolean).join('; ');
 
-const tabLine = (r) => `tab ${r.tab}: ${r.url || 'about:blank'}${r.title ? ` "${r.title}"` : ''}`;
+// A page just opened, with its first lines when the pane read them.
+const opened = (r) => `${page(r)}${r.outline ? `\n\n${r.outline}` : ''}`;
+
+const tabLine = (r) => `tab ${r.tab}: ${r.url || 'about:blank'}${r.title ? ` "${r.title}"` : ''}${r.outline ? `\n\n${r.outline}` : ''}`;
 
 const requestLine = (r) => (r.kind === 'navigation-failed'
   ? `page failed to load: ${r.desc} (${r.code}) ${clip(r.url, ROW_CHARS)}`
@@ -58,14 +61,15 @@ function browserTools(z) {
   return [
     {
       name: 'browser_navigate', bridgeTool: 'navigate', label: 'Open page', title: 'Open a URL',
-      description: 'Load a URL in the tab you drive. Bare ports work: "3000" is http://localhost:3000.',
+      description: 'Load a URL in the tab you drive. Bare ports work: "3000" is localhost. Returns a website\'s outline.',
       schema: { url: z.string() },
-      render: page,
+      map: (a) => ({ ...a, outline: READ.open }),
+      render: opened,
     },
     {
       name: 'browser_snapshot', bridgeTool: 'snapshot', label: 'Read page', title: 'Snapshot the page',
-      description: 'Outline of the page, same-origin iframes included, with [ref=eN] handles the other tools take. A ref from before a navigation or reload errors as stale.',
-      schema: { max: z.number().optional() },
+      description: 'Outline of the page and its iframes, with [ref=eN] handles. Read again, it gives only changes; full gives all.',
+      schema: { max: z.number().optional(), full: z.boolean().optional() },
       map: (a) => ({ ...a, max: a.max ?? READ.snapshot }),
     },
     {
@@ -125,6 +129,12 @@ function browserTools(z) {
       description: 'Choose an option in a select element.',
       schema: { target: z.string(), value: z.string() },
       render: (r, a) => `selected ${quote(r.value)} in ${a.target}`,
+    },
+    {
+      name: 'browser_upload', bridgeTool: 'upload', label: 'Upload', title: 'Upload files',
+      description: 'Put files from your folder into a file field. target is the field or the button that opens it.',
+      schema: { target: z.string(), files: z.array(z.string()).max(10) },
+      render: (r) => `added ${r.uploaded.join(', ')}`,
     },
     {
       name: 'browser_hover', bridgeTool: 'hover', label: 'Hover', title: 'Hover',
@@ -219,6 +229,7 @@ function browserTools(z) {
       name: 'browser_tab_new', bridgeTool: 'tabNew', label: 'New tab', title: 'Open a new tab',
       description: 'Open a tab in this chat and drive it, loading url if given. Use one for anything unrelated to the open page.',
       schema: { url: z.string().optional() },
+      map: (a) => ({ ...a, outline: READ.open }),
       render: tabLine,
     },
     {
@@ -447,7 +458,11 @@ function planBatch(actions, z, watched = () => null, kept = () => null) {
     const list = kept(t.name);
     if (list) throw new Error(`step ${i + 1} (${shortName(t.name)}): ${t.name} is taken away by ${list}, so a batch cannot run it either. Call it on its own if you have it. Nothing ran.`);
     const args = parsed.data;
-    return { name: t.name, args, route: t.route ? t.route(args) : t.bridgeTool, mapped: t.map ? t.map(args) : args };
+    const mapped = t.map ? t.map(args) : args;
+    // A step after an open reads what it needs itself; only the last one's
+    // outline is worth sending.
+    if (mapped.outline && i < actions.length - 1) delete mapped.outline;
+    return { name: t.name, args, route: t.route ? t.route(args) : t.bridgeTool, mapped };
   });
 }
 
