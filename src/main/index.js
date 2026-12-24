@@ -35,6 +35,7 @@ const githubTool = require('../shared/github-tool');
 const { createVaultAsk } = require('./vault-ask');
 const vaultTool = require('../shared/vault-tool');
 const vaultKinds = require('../shared/vault-kinds');
+const vaultRules = require('./vault-rules');
 const { createGmailApp, registerGmailIpc, DENIED: GMAIL_DENIED } = require('./gmail-app');
 const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
@@ -2503,6 +2504,8 @@ async function vaultRequest(chat, args, { cwd } = {}) {
   const mate = vaultMateOf(chat);
   const field = typeof args.field === 'string' && args.field ? args.field : null;
   if (kind === 'code' && !field) throw new Error('Pass field, the ref of the input the code goes into.');
+  const refused = kind === 'code' && vaultRules.refuseFill(modeOfChat(chat));
+  if (refused) throw new Error(refused);
   const reason = typeof args.reason === 'string' ? args.reason.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   const page = await onVaultPage(chat, cwd, async ({ tab, site, where }) => ({ tab, site: site(), at: field ? (await where(field)).site : site() }));
   const spec = { chat, kind, site: page.at, reason, teammate: mate ? { id: mate.id, name: mate.name } : null };
@@ -2542,6 +2545,8 @@ async function vaultRequest(chat, args, { cwd } = {}) {
 
 async function vaultFill(chat, args, { cwd, signal } = {}) {
   if (!vault) throw new Error('The vault is not open.');
+  const refused = vaultRules.refuseFill(modeOfChat(chat));
+  if (refused) throw new Error(refused);
   const mate = vaultMateOf(chat)?.id;
   const item = (await vaultFillable(mate)).find((i) => i.id === args?.item || i.name === args?.item);
   if (!item) throw new Error('No vault item by that id is shared with this chat. Call vault_list, or vault_request to ask the person for it.');
@@ -2566,13 +2571,7 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
     const frames = sites.filter((s) => s !== page);
     const host = `${vaultKinds.hostOf(page)}${frames.length ? ` (in a form from ${frames.map(vaultKinds.hostOf).join(', ')})` : ''}`;
     const grant = [chat, item.id, page, ...sites.sort()].join('\n');
-    const strange = item.kind === 'login' ? sites.find((s) => !vaultKinds.sameSite(item.meta.site, s)) : null;
-    const lookalike = strange ? `This form is from ${vaultKinds.hostOf(strange)}, but the login was saved for ${vaultKinds.hostOf(item.meta.site)}. Only allow this if it's the same service as the saved site. A lookalike site could take your password.` : null;
-    let reason = null;
-    // Every 1Password use is the person's to approve.
-    if (item.source === '1password') reason = [`Fill ${item.name} from 1Password on ${host}.`, lookalike].filter(Boolean).join(' ');
-    else if (lookalike && !vaultGrants.has(grant)) reason = lookalike;
-    else if (item.kind === 'card' && !vaultGrants.has(grant)) reason = `Fill your ${item.meta.brand} card ending ${item.meta.last4} on ${host}.`;
+    const reason = vaultRules.askBeforeFill(item, { host, sites, granted: vaultGrants.has(grant) });
     if (reason) {
       const ok = await askBridge(chat, vaultTool.FILL, { item: vaultKinds.describe(item), page: host, fields: fields.map(([name]) => name) }, {
         reason, signal,
