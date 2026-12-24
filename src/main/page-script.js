@@ -900,6 +900,12 @@ function makeHelper({ seed, prefix }) {
   };
 }
 
+// Main opens a window for a page only after one of these. The browser sets
+// isTrusted, so a page cannot make one up.
+for (const type of ['mousedown', 'click', 'keydown', 'touchend']) {
+  addEventListener(type, (e) => { if (e.isTrusted && e.key !== 'Escape') ipcRenderer.send('conn:gesture'); }, { capture: true, passive: true });
+}
+
 let helper = null;
 ipcRenderer.on('conn:page', async (e, { method, args, seed, prefix }) => {
   const [port] = e.ports;

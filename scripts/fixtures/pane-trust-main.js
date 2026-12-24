@@ -42,6 +42,7 @@ const PAGES = {
   '/popups': `<button id=one onclick="window.open('/plain','','width=300,height=300')">One</button>
     <button id=many onclick="for (let i = 0; i < 9; i++) window.open('/plain','','width=300,height=300')">Many</button>
     <script>if (!location.search) for (let i = 0; i < 5; i++) window.open('/plain','','width=300,height=300');</script>`,
+  '/link': '<a id=to target=_blank href="/plain">Plain</a>',
   '/popup-frame': '<iframe width=600 height=300 src="http://pay.test:PORT/popup-button"></iframe>',
   '/popup-button': "<button id=one onclick=\"window.open('/plain','','width=300,height=300')\">One</button>",
 };
@@ -201,7 +202,7 @@ app.whenReady().then(async () => {
     const opener = await open(at('shop.test', '/popups?quiet'));
     await opener.evaluate('1');
     await opener.click('#one');
-    await until(() => opener.popups.size === 1);
+    check('a page an agent script ran in still opens a window', !!await until(() => opener.popups.size === 1));
     await opener.navigate(at('shop.test', '/plain'));
     const reached = await fill(opener, '#pw');
     check('nor while a window that script could reach is open', /close that window/.test(reached.e || ''), reached);
@@ -231,6 +232,64 @@ app.whenReady().then(async () => {
     const took = await inPage(pane, 'mine.value');
     check('a page that takes the keyboard from the frame does not get the code', /moved the keyboard/.test(e || '') && took.length <= 1, { e, took });
     pane.dispose();
+  });
+
+  await part('clipboard', async () => {
+    clipboard.writeText('fake-clip-secret');
+    const pane = await open(at('localhost', '/plain'));
+    pane.wc.focus();
+    await pane.click('#user');
+    const got = await inPage(pane, 'navigator.clipboard.readText().then((t) => t, (e) => "refused: " + e.name)');
+    check('a page cannot read the clipboard', /^refused/.test(got), got);
+    const old = await inPage(pane, '(() => { document.querySelector("#user").focus(); document.execCommand("paste"); return document.querySelector("#user").value; })()');
+    check('nor with the old paste command', old === '', old);
+    check('it can still be given a copy', await inPage(pane, 'navigator.clipboard.writeText("copied").then(() => "ok", (e) => e.name)') === 'ok' && !!await until(async () => await clipboard.readText() === 'copied', 1500));
+    await inPage(pane, 'document.addEventListener("paste", (e) => { window.pasted = e.clipboardData.getData("text"); })');
+    await pane.click('#user');
+    pane.wc.sendInputEvent({ type: 'keyDown', keyCode: 'v', modifiers: ['control'] });
+    pane.wc.sendInputEvent({ type: 'keyUp', keyCode: 'v', modifiers: ['control'] });
+    await wait(300);
+    check('Ctrl+V still pastes', await inPage(pane, 'document.querySelector("#user").value + "/" + window.pasted') === 'copied/copied', await inPage(pane, 'document.querySelector("#user").value'));
+    pane.dispose();
+  });
+
+  await part('popups', async () => {
+    const pane = await open(at('shop.test', '/popups'));
+    await wait(800);
+    check('a page opens no window by itself', pane.popups.size === 0, pane.popups.size);
+    check('and the console says why', pane.consoleLog({}).some((c) => /Conn blocked a window/.test(c.message)));
+    await inPage(pane, 'document.querySelector("#one").click()');
+    await wait(300);
+    check('nor from a click it makes up', pane.popups.size === 0, pane.popups.size);
+    await pane.click('#one');
+    check('a click opens one', !!await until(() => pane.popups.size === 1, 2000), pane.popups.size);
+    const [first] = pane.popups;
+    check('that keeps its opener', await first.webContents.executeJavaScript('!!window.opener'));
+    await pane.click('#many');
+    await wait(800);
+    check('one click opens one window, not nine', pane.popups.size === 2, pane.popups.size);
+    for (let i = 0; i < 6; i++) { await pane.click('#one'); await wait(150); }
+    check('and a tab has a few at most', pane.popups.size === 4, pane.popups.size);
+    pane.dispose();
+    const framed = await open(at('shop.test', '/popup-frame'));
+    const ref = await until(async () => refOf(await framed.snapshot(), 'button "One"'));
+    await framed.click(ref);
+    check('a click in a frame from another site opens one, as a sign-in button does', !!await until(() => framed.popups.size === 1, 2000), framed.popups.size);
+    const [child] = framed.popups;
+    await child.webContents.loadURL(at('pay.test', '/popup-button'));
+    const go = await child.webContents.executeJavaScript('(({ x, y }) => ({ x: x + 5, y: y + 5 }))(document.querySelector("#one").getBoundingClientRect())');
+    // A window that has just loaded drops a press until it has drawn.
+    const next = await until(async () => {
+      for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) child.webContents.sendInputEvent({ type, x: Math.round(go.x), y: Math.round(go.y), button: 'left', clickCount: 1 });
+      await wait(300);
+      return framed.popups.size === 2;
+    });
+    check('and a click in that window opens the next', !!next, framed.popups.size);
+    framed.dispose();
+    const linked = await open(at('shop.test', '/link'));
+    await linked.click('#to');
+    check('a target=_blank link still opens in the pane', !!await until(() => linked.wc.getURL().endsWith('/plain'), 3000), linked.wc.getURL());
+    linked.dispose();
   });
 
   await part('pages without a document of their own', async () => {

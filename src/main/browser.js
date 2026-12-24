@@ -129,6 +129,10 @@ const RING = 300;
 // In-flight requests only. A page that polls (an HMR socket, a dashboard) would
 // otherwise leave one entry here per request for as long as the window is open.
 const MAX_INFLIGHT = 500;
+// A press opens one window, within the time Chromium lets a page act on it,
+// and a tab has a few at most: a sign-in window and its helpers.
+const GESTURE_MS = 5000;
+const MAX_POPUPS = 4;
 // Every screenshot the agent takes lands on disk and nothing ever collected
 // them. Keep a working set; the agent only ever looks at the recent ones.
 const MAX_SHOTS = 60;
@@ -179,6 +183,7 @@ class BrowserPane extends EventEmitter {
     this.win = win;
     this.searchEngine = searchEngine || (() => undefined);
     this.popups = new Set();
+    this.pressedAt = 0;             // when a person or an agent last pressed something in the page
     this.project = project || '';
     this.partition = partitionFor(this.project, cookieMode);
     this.console = [];
@@ -360,10 +365,18 @@ class BrowserPane extends EventEmitter {
      the rest report back through window.opener, so it has to be a real window
      that keeps its opener. That holds for a popup's own popups too, so a 2FA
      helper opened from the sign-in window does not replace it. Plain
-     target=_blank links open in the pane rather than in a detached window. */
+     target=_blank links open in the pane rather than in a detached window.
+     Either takes a press in the page first, and one press opens one. */
   #guardOpens(wc, scripted = () => this.scripted === this.docs) {
+    wc.ipc.on('conn:gesture', () => { this.pressedAt = Date.now(); });
     wc.setWindowOpenHandler(({ url, disposition }) => {
       if (!isAllowedUrl(url)) return { action: 'deny' };
+      const pressed = Date.now() - this.pressedAt < GESTURE_MS;
+      this.pressedAt = 0;
+      if (!pressed || this.popups.size >= MAX_POPUPS) {
+        this.note('warning', `Conn blocked a window this page opened (${url}): ${pressed ? `it has ${MAX_POPUPS} open already` : 'nobody clicked for it'}`);
+        return { action: 'deny' };
+      }
       if (disposition === 'new-window') {
         return {
           action: 'allow',
