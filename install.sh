@@ -480,11 +480,19 @@ if [ "$FORCE" = no ]; then
   fi
 fi
 
+# In GitHub's answer each file's digest comes before its address. Read any
+# other way round, the hash is the wrong one and the check below refuses.
+SHA256=$(printf '%s\n' "$JSON" | awk -v url="\"$ASSET\"" '
+  /"digest"/ { sha = $2; gsub(/[",]|sha256:/, "", sha) }
+  /"browser_download_url"/ { if (index($0, url)) { print sha; exit } sha = "" }') || true
+[ "$SHA256" != null ] || SHA256=
+
 scratch
 FILE=$TMP/$(basename "$ASSET")
 
 step "Downloading"
 download "$ASSET" "$FILE" || die "the download failed"
+verify
 chmod 644 "$FILE"
 
 case $KIND in
