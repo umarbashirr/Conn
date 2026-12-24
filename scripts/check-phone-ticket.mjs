@@ -642,6 +642,7 @@ assert.match(preloadSrc, /onCard: on\('phone:card'\)/);
 const skip = new Set([
   'node_modules', '.git', 'dist', 'out',
   '.chat-check-out', '.fold-check-out', '.link-check-out', '.ticket-check-out', '.markdown-check-out',
+  '.pair-link-check-out',
 ]);
 const allowed = new Map([
   ['src/main/mobile-gate.js', ['encodeTicket']],
@@ -649,8 +650,10 @@ const allowed = new Map([
   ['mobile/src/conn-live.ts', ['decodeTicket', 'encodeTicket']],
   ['mobile/scripts/link-check.mjs', ['encodeTicket']],
   ['scripts/conn-server-check.mjs', ['decodeTicket']],
+  ['scripts/conn-server-live-repro.mjs', ['decodeTicket']],
   ['scripts/phone-seal-check.mjs', ['decodeTicket']],
   ['scripts/phone-link-live.mjs', ['decodeTicket']],
+  ['scripts/phone-limits-live.mjs', ['decodeTicket']],
   ['scripts/phone-old-app-live.mjs', ['decodeTicket']],
   ['scripts/phone-words-check.mjs', ['decodeTicket']],
 ]);

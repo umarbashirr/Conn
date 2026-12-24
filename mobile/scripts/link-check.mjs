@@ -27,6 +27,7 @@ export const Platform = { OS: 'android', select: (m) => m.android ?? m.default }
 export const StyleSheet = { create: (s) => s };
 export const Appearance = { getColorScheme: () => 'dark', addChangeListener: () => ({ remove() {} }) };
 export const View = null, Text = null, Pressable = null, Image = null, Ionicons = null, MarkdownText = null, takePhotos = null;
+export const isAvailableAsync = async () => false;
 const kept = globalThis.__kept ??= new Map();
 export default {
   getItem: async (key) => kept.get(key) ?? null,
@@ -44,7 +45,7 @@ await build({
   external: ['react', 'react/jsx-runtime'],
   logLevel: 'error',
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
-  alias: { 'react-native': nothing, '@react-native-async-storage/async-storage': nothing, '@expo/vector-icons': nothing },
+  alias: { 'react-native': nothing, '@react-native-async-storage/async-storage': nothing, 'expo-secure-store': nothing, '@expo/vector-icons': nothing },
   plugins: [{ name: 'stubs', setup: (b) => { b.onResolve({ filter: /^\.\/(photos|markdown-text)$/ }, () => ({ path: nothing })); } }],
 });
 

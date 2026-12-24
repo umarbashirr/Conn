@@ -13,7 +13,7 @@
 
 const crypto = require('crypto');
 const { WebSocket } = require('ws');
-const { FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, CLOSE, roomOf, same, sendable, firstFrame } = require('./wire');
+const { FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, MAX_ROOMS, CLOSE, roomOf, same, sendable, firstFrame } = require('./wire');
 
 const BEAT_MS = 30_000;
 const FULL_BYTES = 4_000_000;
@@ -24,7 +24,7 @@ function shut(socket, [code, reason]) {
   else socket.terminate();
 }
 
-function createRelay({ key = '', maxRooms = 10_000 } = {}) {
+function createRelay({ key = '', maxRooms = MAX_ROOMS } = {}) {
   const rooms = new Map();
   const sockets = new Set();
 

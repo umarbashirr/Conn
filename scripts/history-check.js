@@ -130,9 +130,20 @@ const limited = write([
   { type: 'assistant', message: { content: [{ type: 'text', text: 'fine' }] } },
 ]);
 
+// An id is a file's name, never a way to another folder's chats.
+const elsewhere = path.join(home, 'work', 'private');
+const elsewhereDir = path.join(home, '.claude', 'projects', elsewhere.replace(/[/.]/g, '-'));
+fs.mkdirSync(elsewhereDir, { recursive: true });
+fs.writeFileSync(path.join(elsewhereDir, `${SESSION}888888888888.jsonl`), `${JSON.stringify(user('another project'))}\n`);
+const climb = `../${path.basename(elsewhereDir)}/${SESSION}888888888888`;
+
 history.readSession(cwd, limited).then(async ({ messages }) => {
   check('api-error-line-keeps-its-reason', messages[1]?.error === 'rate_limit', JSON.stringify(messages[1]));
   check('ordinary-reply-has-no-error', messages[2] && !('error' in messages[2]), JSON.stringify(messages[2]));
+  const climbed = await history.readSession(cwd, climb).then((r) => r.messages.length, () => 'refused');
+  check('an-id-cannot-climb-to-another-project', climbed === 'refused' && history.stamp(cwd, climb) === null, climbed);
+  const own = await history.readSession(elsewhere, `${SESSION}888888888888`);
+  check('its-own-project-still-reads-it', own.messages.length === 1, own.messages.length);
   const word = 'zzuniqtoken';
   const searched = write([user(`please look at ${word}`), { type: 'ai-title', aiTitle: 'Generated search title', sessionId: 's' }]);
   chatTitles.set(searched, 'Named in Conn');

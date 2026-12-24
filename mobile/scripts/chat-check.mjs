@@ -17,6 +17,7 @@ void esbuildBin;
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
+writeFileSync(join(outDir, 'secure-store.cjs'), 'exports.isAvailableAsync = async () => false;\n');
 writeFileSync(
   join(outDir, 'async-storage.js'),
   `const mem = new Map();
@@ -75,6 +76,7 @@ await build({
   alias: {
     'react-native': stubPath,
     '@react-native-async-storage/async-storage': join(outDir, 'async-storage.js'),
+    'expo-secure-store': join(outDir, 'secure-store.cjs'),
     '@expo/vector-icons': join(outDir, 'vector-icons.js'),
   },
   plugins: [

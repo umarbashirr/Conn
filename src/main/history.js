@@ -325,6 +325,7 @@ function listSessions(cwd, limit = 200) {
 }
 
 function located(cwd, id) {
+  if (/[\\/\0]/.test(id)) throw new Error(`not a session id: ${id}`);
   const name = `${id}.jsonl`;
   for (const dir of historyDirs(cwd)) {
     const file = path.join(dir, name);

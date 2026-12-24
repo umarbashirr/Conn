@@ -19,6 +19,9 @@ export default {
 };
 `);
 
+const secureStub = join(outDir, 'secure-store.cjs');
+writeFileSync(secureStub, 'exports.isAvailableAsync = async () => false;\n');
+
 await build({
   entryPoints: [join(root, 'src/conn-live.ts')],
   outfile: join(outDir, 'conn-live.mjs'),
@@ -27,6 +30,7 @@ await build({
   platform: 'neutral',
   alias: {
     '@react-native-async-storage/async-storage': storageStub,
+    'expo-secure-store': secureStub,
   },
 });
 

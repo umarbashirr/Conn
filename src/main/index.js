@@ -13,6 +13,7 @@ const { Terminal } = require('./terminal');
 const launchConfig = require('./launch-config');
 const { Bridge } = require('./bridge');
 const { startMobileGate } = require('./mobile-gate');
+const { createModeLimit, answersOnly } = require('./phone-limits');
 const { pairingFile } = require('./phone-pairing');
 const { createConnServer } = require('./conn-server');
 const { runTool, TAB_TOOLS, LAUNCH_TOOLS, CAUSES, SETTLES } = require('./tools');
@@ -3952,6 +3953,15 @@ async function phoneTurn(turn) {
   return { ...res, project, ...(mate && { teammate: mate.id }) };
 }
 
+/* A card's answer from the phone. An input that is not a question's answers
+   would take the place of what the person was shown. */
+function phoneDecision({ chat, id, decision, input }) {
+  const card = input && sessions.get(windowChatOf(chat))?.pending?.get(id);
+  const given = card ? answersOnly(card, input) : undefined;
+  if (given === null) throw new Error('Only a question can be answered with words. Answer this on your computer.');
+  return deliverDecision({ chat, id, decision, input: given, from: 'phone' });
+}
+
 /* What codex's reviewer is pointed at, or null for one it cannot be. The
    window names a kind and, for a branch, the branch; the commit is looked up. */
 async function reviewTarget(cwd, { type, branch } = {}) {
@@ -3962,7 +3972,19 @@ async function reviewTarget(cwd, { type, branch } = {}) {
   return sha ? { type, sha, title: title.join(' ') || null } : null;
 }
 
-async function deliverTurn({ chat, text, images, project, session, provider, from, nonce, handoff: rawHandoff, team, routine, work, review }) {
+const limitMode = createModeLimit({
+  modeOf: (chat) => modeOfChat(chat),
+  isBusy: (chat) => { const a = sessions.get(chat); return !!a && !a.closed && !!(a.working ?? a.busy); },
+  setMode: async (chat, mode) => { await changeMode(chat, mode); send('agent:mode', { chat, mode }); },
+  // As a reply, the one thing every version of the phone app draws.
+  tell: (chat, text) => mobileGate.publish('agent:message', { chat, msg: { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } } }),
+});
+
+// The words of a card answered on the phone reach the chat through the window.
+const phoneAnswered = (text) => actions.get(actionTools.splitAnswer(splitInstructions(text).text).answer?.id)?.by === 'phone';
+
+// `remote`: from the phone itself. An overlay on this computer sends as `phone` too.
+async function deliverTurn({ chat, text, images, project, session, provider, from, remote, nonce, handoff: rawHandoff, team, routine, work, review }) {
   let handoff = handoffOf(rawHandoff);
   try {
     const phone = from === 'phone';
@@ -3971,6 +3993,8 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
     // The phone hears back only once the window has the message in the chat.
     const pendingKey = phone && session ? pendingHandoffs.get(session) : null;
     if (pendingKey) {
+      const no = remote ? await limitMode(pendingKey, chat) : null;
+      if (no) return no;
       // The phone's own id for this send, so a repeat of it is not sent twice.
       const res = await phoneRelay.forward({ chat: pendingKey, text, images, ...(typeof nonce === 'string' && nonce && { turnId: nonce.slice(0, 200) }) });
       return res.ok ? { ok: true, forwarded: true } : res;
@@ -3989,6 +4013,10 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
       if (!(other?.working ?? other?.busy)) stopChat(held);
     }
     if (phone && target === chat && !chat.startsWith('h:')) phoneChats.add(chat);
+    if (remote || phoneAnswered(text)) {
+      const no = await limitMode(target, remote ? chat : phoneChatOf(target));
+      if (no) return no;
+    }
     // Session size (phase 5b): a compaction under way is waited for, and an
     // armed rollover or a long chat back from an idle break moves to a fresh
     // session first, with the last turns in front of this message.
@@ -4159,6 +4187,24 @@ function deliverDecision({ chat, id, decision, input, from = null }) {
   // teammate's chat goes, and the work line is no longer amber (phase 6c).
   if (ok && delegations.waiting(owner, false)) send('work:askGone', { chat: owner, id });
   return ok;
+}
+
+async function changeMode(chat, mode) {
+  // A mode picked in the composer is for that chat only. New chats start on
+  // the one chosen in Settings, so switching one chat to bypass never makes
+  // every chat after it run without asking.
+  if (isMode(mode)) {
+    chatPrefs.setMode(chat, mode);
+    pageGrants.delete(chat);
+    bridgePasses.delete(chat);
+  }
+  const live = sessions.get(chat);
+  if (!live) return { mode: chatPrefs.modeOf(chat, chosenMode) };
+  const next = await live.setMode(mode);
+  // Some agents take bypass only at launch. The next message resumes this
+  // transcript in a session started for the new mode, same as a new effort.
+  if (live.stale && !(live.working ?? live.busy)) stopChat(chat);
+  return { mode: next };
 }
 
 function registerIpc() {
@@ -4487,23 +4533,7 @@ function registerIpc() {
     const key = tab || shownTab;
     return { holder: leaseFor(key).current(), tab: key, project: panes.get(key)?.project || focused };
   });
-  ipcMain.handle('agent:mode', async (_e, { chat, mode }) => {
-    // A mode picked in the composer is for that chat only. New chats start on
-    // the one chosen in Settings, so switching one chat to bypass never makes
-    // every chat after it run without asking.
-    if (isMode(mode)) {
-      chatPrefs.setMode(chat, mode);
-      pageGrants.delete(chat);
-      bridgePasses.delete(chat);
-    }
-    const live = sessions.get(chat);
-    if (!live) return { mode: chatPrefs.modeOf(chat, chosenMode) };
-    const next = await live.setMode(mode);
-    // Some agents take bypass only at launch. The next message resumes this
-    // transcript in a session started for the new mode, same as a new effort.
-    if (live.stale && !(live.working ?? live.busy)) stopChat(chat);
-    return { mode: next };
-  });
+  ipcMain.handle('agent:mode', (_e, { chat, mode }) => changeMode(chat, mode));
   // Answered from the driver cache. Asking the SDK would mean starting a
   // session, and the picker is drawn before anyone has said anything.
   ipcMain.handle('agent:models', (_e, { chat, provider: hint } = {}) => {
@@ -5998,8 +6028,8 @@ app.whenReady().then(async () => {
     onLink: () => send('phone:card', mobileGate.card()),
     focused: () => focused,
     knownProject: known,
-    deliverTurn: phoneTurn,
-    deliverDecision: (d) => deliverDecision({ ...d, from: 'phone' }),
+    deliverTurn: (turn) => phoneTurn({ ...turn, remote: true }),
+    deliverDecision: phoneDecision,
     listChats: listChatsForPhone,
     listProjects: listProjectsForPhone,
     readTranscript: transcriptForPhone,

@@ -22,7 +22,7 @@ The ground color is `#141414`. After the phone scans a ticket, the list is the c
 The phone sends a turn to Conn and draws the reply in the chat you sent from. An installed Conn opens the same link a checkout does.
 
 1. Start Conn with a project folder already open.
-2. Open Customize, then Phone. Scan the code, paste it, or open the `conn://` link from the phone's camera. The ticket names the folder that was focused.
+2. Open Customize, then Phone. Scan the code, paste it, or open the `conn://` link from the phone's camera. A link shows the computer's address and asks before it pairs. The ticket names the folder that was focused.
 3. From this folder, run `npm start` and open the project in Expo Go. A phone on another machine needs the LAN URL. A `conn://` link from outside the app needs a build that registers the scheme. Expo Go does not.
 4. The session list fills from the folder on the ticket. Open a row to load its transcript, or press **New chat** and send from there. The reply is written into that same row.
 5. A tool card's **Allow**, **Always**, and **Deny** buttons send that decision. An **AskUserQuestion** card lists each question and its options. **Send answers** submits them. **Skip** declines.

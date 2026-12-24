@@ -1,18 +1,28 @@
 /* The Conn server on Cloudflare. It answers what index.js answers.
 
    Each computer's room is a Durable Object of its own, found by the room's
-   address, so there is no limit on rooms and no one process to outgrow. The
-   object sleeps while its sockets are quiet: whatever it has to know about a
-   socket is attached to that socket, and nothing is written to storage or
-   logged. See relay.js for how a room works. */
+   address. The object sleeps while its sockets are quiet: whatever it has to
+   know about a socket is attached to that socket. Places counts what is open
+   across rooms. Nothing about who connects is logged. See relay.js for how a
+   room works. */
 import { DurableObject } from 'cloudflare:workers';
 import connectLib from './connect.js';
 import wire from './wire.js';
 
 const { createConnect, fromEnv } = connectLib;
-const { MAX_FRAME, MAX_BODY, FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, SOCKET, TOKEN, CLOSE, roomOf, same, sendable, firstFrame } = wire;
+const { MAX_FRAME, MAX_BODY, FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, MAX_ROOMS, SOCKETS_PER_ADDRESS, SOCKET, TOKEN, CLOSE, NO_KEY, keyOf, placeOf, roomOf, same, sendable, firstFrame } = wire;
 
 const OPEN = 1;
+const PLACE = 'x-conn-place';
+const ASKED_AT_ONCE = 50;
+
+// Said once by each copy of the Worker, with its first request: `wrangler tail`
+// shows only what is logged while one is answered.
+let warned = false;
+function warnOnce(env) {
+  if (!warned && !keyOf(env)) console.warn(NO_KEY);
+  warned = true;
+}
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status,
@@ -33,22 +43,28 @@ async function readJson(request) {
 
 export default {
   async fetch(request, env) {
+    warnOnce(env);
     const { pathname } = new URL(request.url);
     if (request.method === 'GET' && pathname === '/health') return json(200, { ok: true });
-    const who = request.headers.get('cf-connecting-ip') || '';
+    const who = placeOf(request.headers.get('cf-connecting-ip') || '');
 
     const socket = pathname.match(SOCKET);
     if (socket && request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
       // The computer is not a web page, and a browser always names the page's origin.
       if (socket[1] !== 'phone' && /^https?:/i.test(request.headers.get('origin') || '')) return json(403, { error: 'origin' });
       if (!(await env.DIALS.limit({ key: who })).success) return json(429, { error: 'slow_down' });
-      return env.ROOMS.get(env.ROOMS.idFromName(socket[2])).fetch(request);
+      const holder = env.PLACES.idFromName(who);
+      const place = `${holder}/${crypto.randomUUID()}`;
+      if (!(await env.PLACES.get(holder).take(place, socket[2], SOCKETS_PER_ADDRESS))) return json(429, { error: 'slow_down' });
+      const inside = new Request(request);
+      inside.headers.set(PLACE, place);
+      return env.ROOMS.get(env.ROOMS.idFromName(socket[2])).fetch(inside);
     }
 
     const token = request.method === 'POST' && pathname.match(TOKEN);
     if (!token && !(request.method === 'GET' && pathname === '/v1/connect')) return json(404, { error: 'not_found' });
     if (!(await env.TOKENS.limit({ key: who })).success) return json(429, { error: 'slow_down' });
-    const key = env.CONN_SERVER_KEY?.trim();
+    const key = keyOf(env);
     if (key && !same(request.headers.get('x-conn-key'), key)) return json(401, { error: 'key' });
     const connect = createConnect({ clients: fromEnv(env) });
     if (!token) return json(200, { providers: connect.offers() });
@@ -59,18 +75,55 @@ export default {
   },
 };
 
+/* So many of a thing at once, which no one Room can see: the sockets of each
+   address, in an object for that address, and the rooms, in one called rooms.
+   What is held is in storage, since an object that slept would forget it. Each
+   entry names the Room it is in. A Room gives its places back, but one that was
+   cut off cannot, so a full list asks the Rooms which are still open. */
+export class Places extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => { this.held = await ctx.storage.list(); });
+  }
+
+  async take(place, room, most) {
+    const full = () => !this.held.has(place) && this.held.size >= most;
+    if (full()) await (this.asking ??= this.ask().finally(() => { this.asking = null; }));
+    if (full()) return false;
+    this.held.set(place, room);
+    await this.ctx.storage.put(place, room);
+    return true;
+  }
+
+  async give(place) {
+    this.held.delete(place);
+    await this.ctx.storage.delete(place);
+  }
+
+  // The ones longest unasked. Those still open go to the back of the line.
+  async ask() {
+    const { ROOMS } = this.env;
+    await Promise.all([...this.held].slice(0, ASKED_AT_ONCE).map(async ([place, room]) => {
+      if (!(await ROOMS.get(ROOMS.idFromName(room)).holds(place))) await this.give(place);
+      else if (this.held.delete(place)) this.held.set(place, room);
+    }));
+  }
+}
+
 /* What is attached to a socket: `is` says what it is now, `id` is the ticket
    of the phone it is or is for.
      new      the computer's, before its first frame; `wants` host or accept
-     host     the computer's control socket
+     asking   the computer's, while Places is asked if there is room for it
+     host     the computer's control socket; `id` is the room
      waiting  a phone the computer has been told about
      phone    a phone that is linked, and `desk` the computer's end of it
-     done     let go; its close is nobody's news */
+     done     let go; its close is nobody's news
+   Its tag is its place among its address's sockets. */
 export class Room extends DurableObject {
   fetch(request) {
     const [, wants, room] = new URL(request.url).pathname.match(SOCKET);
     const { 0: client, 1: socket } = new WebSocketPair();
-    this.ctx.acceptWebSocket(socket);
+    this.ctx.acceptWebSocket(socket, [request.headers.get(PLACE)]);
     if (wants === 'phone') this.phone(socket);
     else {
       socket.serializeAttachment({ is: 'new', wants, room });
@@ -90,6 +143,20 @@ export class Room extends DurableObject {
     });
   }
 
+  // Whether a place in Places is still taken by something here.
+  holds(place) {
+    return this.find('host', place).length > 0 || this.ctx.getWebSockets(place).some((s) => s.readyState === OPEN);
+  }
+
+  // One that is not given back is found out when the list is full.
+  give(holder, place) {
+    return this.env.PLACES.get(holder).give(place).catch(() => {});
+  }
+
+  get rooms() {
+    return this.env.PLACES.idFromName('rooms');
+  }
+
   shut(socket, [code, reason]) {
     socket.serializeAttachment({ is: 'done' });
     try { socket.close(code, reason); } catch { /* it was gone already */ }
@@ -106,15 +173,23 @@ export class Room extends DurableObject {
     return undefined;
   }
 
-  hello(socket, { wants, room }, data) {
+  async hello(socket, { wants, room }, data) {
     const frame = typeof data === 'string' ? firstFrame(data) : null;
     if (!frame || frame.op !== wants || roomOf(frame.secret) !== room) return this.shut(socket, CLOSE.bad);
     if (wants === 'host') {
-      const key = this.env.CONN_SERVER_KEY?.trim();
+      const key = keyOf(this.env);
       if (key && !same(frame.key, key)) return this.shut(socket, CLOSE.key);
+      socket.serializeAttachment({ is: 'asking' });
+      const taken = await this.env.PLACES.get(this.rooms).take(room, room, MAX_ROOMS).catch(() => false);
+      if (!taken) return this.shut(socket, CLOSE.busy);
+      if (this.of(socket).is !== 'asking') {
+        // It left meanwhile.
+        if (!this.find('host').length) await this.give(this.rooms, room);
+        return undefined;
+      }
       // A computer that slept comes back before its old socket is known dead.
       for (const old of this.find('host')) this.shut(old, CLOSE.replaced);
-      socket.serializeAttachment({ is: 'host' });
+      socket.serializeAttachment({ is: 'host', id: room });
       socket.send(JSON.stringify({ op: 'ready' }));
       return undefined;
     }
@@ -139,15 +214,15 @@ export class Room extends DurableObject {
   }
 
   webSocketClose(socket, code, reason) {
-    this.gone(socket, code, reason);
+    return this.gone(socket, code, reason);
   }
 
   webSocketError(socket) {
-    this.gone(socket, 1011, '');
+    return this.gone(socket, 1011, '');
   }
 
   // One end is gone, and what hung on it goes too.
-  gone(socket, code, reason) {
+  async gone(socket, code, reason) {
     const at = this.of(socket);
     const say = sendable(code) ? [code, reason] : [1001, ''];
     this.shut(socket, say);
@@ -155,5 +230,8 @@ export class Room extends DurableObject {
     if (at.is === 'phone' || at.is === 'desk') {
       for (const other of this.find(at.is === 'phone' ? 'desk' : 'phone', at.id)) this.shut(other, say);
     }
+    const [place] = this.ctx.getTags(socket);
+    await this.give(this.env.PLACES.idFromString(place.split('/')[0]), place);
+    if (at.is === 'host' && !this.find('host').length) await this.give(this.rooms, at.id);
   }
 }

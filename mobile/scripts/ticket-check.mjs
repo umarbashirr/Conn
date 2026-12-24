@@ -10,34 +10,41 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'scripts', '.ticket-check-out');
 const bundle = join(outDir, 'conn-live.mjs');
 const storageStub = join(outDir, 'async-storage.mjs');
+const secureStub = join(outDir, 'secure-store.mjs');
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
-writeFileSync(storageStub, `function slot() {
-  if (!globalThis.__phoneStore) globalThis.__phoneStore = { mem: new Map(), hold: {}, removes: 0 };
-  return globalThis.__phoneStore;
-}
+// `mem` is the keystore, where the pairing lives, and `plain` the storage it
+// lived in up to 0.4.0. `shut` is a keystore that takes nothing.
+writeFileSync(storageStub, `const plain = () => globalThis.__phoneStore.plain;
+export default {
+  getItem: async (key) => plain().get(key) ?? null,
+  setItem: async (key, value) => { plain().set(key, String(value)); },
+  removeItem: async (key) => { plain().delete(key); },
+};
+`);
+writeFileSync(secureStub, `const slot = () => globalThis.__phoneStore;
 async function wait(name) {
   const held = slot().hold[name];
   if (held) await held;
 }
-const AsyncStorage = {
-  async getItem(key) {
-    await wait('get');
-    const mem = slot().mem;
-    return mem.has(key) ? mem.get(key) : null;
-  },
-  async setItem(key, value) {
-    await wait('set');
-    slot().mem.set(key, String(value));
-  },
-  async removeItem(key) {
-    slot().removes += 1;
-    await wait('remove');
-    slot().mem.delete(key);
-  },
-};
-export default AsyncStorage;
+export const WHEN_UNLOCKED_THIS_DEVICE_ONLY = 1;
+export const isAvailableAsync = async () => true;
+export async function getItemAsync(key) {
+  await wait('get');
+  if (slot().shut) throw new Error('keystore');
+  return slot().mem.get(key) ?? null;
+}
+export async function setItemAsync(key, value) {
+  await wait('set');
+  if (slot().shut) throw new Error('keystore');
+  slot().mem.set(key, String(value));
+}
+export async function deleteItemAsync(key) {
+  slot().removes += 1;
+  await wait('remove');
+  slot().mem.delete(key);
+}
 `);
 
 await build({
@@ -48,10 +55,13 @@ await build({
   platform: 'neutral',
   alias: {
     '@react-native-async-storage/async-storage': storageStub,
+    'expo-secure-store': secureStub,
   },
 });
 
 const KEY = 'conn.phone.ticket';
+const app = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8')).expo;
+assert.equal(app.android.allowBackup, false, 'Android backs up what the app keeps');
 const project = '/tmp/conn phone';
 const ticketA = `conn://gate?${new URLSearchParams({
   url: 'ws://127.0.0.1:4777',
@@ -136,7 +146,7 @@ globalThis.WebSocket = FakeSocket;
 let loads = 0;
 
 function freshStore(hold = {}) {
-  globalThis.__phoneStore = { mem: new Map(), hold, removes: 0 };
+  globalThis.__phoneStore = { mem: new Map(), plain: new Map(), hold, removes: 0 };
   FakeSocket.made = [];
   return globalThis.__phoneStore;
 }
@@ -531,6 +541,35 @@ try {
   else process.env.CONN_MOBILE_PORT = savedEnv.port;
   if (savedEnv.token === undefined) delete process.env.CONN_MOBILE_TOKEN;
   else process.env.CONN_MOBILE_TOKEN = savedEnv.token;
+}
+
+// A phone paired by 0.4.0 comes back paired, and the pairing leaves the plain
+// storage that goes into backups. A newer scan by an old app wins over what
+// the keystore still has, and a keystore that fails costs nobody the pairing.
+for (const [kept, shut] of [[null, false], [ticketB, false], [null, true]]) {
+  const phone = freshStore();
+  phone.shut = shut;
+  phone.plain.set(KEY, ticketA);
+  if (kept) phone.mem.set(KEY, kept);
+  const moved = await load();
+  const seen = [];
+  moved.onPhone((status) => seen.push(status));
+  moved.connectLive();
+  await until('the old pairing', () => openSockets().some((sock) => sock.url === 'ws://127.0.0.1:4777'));
+  assert.equal(seen.at(-1), 'bound');
+  assert.equal(phone.plain.has(KEY), shut, 'the pairing is still in plain storage');
+  assert.equal(phone.mem.get(KEY), shut ? undefined : ticketA);
+}
+// A keystore that cannot open its value is a phone to pair again, not a crash.
+{
+  const phone = freshStore();
+  phone.shut = true;
+  phone.mem.set(KEY, ticketA);
+  const locked = await load();
+  const seen = [];
+  locked.onPhone((status) => seen.push(status));
+  locked.connectLive();
+  await until('no pairing', () => seen.at(-1) === 'empty');
 }
 
 // A desktop frame that does not open drops the socket; the phone dials again.

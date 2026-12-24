@@ -12,6 +12,7 @@ scripts/.fold-check-out/
 scripts/.link-check-out/
 scripts/.ticket-check-out/
 scripts/.markdown-check-out/
+scripts/.pair-link-check-out/
 
 # dependencies
 node_modules/
