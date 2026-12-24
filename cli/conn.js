@@ -5,7 +5,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const state = require('./state');
 const { mcpServerPath } = require('./packaged-path');
 
@@ -40,7 +40,8 @@ function findApp() {
   if (process.env.APPIMAGE && fs.existsSync(process.env.APPIMAGE)) return { bin: process.env.APPIMAGE, args: [] };
 
   // /usr/bin/conn runs the app's own binary as node, so execPath is the app.
-  const exe = process.execPath;
+  // On Linux it runs as conn.real, and the conn beside it is what starts the app.
+  const exe = process.execPath.replace(/\/conn\.real$/, '/conn');
   if (process.env.ELECTRON_RUN_AS_NODE && path.basename(exe) !== 'node' && fs.existsSync(exe)) {
     return { bin: exe, args: [] };
   }
@@ -73,17 +74,14 @@ function findApp() {
   return null;
 }
 
-// A copy installed without root has a chrome-sandbox that is not setuid, and
-// Electron aborts rather than quietly running unsandboxed. The launcher script
-// makes the same check for a source checkout; this is it for an installed one.
+// An installed app and an AppImage start through linux-sandbox-wrapper.sh, which
+// decides about the sandbox itself, and a source checkout through launch.js.
+// That leaves a bare Electron named in CONN_APP.
 function sandboxArgs(bin) {
-  try {
-    const st = fs.statSync(path.join(path.dirname(bin), 'chrome-sandbox'));
-    if (st.uid === 0 && (st.mode & 0o4000) !== 0) return [];
-  } catch {
-    return [];
-  }
-  return ['--no-sandbox'];
+  const helper = path.join(path.dirname(bin), 'chrome-sandbox');
+  if (fs.existsSync(`${bin}.real`) || !fs.existsSync(helper)) return [];
+  const rule = path.join(__dirname, '..', 'scripts', 'linux-sandbox-wrapper.sh');
+  return spawnSync('/bin/sh', [rule, '--sandbox-check', helper]).status === 0 ? [] : ['--no-sandbox'];
 }
 
 async function openProject(target) {

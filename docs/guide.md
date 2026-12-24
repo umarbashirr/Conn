@@ -71,7 +71,7 @@ says there is nothing to do.
 A few flags, if you want them:
 
 ```sh
-curl -fsSL .../install.sh | sh -s -- --user        # under ~/.local, no password, no sandbox
+curl -fsSL .../install.sh | sh -s -- --user        # under ~/.local, no password
 curl -fsSL .../install.sh | sh -s -- --version 0.7.0
 curl -fsSL .../install.sh | sh -s -- --terminal    # no window
 curl -fsSL .../install.sh | sh -s -- --uninstall
@@ -80,7 +80,10 @@ curl -fsSL .../install.sh | sh -s -- --uninstall
 Any flag keeps the install in the terminal.
 
 `--user` is the escape hatch for a machine where you have no root. Chromium's sandbox helper has to
-be setuid root, and nobody but root can make it so, so that install runs with `--no-sandbox`.
+be setuid root, and nobody but root can make it so. Chromium does not need it on a system that lets
+any user make namespaces, such as Fedora, Arch or Debian. Where that is blocked, as on Ubuntu 23.10
+and later, the install runs with `--no-sandbox`. An AppImage works the same way. Settings > About says
+when the sandbox is off.
 
 On Windows, in PowerShell:
 

@@ -193,7 +193,7 @@ if [ -t 1 ] && [ "$ACTION" = install ] && [ -z "$LOCAL" ]; then
   elif [ "$(id -u)" != 0 ] && have sudo && ( : < /dev/tty ) 2>/dev/null; then
     say "Who is it for?"
     say "  ${BOLD}1${OFF}  Everyone on this computer. Asks for your password."
-    say "  ${BOLD}2${OFF}  Just me. No password, but Chromium runs without its sandbox."
+    say "  ${BOLD}2${OFF}  Just me. No password, but on some systems Chromium then runs without its sandbox."
     printf '%s>%s 1 or 2, Enter for 1: ' "$ORANGE" "$OFF"
     WHO=
     read -r WHO < /dev/tty || true
@@ -306,15 +306,13 @@ install_tree() {
     "$PREFIX" "$PREFIX" | $SUDO tee "$BIN" >/dev/null
   $SUDO chmod 755 "$BIN"
 
-  EXEC="$PREFIX/conn %U"
-  if [ "$ROOT" = no ]; then EXEC="$PREFIX/conn --no-sandbox %U"; fi
   $SUDO mkdir -p "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
   $SUDO cp "$PREFIX/usr/share/icons/hicolor/512x512/apps/conn.png" "$ICON" 2>/dev/null || true
   printf '%s\n' \
     '[Desktop Entry]' \
     'Name=Conn' \
     'Comment=A terminal with an agent and a browser it can drive' \
-    "Exec=$EXEC" \
+    "Exec=$PREFIX/conn %U" \
     "Icon=$ICON" \
     'Terminal=false' \
     'Type=Application' \
@@ -364,8 +362,9 @@ finish() {
     fi
   fi
 
-  if [ "$KIND" = user ]; then
-    warn "installed without root, so Chromium's sandbox helper is not setuid and Conn runs with --no-sandbox."
+  # Asked of the app's own launcher, which is what decides it at every start.
+  if [ "$KIND" = user ] && grep -qs sandbox-check "$BINARY" && ! "$BINARY" --sandbox-check; then
+    warn "installed without root, and this system does not let Conn make user namespaces, so Chromium runs without its sandbox."
     warn "run this installer again where sudo works to get the sandboxed install."
   fi
 

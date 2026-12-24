@@ -4830,6 +4830,7 @@ function registerIpc() {
     settings: settings.file,
     userData: app.getPath('userData'),
     downloads: app.getPath('downloads'),
+    sandbox: !app.commandLine.hasSwitch('no-sandbox'),
     ...Object.fromEntries(registry.all().map((row) => [row.id, row.binary?.() || null])),
   }));
   ipcMain.handle('settings:reveal', () => {

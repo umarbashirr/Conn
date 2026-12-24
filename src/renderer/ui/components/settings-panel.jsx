@@ -1909,6 +1909,15 @@ function About({ updates, reset }) {
       <Section title="This install">
         <Row label="Conn"><Mono>{updates.app.current}</Mono></Row>
         <Row label="Installed as"><Mono>{updates.kind}</Mono></Row>
+        {paths && (
+          <Row
+            label="Browser sandbox"
+            hint={paths.sandbox
+              ? null
+              : 'This computer does not let Conn turn it on, so a web page that breaks out of the browser could reach your files. Installing Conn for everyone on this computer turns it on.'}>
+            <span data-slot="sandbox-state" className={paths.sandbox ? undefined : 'text-destructive'}><Mono>{paths.sandbox ? 'On' : 'Off'}</Mono></span>
+          </Row>
+        )}
         <Row label="Claude CLI" hint={paths?.claude}>
           <Mono>{updates.claude?.running?.version || '—'}</Mono>
         </Row>

@@ -171,9 +171,7 @@ def install_command(scope, file, digest):
 
 
 def open_command(scope):
-    # Without root there is no setuid sandbox helper, and Chromium will not
-    # start unless it is told. install.sh writes the same into the menu entry.
-    return [f'{USER_DIR}/conn', '--no-sandbox'] if scope == 'user' else [f'{SYSTEM_DIR}/conn']
+    return [f'{USER_DIR}/conn'] if scope == 'user' else [f'{SYSTEM_DIR}/conn']
 
 
 # ------------------------------------------------------------------ the bot
@@ -424,7 +422,7 @@ class Window(Gtk.ApplicationWindow):
         self.scopes = {}
         for scope, name, what in (
             ('system', 'Everyone on this computer', 'Asks for your password. Best for most people.'),
-            ('user', 'Just me', 'No password, but Chromium runs without its sandbox.'),
+            ('user', 'Just me', 'No password, but the browser may run without its sandbox.'),
         ):
             inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             inner.append(label(name, 'name'))

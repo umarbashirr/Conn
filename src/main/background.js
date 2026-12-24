@@ -31,15 +31,18 @@ function namesFolder(argv = process.argv, env = process.env, isDir = (p) => { tr
 }
 
 /* What the Linux autostart entry runs: the AppImage itself when there is
-   one (its execPath is inside a mount that goes away), else this binary,
+   one (its execPath is inside a mount that goes away), else the installed
+   wrapper, which decides about the sandbox at every start, else this binary
    with the app's folder for a checkout and --no-sandbox when this process
-   needed it, as openInNewWindow starts a second window. */
+   needed it. */
 function launchCommand({ appPath = '', execPath = process.execPath, appImage = process.env.APPIMAGE, argv = process.argv, defaultApp = process.defaultApp } = {}) {
   const quote = (s) => `"${String(s).replace(/(["\\`$])/g, '\\$1')}"`;
   const viaAppImage = appImage && fs.existsSync(appImage);
-  const parts = [quote(viaAppImage ? appImage : execPath)];
+  const wrapper = execPath.replace(/\.real$/, '');
+  const wrapped = wrapper !== execPath && fs.existsSync(wrapper);
+  const parts = [quote(viaAppImage ? appImage : wrapped ? wrapper : execPath)];
   if (!viaAppImage && defaultApp && appPath) parts.push(quote(appPath));
-  if (!viaAppImage && argv.includes('--no-sandbox')) parts.push('--no-sandbox');
+  if (!viaAppImage && !wrapped && argv.includes('--no-sandbox')) parts.push('--no-sandbox');
   parts.push('--background');
   return parts.join(' ');
 }

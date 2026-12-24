@@ -221,7 +221,7 @@ ok('just me: menu entry and command', os.path.exists(f'{HOME}/.local/share/appli
    and os.stat(f'{HOME}/.local/bin/conn').st_mode & stat.S_IXUSR)
 win.main.emit('clicked')
 spin(0.5)
-ok('open: starts the copy it installed', text_of(f'{HOME}/opened') == '--no-sandbox', text_of(f'{HOME}/opened'))
+ok('open: starts the copy it installed', os.path.exists(f'{HOME}/opened') and text_of(f'{HOME}/opened') == '', text_of(f'{HOME}/opened'))
 
 # The same version, then an older one.
 win = opened()
