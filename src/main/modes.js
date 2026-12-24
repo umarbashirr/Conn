@@ -85,7 +85,8 @@ function normalizeMode(m) {
   return DEFAULT_MODE;
 }
 
-// Tools that only read. Every mode lets these through.
+// Tools that only read. Every mode lets these through, but Plan and Ask show a
+// card for a file outside the chat's folders and for a website new to the chat.
 const READ_ONLY = new Set(['Read', 'Glob', 'Grep', 'NotebookRead', 'TodoWrite', 'WebFetch', 'WebSearch']);
 
 // File writes. Auto runs these in the chat's folders and shows a card for any
@@ -103,7 +104,9 @@ const deny = (reason) => ({ action: 'deny', reason });
  * that do not have that layer, Codex and the ACP CLIs, rely on this entirely.
  *
  * `reach` is what the caller found out about the call before asking (reach.js):
- * `outside`, the file outside the chat's folders it would touch, and
+ * `outside`, the file outside the chat's folders it would touch; `host`, the
+ * website it would fetch from for the first time in this chat; `unattended`,
+ * that a routine started this and nobody is there to answer; and
  * `leavesSandbox`, that Codex wants to run it outside its own sandbox.
  */
 function decide(mode, tool, input, reach = {}) {
@@ -114,6 +117,13 @@ function decide(mode, tool, input, reach = {}) {
 
   const browser = browserTool(tool);
   const looking = browser && READS.has(browser);
+  // Auto's shell can read and fetch anything, so a card here would only be for
+  // show. In Plan and Ask these are the only way out, for a secret or its thief.
+  if (READ_ONLY.has(tool) && (mode === 'plan' || mode === 'ask')) {
+    if (reach.outside && reach.unattended) return deny(`nobody is watching this run, so it reads only its own folders, not ${reach.outside}`);
+    if (reach.outside) return ask(`reads outside this chat's folders: ${reach.outside}`);
+    if (reach.host && !reach.unattended) return ask(`new website for this chat: ${reach.host}`);
+  }
   if (looking || READ_ONLY.has(tool)) return ALLOW;
   // Reading this chat's own earlier items changes nothing, plan mode included.
   if (threadTool(tool)) return ALLOW;

@@ -250,8 +250,11 @@ browser, wired in already: no MCP config, no restart, no setup step.
 - **Permission modes** on the composer, in the order Shift+Tab walks them: Plan, Ask, Auto, Full
   bypass. The same four apply to Claude, ChatGPT, Cursor, Grok, OpenCode, and Copilot. Plan looks and reads,
   and does not edit, run a command, or change the page. Ask looks and reads, and shows a card before
-  an edit, a command, or a page change. Auto runs edits, ordinary commands, and the preview,
-  shows a card before writing a file outside the chat's own folders, and
+  an edit, a command, or a page change. Both show a card before reading a file outside the chat's
+  own folders, and the first time a chat fetches from a website. Those folders are the project, a
+  teammate's folder and projects, files you attached, and your skills. A routine nobody is watching is
+  refused such a file and fetches without a card. Auto runs edits, ordinary commands, and the preview,
+  shows a card before writing a file outside those folders, and
   stops on a short list of known-dangerous commands (a forced `rm`, `sudo`, a git history rewrite,
   sending a file to a website, and the like) and on a Codex command that would leave Codex's sandbox.
   That list is a convenience, not a sandbox. It cannot catch everything a command

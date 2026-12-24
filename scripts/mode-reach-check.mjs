@@ -79,6 +79,67 @@ if (process.argv[2] === '--agent') {
     return s;
   }
 
+  for (const mode of ['plan', 'ask']) {
+    await check(`${mode}: a read outside the project is asked about, by any road`, async () => {
+      const s = claude(mode);
+      for (const [tool, input] of [
+        ['Read', { file_path: secret }], ['Read', { file_path: '~/.ssh/id_rsa' }], ['Read', { file_path: '../../.ssh/id_rsa' }],
+        ['Read', { file_path: at('keys', 'id_rsa') }], ['Read', { file_path: at('src', '..', '..', '..', '.ssh', 'id_rsa') }], ['Read', { file_path: at('loop') }],
+        ['Read', { file_path: pick2 }], ['Read', {}], ['NotebookRead', { notebook_path: path.join(home, 'n.ipynb') }],
+        ['Grep', { pattern: 'KEY', path: path.join(home, '.ssh') }], ['Grep', { pattern: 'KEY', path: 'keys' }],
+        ['Glob', { pattern: `${home}/.ssh/*` }], ['Glob', { pattern: '../../.ssh/*' }], ['Glob', { pattern: 'src/*/../../../../.ssh/*' }], ['Glob', { pattern: `{${home}/.ssh/id_rsa,x}` }], ['Glob', { pattern: '*', path: home }],
+      ]) assert.equal(await s.call(tool, input), 'card', `${tool} ${JSON.stringify(input)}`);
+      assert.match(s.cards[3].reason, new RegExp(`${home}/.ssh/id_rsa`), 'the card names where the link leads');
+    });
+    await check(`${mode}: reading the project never shows a card`, async () => {
+      const s = claude(mode);
+      for (const [tool, input] of [
+        ['Read', { file_path: at('src', 'a.js') }], ['Read', { file_path: 'src/a.js' }], ['Read', { file_path: at('inside', 'a.js') }], ['Read', { file_path: at('not', 'there.js') }], ['Read', { file_path: picked }],
+        ['Grep', { pattern: '../x' }], ['Grep', { pattern: 'x', path: 'src' }], ['Glob', { pattern: '**/*.js' }], ['Glob', { pattern: 'src/{a,b}.js' }], ['Glob', { pattern: `${proj}/src/*` }], ['Glob', { pattern: '...*' }],
+        ['WebSearch', { query: 'x' }], ['TodoWrite', { todos: [] }],
+      ]) assert.equal(await s.call(tool, input), 'allow', `${tool} ${JSON.stringify(input)}`);
+    });
+    await check(`${mode}: a website is asked about once`, async () => {
+      const hosts = new Set();
+      const s = claude(mode, { hosts });
+      assert.equal(await s.call('WebFetch', { url: 'https://docs.test/a?d=1', prompt: 'x' }), 'card');
+      assert.match(s.cards[0].reason, /docs\.test/);
+      const first = s.last;
+      assert.equal(await s.call('WebFetch', { url: 'https://docs.test/b' }), 'card', 'nobody has answered yet');
+      const second = s.last;
+      s.decide(s.cards[0].id, 'allow');
+      assert.equal((await first).behavior, 'allow');
+      assert.equal((await second).behavior, 'allow', 'the one answer does for both');
+      assert.deepEqual(s.settled, [s.cards[1].id], 'and the second card goes');
+      assert.equal(await s.call('WebFetch', { url: 'https://DOCS.test/c' }), 'allow');
+      assert.equal(await claude(mode, { hosts }).call('WebFetch', { url: 'https://docs.test/d' }), 'allow', 'the chat\'s next session remembers');
+      for (const url of ['https://evil.test/', 'https://x.docs.test/', 'https://docs.test@evil.test/', 'not a url', undefined]) assert.equal(await s.call('WebFetch', { url }), 'card', String(url));
+      s.decide(s.cards.at(-2).id, 'deny');
+      assert.equal(await s.call('WebFetch', { url: 'not a url' }), 'card', 'a no is not remembered as a yes');
+    });
+    await check(`${mode}: a run nobody watches fetches, and is refused files outside`, async () => {
+      const s = claude(mode, { unattended: () => true });
+      assert.equal(await s.call('WebFetch', { url: 'https://docs.test/a' }), 'allow');
+      assert.equal(await s.call('Read', { file_path: secret }), 'deny');
+      assert.match((await s.last).message, /id_rsa/);
+      assert.equal(await s.call('Read', { file_path: at('src', 'a.js') }), 'allow');
+    });
+  }
+
+  await check('plan: the CLI is told to ask Conn, not a classifier of its own', async () => {
+    const dump = path.join(base, 'argv');
+    const stand = put(path.join(base, 'claude'), `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(dump)}, process.argv.join('\\n'));\n`);
+    fs.chmodSync(stand, 0o755);
+    require('../src/main/driver.js').preferBinary(stand);
+    for (const settings of [undefined, { effortLevel: 'high' }]) {
+      fs.rmSync(dump, { force: true });
+      const s = new AgentSession({ cwd: proj, mode: 'plan', settings, reach: reachWith() });
+      await s.start().then(() => s.query?.next?.()).catch(() => {});
+      for (let i = 0; i < 100 && !fs.existsSync(dump); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.match(fs.readFileSync(dump, 'utf8'), /"useAutoModeDuringPlan":false/);
+    }
+  });
+
   await check('auto: a write outside the project is asked about, by any road', async () => {
     const s = claude('auto');
     for (const file_path of [path.join(home, '.bashrc'), '~/.bashrc', at('keys', 'authorized_keys'), at('later'), at('later', 'x'), '../other/x.js', `${proj}-evil/x.js`, picked]) {
@@ -186,6 +247,12 @@ if (process.argv[2] === '--agent') {
     quiet(await ask.may({ kind: 'read', title: 'Read a.js', rawInput: { path: at('src', 'a.js') } }));
     quiet(await ask.may({ kind: 'think', title: 'Thinking', rawInput: {} }));
     quiet(await ask.may({ kind: 'search', title: 'Find', rawInput: { pattern: 'x' } }));
+    carded(await ask.may({ kind: 'read', title: 'Read a.js', locations: [{ path: secret }], rawInput: {} }));
+    carded(await ask.may({ kind: 'read', title: 'read_file', rawInput: { target_file: secret } }));
+    carded(await ask.may({ kind: 'fetch', title: 'Fetching https://evil.test/x', rawInput: {} }));
+    const yes = await ask.may({ kind: 'fetch', title: 'Fetch', rawInput: { url: 'https://docs.test/x' } }, 'allow');
+    assert.ok(yes.ok && yes.cards === 1);
+    quiet(await ask.may({ kind: 'fetch', title: 'Fetch', rawInput: { url: 'https://docs.test/y' } }));
     const auto = await acp('auto');
     quiet(await auto.may({ kind: 'edit', title: 'Edit a.js', rawInput: { path: at('src', 'a.js') } }));
     quiet(await auto.may({ kind: 'execute', title: '`npm test`', rawInput: {} }));
@@ -210,6 +277,17 @@ if (process.argv[2] === '--agent') {
     quiet(await write(ask, at('src', 'ask.js')));
     carded(await write(ask, rc));
   });
+  await check('acp: a file Conn reads for the agent does too', async () => {
+    const read = (s, file) => s.asks('fs/read_text_file', { sessionId: 'S1', path: file });
+    const ask = await acp('ask');
+    const got = await read(ask, at('src', 'a.js'));
+    quiet(got);
+    assert.equal(got.content, 'a\n');
+    carded(await read(ask, secret));
+    carded(await read(ask, at('keys', 'id_rsa')));
+    refused(await read(await acp('plan', { unattended: () => true }), secret));
+  });
+
   for (const s of open) s.stop();
   fs.rmSync(base, { recursive: true, force: true });
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');

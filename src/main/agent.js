@@ -180,7 +180,9 @@ class AgentSession extends EventEmitter {
 
     this.abort = new AbortController();
     const bot = this.bot ? botMode.claudeOptions(this.plugins.flatMap(viewSkills)) : {};
-    const settings = this.settings || bot.settings ? { ...this.settings, ...bot.settings } : null;
+    // Left to itself the CLI hands Plan's calls to a classifier of its own, which
+    // lets a read or a fetch through without ever asking canUseTool.
+    const settings = { ...this.settings, ...bot.settings, useAutoModeDuringPlan: false };
     this.query = sdk.query({
       prompt: this.#input(),
       options: {
@@ -206,7 +208,8 @@ class AgentSession extends EventEmitter {
         mcpServersDelivery: mcpServersDelivery(this.cliVersion),
         systemPrompt: { type: 'preset', preset: 'claude_code', ...(this.#appended() ? { append: this.#appended() } : {}) },
         permissionMode: this.permissionMode,
-        ...(settings ? { settings, settingsDelivery: settingsDelivery(this.cliVersion) } : {}),
+        settings,
+        settingsDelivery: settingsDelivery(this.cliVersion),
         // Off, an MCP server that asks the person something is turned away.
         onElicitation: (request, { signal } = {}) => this.elicit(request, signal),
         ...(this.suggest ? { promptSuggestions: true } : {}),
