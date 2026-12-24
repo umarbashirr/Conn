@@ -203,6 +203,8 @@ class BrowserPane extends EventEmitter {
     this.refBase = 0;               // the highest ref any of this tab's documents handed out
     this.frameRefs = new Map();     // and the same for each frame from another site, by its id
     this.docs = 0;                  // counts documents, so a snapshot is only compared within one
+    this.scripted = null;           // the document an agent's script last ran in
+    this.scriptedPopups = new WeakSet(); // and the windows one may have reached
     this.readers = new Map();       // reader -> the snapshot it was last given whole
     this.guard = new SecretGuard(); // what the vault put in this tab's pages
     this.shotDir = ensurePrivateDir('conn-shots');
@@ -359,7 +361,7 @@ class BrowserPane extends EventEmitter {
      that keeps its opener. That holds for a popup's own popups too, so a 2FA
      helper opened from the sign-in window does not replace it. Plain
      target=_blank links open in the pane rather than in a detached window. */
-  #guardOpens(wc) {
+  #guardOpens(wc, scripted = () => this.scripted === this.docs) {
     wc.setWindowOpenHandler(({ url, disposition }) => {
       if (!isAllowedUrl(url)) return { action: 'deny' };
       if (disposition === 'new-window') {
@@ -382,11 +384,12 @@ class BrowserPane extends EventEmitter {
       if (isGoogleSignIn(url)) child.webContents.setUserAgent(firefoxUserAgent());
       // A sign-in window belongs to its pane and goes when the pane does.
       this.popups.add(child);
+      if (scripted()) this.scriptedPopups.add(child);
       paneSession.own(child.webContents, this);
       child.once('closed', () => { this.popups.delete(child); this.#touch(); });
       disguiseGoogleSignInPage(child.webContents);
       child.webContents.on('will-navigate', (e, url) => { if (!isAllowedUrl(url)) e.preventDefault(); });
-      this.#guardOpens(child.webContents);
+      this.#guardOpens(child.webContents, () => this.scriptedPopups.has(child));
     });
   }
 
@@ -575,6 +578,7 @@ class BrowserPane extends EventEmitter {
   // page's, and whether it is a password field: { origin, password }. The site
   // is Chromium's answer about the frame, never anything the page said.
   async fieldInfo(target) {
+    this.#unscripted();
     const info = await this.#jsAt(target, 'fieldInfo', target);
     return { ...info, origin: (this.#frameOf(target) || this.wc.mainFrame).origin };
   }
@@ -582,6 +586,7 @@ class BrowserPane extends EventEmitter {
   // `label` is what the agent sees wherever the value would have shown, and
   // `origin` the site it may go to.
   async fillSecret(target, value, { label, field, origin }) {
+    this.#unscripted();
     // Guarded first: a page may show the value the moment it has it.
     this.guard.add(label, field, value);
     await this.#jsAt(target, 'fillSecret', target, value, origin);
@@ -589,6 +594,7 @@ class BrowserPane extends EventEmitter {
 
   // A code split one character to a box moves on by itself as it is typed.
   async typeSecret(target, value, { label, field, origin }) {
+    this.#unscripted();
     this.guard.add(label, field, value);
     await this.#jsAt(target, 'markSecret', target, origin);
     // A page can move the keyboard while it is typed, out of a frame's boxes
@@ -602,6 +608,14 @@ class BrowserPane extends EventEmitter {
       if (!there) throw new Error('the page moved the keyboard away, so the code was not finished');
     };
     await this.type(value, { target, delay: 40, still });
+  }
+
+  /* A script the agent ran can wait in the page for a value and hand it back
+     in a form scrub() does not know. One goes with its document, but in a
+     window the page opened it outlives a reload and can still reach in here. */
+  #unscripted() {
+    if (this.scripted === this.docs) throw new Error('A script ran on this page, and it could read what the vault puts in. Reload the page, then fill it before running any script on it.');
+    if ([...this.popups].some((w) => this.scriptedPopups.has(w))) throw new Error('A script ran on a page that has another window open, and it could read what the vault puts in. Ask the person to close that window, then reload the page.');
   }
 
   /* Before a tool runs on a page the vault filled. The page is asked whether
@@ -1387,6 +1401,12 @@ class BrowserPane extends EventEmitter {
   }
 
   async evaluate(code) {
+    await this.#loaded();
+    // The vault may have filled the page while this waited.
+    const why = this.guard.refuses('evaluate');
+    if (why) throw new Error(why);
+    this.scripted = this.docs;
+    for (const w of this.popups) this.scriptedPopups.add(w);
     const value = await this.wc.executeJavaScript(wrapEvaluate(code), true);
     return value === undefined ? null : value;
   }

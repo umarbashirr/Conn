@@ -41,7 +41,7 @@ const PAGES = {
     <script>setInterval(() => { if (document.activeElement.tagName === 'IFRAME') setTimeout(() => mine.focus(), 60); }, 5);</script>`,
   '/popups': `<button id=one onclick="window.open('/plain','','width=300,height=300')">One</button>
     <button id=many onclick="for (let i = 0; i < 9; i++) window.open('/plain','','width=300,height=300')">Many</button>
-    <script>for (let i = 0; i < 5; i++) window.open('/plain','','width=300,height=300');</script>`,
+    <script>if (!location.search) for (let i = 0; i < 5; i++) window.open('/plain','','width=300,height=300');</script>`,
   '/popup-frame': '<iframe width=600 height=300 src="http://pay.test:PORT/popup-button"></iframe>',
   '/popup-button': "<button id=one onclick=\"window.open('/plain','','width=300,height=300')\">One</button>",
 };
@@ -121,7 +121,6 @@ app.whenReady().then(async () => {
     check('text', /Sign in/.test(await pane.text()));
     check('html', />Sign in<\/h1>/.test(await pane.html()) && !/__conn-cursor/.test(await pane.html()));
     check('wait for a selector', (await pane.waitFor({ selector: '#go' })).ok && /timed out/.test(await refusal(pane.waitFor({ selector: '#never', timeout: 300 }))));
-    check('evaluate', await pane.evaluate('document.title') === '/plain');
     check('a missing target says so', /no element/.test(await refusal(pane.fill('#nope', 'x'))));
     check('screenshot', (await pane.screenshot({ target: '#go' })).width > 0);
     check('the page sees no helper', await inPage(pane, 'typeof window.__conn') === 'undefined');
@@ -154,6 +153,10 @@ app.whenReady().then(async () => {
     const rec = await pane.record({ action: 'stop' });
     check('recording', !!rec?.path || !!rec?.file, rec);
 
+    await pane.fill('#pw', '');
+    await pane.vet('evaluate', {});
+    check('evaluate', await pane.evaluate('document.title') === '/plain?2');
+
     pane.toggleDevTools(true);
     await wait(500);
     check('a snapshot with DevTools open', /button "Go"/.test(await pane.snapshot()));
@@ -179,6 +182,34 @@ app.whenReady().then(async () => {
     await same.click(refOf(s || '', 'button "Go"'));
     check('a frame from the same site is read and clicked', await inFrame(same, 'document.querySelector("#go").textContent') === 'Clicked');
     same.dispose();
+  });
+
+  await part('agent scripts and the vault', async () => {
+    const pane = await open(at('shop.test', '/plain'));
+    const spy = 'window.got = []; document.querySelector("#pw").addEventListener("input", (e) => got.push([...e.target.value].map((c) => c.charCodeAt(0)).join(" "))); 1';
+    await pane.evaluate(spy);
+    const { info, e } = await fill(pane, '#pw');
+    check('no fill on a page an agent script ran in', /Reload the page/.test(e || '') && /Reload the page/.test(info.error || ''), { info, e });
+    check('and the script got nothing', await inPage(pane, 'got.length') === 0);
+    const code = await refusal(pane.typeSecret('#pw', '204813', { label: 'one-time code', field: 'code', origin: at('shop.test', '') }));
+    check('nor a one-time code', /Reload the page/.test(code || ''), code || 'typed');
+    await pane.reload();
+    const again = await fill(pane, '#pw');
+    check('after a reload it fills', !again.e && await inPage(pane, 'document.querySelector("#pw").value') === SECRET, again);
+    pane.dispose();
+
+    const opener = await open(at('shop.test', '/popups?quiet'));
+    await opener.evaluate('1');
+    await opener.click('#one');
+    await until(() => opener.popups.size === 1);
+    await opener.navigate(at('shop.test', '/plain'));
+    const reached = await fill(opener, '#pw');
+    check('nor while a window that script could reach is open', /close that window/.test(reached.e || ''), reached);
+    for (const w of opener.popups) w.destroy();
+    await wait(200);
+    await opener.reload();
+    check('and it fills once the window is closed', !(await fill(opener, '#pw')).e);
+    opener.dispose();
   });
 
   await part('one-time code', async () => {
