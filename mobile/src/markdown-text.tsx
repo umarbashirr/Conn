@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { Platform, Text } from 'react-native';
+import { Linking, Platform, Text } from 'react-native';
 import Markdown, { MarkdownIt, type RenderRules } from 'react-native-markdown-display';
 import multimdTable from 'markdown-it-multimd-table';
 import { currentScheme, zinc } from './theme/zinc';
@@ -154,6 +154,17 @@ const rules: RenderRules = {
       {fenceBody(node.content)}
     </Text>
   ),
+  // Never fetched: the address alone would tell its server what an agent put
+  // in it. The person opens it if they want to see it.
+  image: (node, _children, _parent, styles) => {
+    const { src, alt } = node.attributes as { src: string; alt?: string };
+    if (!isWeb(src)) return <Text key={node.key} style={styles.text}>{alt || 'picture'}</Text>;
+    return (
+      <Text key={node.key} style={[styles.text, styles.link]} onPress={() => void Linking.openURL(src)}>
+        {alt ? `${alt} (${src})` : src}
+      </Text>
+    );
+  },
 };
 
 export function MarkdownText({ text, tone = 'prose' }: { text: string; tone?: Tone }): ReactElement {
