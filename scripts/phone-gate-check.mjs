@@ -16,10 +16,13 @@ let passed = 0;
 const pass = (what) => { passed += 1; console.log(`PASS ${what}`); };
 
 const project = path.resolve('/tmp/shop');
+const read = [];
+const turns = [];
 const gate = await startMobileGate({
   focused: () => project,
   knownProject: (dir) => dir === project,
-  deliverTurn: async () => ({ sessionId: 's1' }),
+  deliverTurn: async (turn) => { turns.push(turn); return { sessionId: 's1' }; },
+  readTranscript: async (_dir, id) => { read.push(id); return { messages: [] }; },
   deliverDecision: () => true,
 });
 const url = gate.card().lines[0].value;
@@ -102,6 +105,24 @@ try {
   assert.equal(app.open, true, 'the phone app is not a page');
   app.ws.close();
   pass('a web page is refused, and the app, which names the address it dialled, is not');
+
+  // ---- Names are names, not paths --------------------------------------------
+  const ask = async (frame) => {
+    const nonce = `n${Math.random()}`;
+    again.send({ ...frame, nonce });
+    return again.waitFor((f) => f.nonce === nonce);
+  };
+  for (const id of ['../other/57826886', '..', '/etc/passwd', 'a\\b', '-flag', 'a\0b', 'x'.repeat(300)]) {
+    assert.equal((await ask({ op: 'transcript', project, id, provider: 'claude' })).error, 'bad transcript', JSON.stringify(id));
+    assert.equal((await ask({ op: 'send', chat: 'c1', project, text: 'hi', session: id })).error, 'bad send', JSON.stringify(id));
+    if (id !== '..' && id !== '-flag') assert.equal((await ask({ op: 'send', chat: `h:claude:${id}`, project, text: 'hi' })).error, 'bad send');
+  }
+  assert.deepEqual([read, turns], [[], []]);
+  for (const id of ['57826886-1f7e-4bd1-9d3c-0a2b6c1d2e3f', 'ses_4f1Zq', '019a6c']) {
+    assert.equal((await ask({ op: 'transcript', project, id, provider: 'claude' })).ok, true);
+    assert.equal((await ask({ op: 'send', chat: `h:claude:${id}`, project, text: 'hi', session: id })).ok, true);
+  }
+  pass('a chat is named by its id, and an id that is a path is refused');
 
   // An app from before the seal sends its token in the clear, where anyone may
   // have read it. That token opens nothing after, a link made with it included.

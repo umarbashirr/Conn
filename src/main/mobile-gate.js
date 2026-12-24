@@ -54,6 +54,10 @@ const SEND_KEYS = new Set(['op', 'chat', 'text', 'project', 'session', 'nonce', 
 const PHONE_MODES = new Set(['plan', 'ask', 'auto']);
 const MODEL_MAX = 200;
 const TEAMMATE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+// A session is a file's name on some agent's disk, and a chat can be named by
+// its session (h:<provider>:<session>).
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
+const isChat = (value) => nonEmpty(value) && value.length <= 300 && !/[\\/\0]/.test(value);
 const IMAGE_KEYS = new Set(['media', 'data']);
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const DECIDE_KEYS = new Set(['op', 'chat', 'id', 'decision', 'input']);
@@ -178,7 +182,7 @@ function parseSend(value) {
     if (typeof value.teammate !== 'string' || !TEAMMATE_ID.test(value.teammate)) return { error: 'bad send' };
     teammate = value.teammate;
   }
-  if (!nonEmpty(value.chat) || typeof value.text !== 'string') return { error: 'bad send' };
+  if (!isChat(value.chat) || typeof value.text !== 'string') return { error: 'bad send' };
   if (!teammate && !nonEmpty(value.project)) return { error: 'bad send' };
   if (Object.hasOwn(value, 'project') && !nonEmpty(value.project)) return { error: 'bad send' };
   let mode = null;
@@ -194,7 +198,7 @@ function parseSend(value) {
   if (value.text.trim() === '') return { error: 'blank text' };
   let session = null;
   if (Object.hasOwn(value, 'session') && value.session !== null) {
-    if (typeof value.session !== 'string') return { error: 'bad send' };
+    if (typeof value.session !== 'string' || !SESSION_ID.test(value.session)) return { error: 'bad send' };
     session = value.session;
   }
   if (session !== null && session === value.chat) return { error: 'chat matches session' };
@@ -302,7 +306,7 @@ function parseTranscript(value) {
   if (!keys || value.op !== 'transcript' || hasExtra(keys, TRANSCRIPT_KEYS)) {
     return { error: 'bad transcript', id, nonce };
   }
-  if (!nonEmpty(value.project) || !id || !nonce) return { error: 'bad transcript', id, nonce };
+  if (!nonEmpty(value.project) || !SESSION_ID.test(id) || !nonce) return { error: 'bad transcript', id, nonce };
   if (Object.hasOwn(value, 'provider') && !nonEmpty(value.provider)) {
     return { error: 'bad transcript', id, nonce };
   }
