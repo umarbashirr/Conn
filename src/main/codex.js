@@ -24,7 +24,8 @@ const path = require('path');
 const { EventEmitter } = require('events');
 const { AppServer } = require('./codex-rpc');
 const { codexBinary, CLIENT } = require('./codex-driver');
-const { configuredServers } = require('./codex-catalog');
+const { configuredServers, projectTrust } = require('./codex-catalog');
+const { isTrusted, gitEnv } = require('./folder-trust');
 const botMode = require('../shared/bot-mode');
 const { INSTRUCTIONS, TOOL_PREFIX } = require('../shared/browser-tools');
 const { CODEX_MODE, isMode, normalizeMode, decideCodex } = require('./modes');
@@ -251,6 +252,7 @@ class CodexSession extends EventEmitter {
     this.emit('stderr', `using codex binary at ${bin}\n`);
     this.bin = bin;
     if (this.resume && this.cwdOf) this.cwd = await this.cwdOf(this.resume, this.cwd).catch(() => this.cwd);
+    this.trusted = isTrusted(this.cwd);
     await this.#boot(this.resume);
     this.emit('ready', { sessionId: this.sessionId, model: this.model, mode: this.mode });
     return this;
@@ -260,7 +262,7 @@ class CodexSession extends EventEmitter {
   async #boot(resume) {
     const { sandbox, approvalPolicy } = this.#mode();
 
-    const rpc = this.server({ bin: this.bin, cwd: this.cwd, config: this.#config(), env: this.env });
+    const rpc = this.server({ bin: this.bin, cwd: this.cwd, config: this.#config(), env: { ...this.env, ...await gitEnv(this.cwd) } });
     this.rpc = rpc;
     this.connStatus = null;
     this.#dropCommands();
@@ -318,6 +320,7 @@ class CodexSession extends EventEmitter {
          rather than written to the person's config.toml: it is how Conn wants
          to run codex, not a change to how their codex runs. */
       'features.default_mode_request_user_input=true',
+      ...projectTrust(this.cwd),
     ];
     if (this.previews) {
       /* The launch spec main builds for every agent: Electron run as node

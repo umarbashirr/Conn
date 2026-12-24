@@ -20,6 +20,7 @@ const { workTool } = require('../../shared/work-tool');
 const { hireTool } = require('../../shared/hire-tool');
 const { classify } = require('../../shared/turn-error');
 const shellEnv = require('../shell-env');
+const { isTrusted, brings, gitEnv } = require('../folder-trust');
 const { acpFiles } = require('../../shared/unified-diff');
 const { todoInput } = require('../../shared/plan');
 const botMode = require('../../shared/bot-mode');
@@ -289,6 +290,8 @@ class AcpSession extends EventEmitter {
     this.startedAt = 0;
     this.prompting = null;
     this.launched = null;
+    this.trusted = isTrusted(cwd);
+    this.withheld = null;              // what starts the agent without the folder's own setup
     this.loading = false;
     this.reading = null;
     this.spent = {};
@@ -307,6 +310,10 @@ class AcpSession extends EventEmitter {
     }
     this.emit('stderr', `using ${this.spec.cli} binary at ${bin}\n`);
 
+    if (!this.trusted) {
+      const off = brings(this.cwd, this.spec.id).length ? this.spec.untrusted?.(this.cwd, new Set(this.#servers().map((s) => s.name))) : null;
+      this.withheld = { ...off, env: { ...await gitEnv(this.cwd), ...off?.env } };
+    }
     const launch = this.#launch();
     // An agent whose spec puts the servers on its command line gets none on
     // session/new. See copilot.js.
@@ -685,8 +692,9 @@ class AcpSession extends EventEmitter {
   // reads as stale and the next turn starts a process that has it.
   #launch() {
     const mode = this.spec.modes[this.guard.length && this.mode === 'bypass' && this.spec.modes.ask ? 'ask' : this.mode];
-    const extra = { ...this.env, ...this.spec.env?.() };
-    const launch = extra && Object.keys(extra).length ? { ...mode, env: { ...(mode?.env || {}), ...extra } } : mode;
+    const extra = { ...this.env, ...this.spec.env?.(), ...this.withheld?.env };
+    let launch = extra && Object.keys(extra).length ? { ...mode, env: { ...(mode?.env || {}), ...extra } } : mode;
+    if (this.withheld?.argv?.length) launch = { ...launch, argv: [...(launch?.argv || []), ...this.withheld.argv] };
     return this.bot ? botMode.acpLaunch(this.spec.id, launch, this.#ownSetup()) : launch;
   }
 

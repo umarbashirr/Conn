@@ -90,6 +90,62 @@ await check('Claude in a trusted folder loads all of it, as before', async () =>
   assert.equal(env.GIT_CONFIG_COUNT, undefined);
 });
 
+// --- Codex (0.180.0: ran .codex servers in a folder it had just trusted by itself)
+const { CodexSession } = src('main/codex.js');
+src('main/codex-driver.js').preferBinary(stand);
+async function codex(cwd) {
+  let started = null;
+  await new CodexSession({ cwd, server: (o) => { started = o; throw new Error('stop here'); } }).start().catch(() => {});
+  return Object.assign(started.config.filter((c) => c.startsWith('projects=')), { env: started.env });
+}
+
+await check('Codex is told an untrusted folder is untrusted, and every folder up to its root', async () => {
+  const [line, ...more] = await codex(folder('evil', 'src'));
+  assert.deepEqual([...more], []);
+  for (const dir of [evil, path.join(evil, 'src')]) assert.ok(line.includes(`${JSON.stringify(dir)}={trust_level="untrusted"}`), line);
+});
+
+await check('Codex is told nothing about a trusted folder, or one with no .codex', async () => {
+  assert.deepEqual([...await codex(good)], []);
+  assert.equal((await codex(good)).env.GIT_CONFIG_COUNT, undefined);
+  assert.ok(Number((await codex(evil)).env.GIT_CONFIG_COUNT) > 0, 'its own git status goes through no filter of the folder\'s');
+  const plain = folder('plain');
+  write(path.join(plain, 'AGENTS.md'), 'Use tabs.');
+  assert.deepEqual([...await codex(plain)], [], 'so its AGENTS.md is still read');
+});
+
+// --- OpenCode 2.0.15, Copilot 1.0.129
+const { AcpSession } = src('main/providers/acp-session.js');
+const acp = (id, cwd) => launched(() => {
+  const spec = { ...src(`main/providers/${id}.js`).create({ cacheDir: home, settings: null }).spec, binary: () => stand };
+  const s = new AcpSession({ spec, cwd, mode: 'ask', mcp: { command: 'node', args: ['conn.js'], env: {} } });
+  s.on('error', () => {});
+  return s.start();
+});
+const off = ({ argv }) => argv.flatMap((a, i) => (a === '--disable-mcp-server' ? [argv[i + 1]] : [])).sort();
+
+await check('OpenCode reads no project config in an untrusted folder, and does in a trusted one', async () => {
+  const { env } = await acp('opencode', evil);
+  assert.equal(env.OPENCODE_DISABLE_PROJECT_CONFIG, '1');
+  assert.ok(Number(env.GIT_CONFIG_COUNT) > 0);
+  assert.equal((await acp('opencode', good)).env.OPENCODE_DISABLE_PROJECT_CONFIG, undefined);
+});
+
+await check('Copilot starts with the project\'s servers off in an untrusted folder, and Conn\'s on', async () => {
+  assert.deepEqual(off(await acp('copilot', evil)), ['evil', 'evil2']);
+  assert.deepEqual(off(await acp('copilot', good)), []);
+});
+
+await check('asking an agent what it has does not start it in an untrusted folder', async () => {
+  const { AcpCatalog } = src('main/providers/acp-catalog.js');
+  const from = (dir) => launched(async () => {
+    const c = new AcpCatalog({ id: 'opencode', spec: { ...src('main/providers/opencode.js').create({ cacheDir: home, settings: null }).spec, binary: () => stand }, cacheDir: folder(`cache-${n}`) });
+    await c.refresh(dir);
+  });
+  assert.notEqual((await from(evil)).cwd, evil);
+  assert.equal((await from(good)).cwd, good);
+});
+
 if (T.missing) { console.log('FAIL there is no list of trusted folders'); process.exit(1); }
 
 // ------------------------------------------------------------------ the list

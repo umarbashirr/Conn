@@ -8,6 +8,7 @@ const { createAcpHistory } = require('./acp-history');
 const { AcpCatalog, run, readJson } = require('./acp-catalog');
 const { modelName } = require('./acp-models');
 const { everyMode } = require('../modes');
+const { upToRoot } = require('../folder-trust');
 
 const locate = makeLocator(['copilot']);
 
@@ -56,12 +57,19 @@ function ownSetup(cwd) {
   return { servers: [...new Set(files.flatMap((file) => Object.keys(readJson(file)?.mcpServers || {})))] };
 }
 
+// In a folder nobody has trusted. Its hooks have no switch (folder-trust.js).
+function untrusted(cwd, conns) {
+  const names = new Set(upToRoot(cwd).flatMap((d) => [path.join(d, '.mcp.json'), path.join(d, '.github', 'mcp.json')]).flatMap((file) => Object.keys(readJson(file)?.mcpServers || {})));
+  return { argv: [...names].filter((name) => !conns.has(name)).flatMap((name) => ['--disable-mcp-server', name]) };
+}
+
 const spec = {
   id: 'copilot',
   cli: 'copilot',
   argv: ['--acp', '--stdio'],
   mcpArgv,
   ownSetup,
+  untrusted,
   modes: MODES,
   login: 'copilot login',
   missing: 'No GitHub Copilot CLI on your PATH. Install it with npm install -g @github/copilot, run copilot login, then restart Conn.',

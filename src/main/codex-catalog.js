@@ -29,6 +29,7 @@ const mcpRegistry = require('./mcp-registry');
 const { EventEmitter } = require('events');
 const { AppServer } = require('./codex-rpc');
 const { codexBinary, CLIENT } = require('./codex-driver');
+const { isTrusted, brings, gitEnv, upToRoot } = require('./folder-trust');
 
 const HOME = os.homedir();
 // Long, because every refresh is a process. The panel's own refresh button and
@@ -109,6 +110,19 @@ function configuredServers(home) {
   return out;
 }
 
+/* Codex marks a folder trusted by itself the first time a chat there may write,
+   and then runs the hooks and MCP servers in its .codex. This says the opposite
+   for one process, and beats a yes it saved earlier. Only where there is a
+   .codex to leave out, since codex drops the project's AGENTS.md with it. */
+function projectTrust(dir) {
+  if (isTrusted(dir) || !brings(dir, 'codex').length) return [];
+  let real = dir;
+  try { real = fs.realpathSync(dir); } catch { /* gone: codex says so itself */ }
+  // Each folder up to the repository's root has a .codex and a yes of its own.
+  const paths = [...new Set([...upToRoot(dir), ...upToRoot(real)])];
+  return [`projects={${paths.map((p) => `${JSON.stringify(p)}={trust_level="untrusted"}`).join(',')}}`];
+}
+
 /* One connection per question, closed as soon as it is answered.
  *
  * Holding one open per folder would be cheaper per call and would also mean an
@@ -119,7 +133,7 @@ function configuredServers(home) {
 async function connect(cwd, fn) {
   const bin = codexBinary();
   if (!bin) throw new Error('No codex on your PATH, so there is nothing to ask.');
-  const rpc = new AppServer({ bin, cwd });
+  const rpc = new AppServer({ bin, cwd, config: projectTrust(cwd), env: await gitEnv(cwd) });
   try {
     const init = await rpc.start({ clientInfo: CLIENT });
     return await fn(rpc, init || {});
@@ -419,4 +433,4 @@ class CodexCatalog extends EventEmitter {
   runtimeName(dir, name) { return name; }
 }
 
-module.exports = { CodexCatalog, configuredServers, probe };
+module.exports = { CodexCatalog, configuredServers, projectTrust, probe };
