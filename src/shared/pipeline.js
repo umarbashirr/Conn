@@ -107,6 +107,23 @@ function checkPipeline(raw) {
   };
 }
 
+/* The mode each stage's chat runs in: its own, else that of the stage whose
+   chat it continues, else the mode new chats start in. */
+function stageModes(pipeline, fallback = 'ask') {
+  const by = new Map();
+  return pipeline.stages.map((s) => {
+    const mode = s.mode || by.get(s.same) || fallback;
+    // A chat carried on keeps the mode it was last given.
+    for (let at = s; at; at = pipeline.stages.find((x) => x.id === at.same)) by.set(at.id, mode);
+    return mode;
+  });
+}
+
+// The stages that act without asking first.
+const unasked = (pipeline, fallback) => stageModes(pipeline, fallback)
+  .map((mode, i) => ({ stage: pipeline.stages[i], mode }))
+  .filter(({ mode }) => mode === 'auto' || mode === 'bypass');
+
 const clip = (text) => (text.length > MAX_OUTPUT ? `${text.slice(0, MAX_OUTPUT)}\n\n[… cut: the rest of this reply is in its chat]` : text);
 
 /**
@@ -309,6 +326,8 @@ module.exports = {
   PROVIDERS,
   MAX_OUTPUT,
   checkPipeline,
+  stageModes,
+  unasked,
   render,
   finalReply,
   newRun,

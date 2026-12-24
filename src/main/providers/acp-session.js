@@ -24,6 +24,8 @@ const { isTrusted, brings, gitEnv } = require('../folder-trust');
 const { acpFiles } = require('../../shared/unified-diff');
 const { todoInput } = require('../../shared/plan');
 const botMode = require('../../shared/bot-mode');
+const launchConfig = require('../launch-config');
+const { asksEachTime } = require('../../shared/tool-summary');
 
 const CLIENT = {
   name: 'conn',
@@ -186,6 +188,13 @@ function permissionOf(mode, call, ownCalls = new Map()) {
   else if (verdict.action === 'deny') answer = 'deny';
   const bridgePass = answer === 'card' && pageChange ? tool : null;
   return { tool, input, verdict, answer, bridgePass };
+}
+
+// The dev server a browser_preview_start call names: its arguments are the raw
+// input, or sit one level down in it.
+function serverNamed(input) {
+  const inner = [input.args, input.arguments, input.input, input.tool_input].find((v) => v && typeof v === 'object');
+  return inner ? inner.name : input.name;
 }
 
 function toolOf(call) {
@@ -522,7 +531,7 @@ class AcpSession extends EventEmitter {
     const entry = this.pending.get(id);
     if (!entry) return false;
     this.pending.delete(id);
-    const opt = optionFor(entry.options, decision);
+    const opt = optionFor(entry.options, decision === 'always' && asksEachTime(entry.tool) ? 'allow' : decision);
     if (!opt || decision === 'deny' && !String(opt.kind || '').startsWith('reject') && opt.kind !== 'reject_once') {
       entry.respond.result({ outcome: { outcome: 'cancelled' } });
       return true;
@@ -718,8 +727,11 @@ class AcpSession extends EventEmitter {
       return respond.result({ outcome: opt ? { outcome: 'selected', optionId: opt.optionId } : { outcome: 'cancelled' } });
     }
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-    this.pending.set(id, { respond, options, tool, input, bridgePass });
-    this.emit('permission', { id, tool, input, reason: verdict.reason, agent: null, forId: call.toolCallId || null });
+    const starts = asksEachTime(tool);
+    const command = starts && launchConfig.judge(this.cwd, serverNamed(input), this.mode, verdict).command;
+    // A card that could not name the command answers nothing for the bridge's, which can.
+    this.pending.set(id, { respond, options, tool, input, bridgePass: starts && !command ? null : bridgePass });
+    this.emit('permission', { id, tool, input: command ? { ...input, command } : input, reason: verdict.reason, agent: null, forId: call.toolCallId || null });
   }
 
   #readFile(params, respond) {

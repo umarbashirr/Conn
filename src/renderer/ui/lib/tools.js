@@ -1,8 +1,8 @@
 // What a tool call is called, what it did in a line, and what kind of work it
 // was. No JSX, so lib code and plain node read the same vocabulary the rows do.
-import { fileOf, tail, toolLabel, toolName, toolSummary } from '../../../shared/tool-summary.js';
+import { asksEachTime, fileOf, tail, toolLabel, toolName, toolSummary } from '../../../shared/tool-summary.js';
 
-export { fileOf, tail, toolLabel, toolName, toolSummary };
+export { asksEachTime, fileOf, tail, toolLabel, toolName, toolSummary };
 import { recallTool, foundOf, LABELS as RECALL_LABELS } from '../../../shared/recall-tool.js';
 
 // What a run is made of. Anything without a word of its own is a step,

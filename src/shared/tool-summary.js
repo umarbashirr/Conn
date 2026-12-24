@@ -143,6 +143,10 @@ function toolLabel(name) {
   return BROWSER_BY_ROUTE.get(bare.slice('browser_'.length)) ?? bare;
 }
 
+// Its card names one command out of launch.json, so a yes is to that one and
+// never to whatever the file says next.
+const asksEachTime = (tool) => toolLabel(tool) === 'browser_preview_start';
+
 const NAMES = new Map([['ExitPlanMode', 'Proposed plan'], ['conn_thread_read', 'Read earlier items'], ['message_teammate', 'Message teammate'], ['create_routine', 'Create routine'], ['list_routines', 'List routines'], ['update_routine', 'Change routine'], ['create_teammate', 'Add teammate'], ['remember', 'Remember'], ['update_memory', 'Change memory'], ['list_memories', 'List memories'], ['list_skills', 'List skills'], ['save_skill', 'Save skill'], ['read_skill', 'Read skill'], ['github_read', 'Read GitHub'], ['vault_list', 'List vault items'], ['vault_request', 'Ask for your vault'], ['vault_fill', 'Fill from vault'], ['gmail_read', 'Read Gmail'], ...Object.entries(RECALL_LABELS)]);
 
 // What a person calls it: "Screenshot", not browser_screenshot.
@@ -165,4 +169,4 @@ function toolSummary(name, input) {
   return '';
 }
 
-module.exports = { toolLabel, toolName, toolSummary, tail, fileOf };
+module.exports = { toolLabel, asksEachTime, toolName, toolSummary, tail, fileOf };

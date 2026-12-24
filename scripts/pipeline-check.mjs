@@ -42,6 +42,14 @@ const stage = (id, extra) => ({ id, prompt: `do ${id}`, ...extra });
   const p = ok({ name: 'x', stages: [stage('build', { provider: 'codex' }), stage('fix', { same: 'build' })] });
   assert.equal(p.stages[1].provider, 'codex', 'a stage that continues a chat takes its CLI');
 }
+// What a person is told before a project's pipeline starts.
+{
+  const p = ok({ name: 'x', stages: [stage('plan', { mode: 'plan' }), stage('build', { mode: 'bypass' }), stage('fix', { same: 'build' }), stage('check')] });
+  assert.deepEqual(P.stageModes(p, 'ask'), ['plan', 'bypass', 'bypass', 'ask'], 'a continued chat keeps its mode, one with none takes the default');
+  assert.deepEqual(P.unasked(p, 'ask').map((x) => [x.stage.title, x.mode]), [['Build', 'bypass'], ['Fix', 'bypass']], 'the stages above Ask are named');
+  assert.deepEqual(P.unasked(p, 'auto').map((x) => x.stage.id), ['build', 'fix', 'check'], 'the person\'s own default counts');
+  assert.deepEqual(P.unasked(ok({ name: 'x', stages: [stage('a', { mode: 'plan' }), stage('b', { mode: 'ask' })] }), 'ask'), [], 'nothing to confirm when every stage asks');
+}
 refused(null, /not a pipeline/);
 refused([], /not a pipeline/);
 refused({ stages: [stage('a')] }, /needs a name/);

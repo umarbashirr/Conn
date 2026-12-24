@@ -28,8 +28,10 @@ const { formOf } = require('../shared/mcp-form');
 const { SDK_MODE, isMode, normalizeMode, decide } = require('./modes');
 const { ruleFor, refusalsOf, hookWatch, toolLists } = require('./permission-rules');
 const shellEnv = require('./shell-env');
+const { asksEachTime } = require('../shared/tool-summary');
 const { isTrusted, gitEnv } = require('./folder-trust');
 const { ownLocalServers } = require('./catalog');
+const launchConfig = require('./launch-config');
 
 // How long a browser tool waits to learn which agent called it. The CLI
 // announces the tool_use a beat after it starts running the tool, so the first
@@ -467,13 +469,14 @@ class AgentSession extends EventEmitter {
     const tool = `mcp__preview__${step.name}`;
     const rule = ruleFor(this.cwd, tool);
     if (rule === 'deny') return `a permission rule in your settings denies ${tool}.`;
-    const verdict = decide(this.mode, tool, step.args);
+    const { verdict, command } = this.#judge(tool, step.args);
     if (verdict.action === 'deny') return verdict.reason || 'This mode refused the action.';
     if (rule !== 'ask' && (verdict.action === 'allow' || rule === 'allow' || this.grants.has(tool))) return null;
     const answer = await this.#ask(tool, step.args, {
       reason: [verdict.reason, `step ${batch.step} of ${batch.total} in a batch`].filter(Boolean).join('; '),
       from: actor,
       toolUseID: batch.id,
+      command,
       batch,
       signal,
     });
@@ -617,7 +620,7 @@ class AgentSession extends EventEmitter {
     if (agentID && toolUseID) this.#setOwner(toolUseID, agentID);
     const guarded = guardRefusal(this.guard, name, input, this.cwd);
     if (guarded) return Promise.resolve({ behavior: 'deny', message: guarded });
-    const verdict = decide(this.mode, name, input);
+    const { verdict, command } = this.#judge(name, input);
     if (verdict.action === 'allow') {
       return Promise.resolve({ behavior: 'allow', updatedInput: input });
     }
@@ -628,15 +631,21 @@ class AgentSession extends EventEmitter {
       });
     }
     return this.#ask(name, input, {
-      suggestions, reason: verdict.reason, title, displayName, toolUseID,
+      suggestions, reason: verdict.reason, title, displayName, toolUseID, command,
       from: agentID ? this.#actor(agentID) : null,
     });
+  }
+
+  // The mode's answer, and for a dev server the command it stands for.
+  #judge(name, input) {
+    const verdict = decide(this.mode, name, input);
+    return asksEachTime(name) ? launchConfig.judge(this.cwd, input?.name, this.mode, verdict) : { verdict };
   }
 
   // A card for the human, answered through decide(). One a stopped batch was
   // waiting on is denied, as interrupt() denies the rest. A batch step's card
   // says which step of which batch, so the transcript marks the batch's row.
-  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal }) {
+  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal, command }) {
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve) => {
       this.pending.set(id, { resolve, input, suggestions, tool: name });
@@ -645,7 +654,7 @@ class AgentSession extends EventEmitter {
         if (this.decide(id, 'deny')) this.emit('decided', { id, decision: 'deny' });
       }, { once: true });
       this.emit('permission', {
-        id, tool: name, input, reason, title, displayName,
+        id, tool: name, input: command ? { ...input, command } : input, reason, title, displayName,
         agent: from && from.id !== 'main' ? from : null,
         forId: toolUseID || null,
         batch,
@@ -700,6 +709,7 @@ class AgentSession extends EventEmitter {
     const entry = this.pending.get(id);
     if (!entry) return false;
     this.pending.delete(id);
+    if (decision === 'always' && asksEachTime(entry.tool)) decision = 'allow';
     const updatedInput = input && typeof input === 'object' ? input : entry.input;
     // Always on a browser tool covers that tool when a batch runs it too,
     // until the person picks another mode or removes a rule in Settings.

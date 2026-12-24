@@ -11,6 +11,7 @@
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
+const { riskOf } = require('./modes');
 
 const FILE = path.join('.claude', 'launch.json');
 const STARTER = `${JSON.stringify({ version: '0.0.1', configurations: [] }, null, 2)}\n`;
@@ -104,6 +105,25 @@ function command(project, c) {
   return { file: c.runtimeExecutable, args: c.runtimeArgs, cwd, env };
 }
 
+// A configuration as a person would type it, with the folder and variables it sets.
+const word = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
+const line = (c) => [
+  ...(c.cwd ? [`cd ${word(c.cwd)} &&`] : []),
+  ...Object.entries(c.env).map(([k, v]) => `${k}=${word(v)}`),
+  ...[c.runtimeExecutable, ...c.runtimeArgs].map(word),
+].join(' ');
+
+/* An agent's call to start a server, judged as the command it runs: what the
+   permission card shows, and in Auto the same look a shell command gets. A
+   name that is not in the file starts nothing, so it needs no more. */
+function judge(project, name, mode, verdict) {
+  const c = project ? read(project).configurations.find((x) => x.name === name && !x.error) : null;
+  if (!c) return { verdict };
+  const command = line(c);
+  const why = mode === 'auto' && verdict.action === 'allow' ? riskOf(command) : null;
+  return { verdict: why ? { action: 'ask', reason: why } : verdict, command };
+}
+
 // Calls back when launch.json in a project changes, made, edited or removed.
 // Watches the folder, since the file itself may not be there yet.
 function watch(project, onChange) {
@@ -122,4 +142,4 @@ function watch(project, onChange) {
   return () => { clearTimeout(timer); if (poll) clearInterval(poll); watcher?.close(); };
 }
 
-module.exports = { FILE, read, ensure, listening, urlOf, command, watch, looseParse };
+module.exports = { FILE, read, ensure, listening, urlOf, command, line, judge, watch, looseParse };

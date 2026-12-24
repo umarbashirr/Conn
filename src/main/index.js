@@ -2144,7 +2144,7 @@ async function launchList(project) {
     const ours = launchRuns.has(key);
     const up = c.port ? await launchConfig.listening(c.port) : false;
     const status = launchProgress.has(key) ? 'starting' : ours || up ? 'running' : 'stopped';
-    return { ...c, status, ours, url: launchConfig.urlOf(c), progress: launchProgress.get(key) || null };
+    return { ...c, line: launchConfig.line(c), status, ours, url: launchConfig.urlOf(c), progress: launchProgress.get(key) || null };
   }));
   return { file: launchConfig.FILE, exists: read.exists, error: read.error, configurations };
 }
@@ -2326,7 +2326,8 @@ function refusal(tool, verdict) {
   return err;
 }
 
-// Page changes the human already approved for this chat with Always. Cleared
+// Page changes the human already approved for this chat with Always, which a
+// dev server is not: its card names a command. Cleared
 // when the chat changes mode, so a later Plan or Ask starts clean.
 const pageGrants = new Set();
 /* A conn browser call an ACP agent's own card already asked
@@ -2413,7 +2414,7 @@ function askBridge(chat, tool, args, { reason, signal, batch, app }) {
   return new Promise((resolve) => {
     const id = `b${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     const timer = setTimeout(() => settleBridge(id, 'deny'), 5 * 60 * 1000);
-    bridgePending.set(id, { resolve, timer, chat, always: app?.always });
+    bridgePending.set(id, { resolve, timer, chat, always: tool === 'previewStart' ? () => {} : app?.always });
     routines.waiting(chat, true);
     signal?.addEventListener('abort', () => settleBridge(id, 'deny'), { once: true });
     send('agent:permission', {
@@ -2793,10 +2794,16 @@ async function runBridgeTool(tool, args, from, named = null, { report = false, s
     }
   }
   const mode = modeOfChat(chat);
-  const verdict = decide(mode, tool, args);
+  let verdict = decide(mode, tool, args);
+  let shown = args;
+  if (tool === 'previewStart') {
+    const judged = launchConfig.judge(from || focusedCwd(), args?.name, mode, verdict);
+    verdict = judged.verdict;
+    if (judged.command) shown = { ...args, command: judged.command };
+  }
   if (verdict.action === 'deny') throw refusal(tool, verdict);
-  if (ask || (verdict.action === 'ask' && !pageGrants.has(chat) && !takePass(chat, BROWSER_BY_ROUTE.get(tool) || `browser_${tool}`))) {
-    const ok = await askBridge(chat, tool, args, { reason: verdict.reason, signal, batch });
+  if (ask || (verdict.action === 'ask' && !(pageGrants.has(chat) && tool !== 'previewStart') && !takePass(chat, BROWSER_BY_ROUTE.get(tool) || `browser_${tool}`))) {
+    const ok = await askBridge(chat, tool, shown, { reason: verdict.reason, signal, batch });
     if (!ok) throw refusal(tool, { reason: `browser_${tool} was not approved.` });
   }
   return driveTool(tool, args, { cwd: from, actor: named ? actorOf(chat) : actorOf(chat, BRIDGE_ACTOR), report }).then(redact);
