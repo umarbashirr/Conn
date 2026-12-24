@@ -46,6 +46,8 @@ https.get = (url, _opts, cb) => {
 // keeps what it was asked to install. `whilePrompting` is what someone else
 // does while the password prompt is up.
 fs.writeFileSync(at('bin', 'apt-get'), `#!/bin/sh\nfor f; do :; done\ncp "$f" '${at('installed')}'\n`, { mode: 0o755 });
+// And a stand-in sha256sum that says who may read the copy while it is checked.
+fs.writeFileSync(at('bin', 'sha256sum'), `#!/bin/sh\nf=$(cat)\nstat -c %a "$(dirname "\${f#*  }")" "\${f#*  }" > '${at('modes')}'\necho "$f" | /usr/bin/sha256sum "$@"\n`, { mode: 0o755 });
 let whilePrompting = () => {};
 const ran = [];
 const execFile = cp.execFile;
@@ -55,7 +57,7 @@ cp.execFile = (cmd, args, opts, cb) => {
   assert.equal(path.basename(cmd), 'pkexec', `ran ${cmd}`);
   ran.push([cmd, ...args]);
   whilePrompting();
-  const argv = args.map((a) => a.replaceAll('/usr/bin/apt-get', at('bin', 'apt-get')));
+  const argv = args.map((a) => a.replaceAll('/usr/bin/apt-get', at('bin', 'apt-get')).replace('PATH=/usr/sbin', `PATH=${at('bin')}:/usr/sbin`));
   if (argv[0] === 'apt-get') argv[0] = at('bin', 'apt-get');
   return execFile(argv[0], argv.slice(1), {}, done);
 };
@@ -120,6 +122,15 @@ try {
   pass('changed while the password prompt is up: refused on the other side');
 
   u = fresh();
+  file = await fetched(u);
+  fs.writeFileSync(at('shadow'), 'only root reads this', { mode: 0o600 });
+  whilePrompting = () => { fs.rmSync(file.path); fs.symlinkSync(at('shadow'), file.path); };
+  res = await u.install();
+  assert.match(res.error || '', /not the file GitHub lists/);
+  assert.deepEqual(fs.readFileSync(at('modes'), 'utf8').trim().split('\n'), ['700', '600'], 'others can read what root copied before it is checked');
+  pass('swapped for a link to a file of root\'s: refused, and nobody else could read it');
+
+  u = fresh();
   github.body = PLANTED;
   assert.match((await fetched(u)).error || '', /not the file GitHub lists/);
   assert.ok((await u.install()).error && !ran.length);
@@ -138,5 +149,8 @@ try {
   assert.deepEqual(shown, [at('downloads', github.name)]);
   assert.deepEqual(fs.readFileSync(shown[0]), GOOD);
   assert.ok(fs.statSync(shown[0]).mode & 0o100);
-  pass('an AppImage is put in Downloads, ready to run');
+  await fetched(u);
+  fs.renameSync(at('downloads'), at('gone'));
+  assert.match((await u.install()).error || '', /Downloads/);
+  pass('an AppImage is put in Downloads, ready to run, or it says why not');
 } finally { fs.rmSync(scratch, { recursive: true, force: true }); }

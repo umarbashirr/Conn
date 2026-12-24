@@ -536,9 +536,13 @@ class Updates extends EventEmitter {
     const kind = installKind();
     if (kind === 'appimage') {
       const shown = path.join(app.getPath('downloads'), path.basename(file));
-      // Removed first, so a link left under that name is not written through.
-      fs.rmSync(shown, { force: true });
-      fs.copyFileSync(file, shown, fs.constants.COPYFILE_EXCL);
+      try {
+        // Removed first, so a link left under that name is not written through.
+        fs.rmSync(shown, { force: true });
+        fs.copyFileSync(file, shown, fs.constants.COPYFILE_EXCL);
+      } catch (e) {
+        return { error: `Could not put the AppImage in Downloads: ${e.message}` };
+      }
       // An AppImage arrives without the bit that lets anyone run it.
       try { fs.chmodSync(shown, 0o755); } catch {}
       shell.showItemInFolder(shown);
@@ -622,8 +626,9 @@ function runAsUser(argv) {
 }
 
 // Runs as root. The file belongs to this person, so it is copied to a folder
-// only root can write, and the copy is what gets checked and installed. The
-// folder is readable, because apt reads packages as a user of its own.
+// only root can write, and the copy is what gets checked and installed. It is
+// readable only once it has passed, since the path may by then lead to a file
+// of root's. apt reads packages as a user of its own.
 const APT_INSTALL = `set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive
 export PATH DEBIAN_FRONTEND
@@ -631,9 +636,9 @@ dir=$(mktemp -d /var/tmp/conn-update.XXXXXX)
 trap 'rm -rf "$dir"' EXIT
 trap 'exit 1' HUP INT TERM
 cp -- "$1" "$dir/conn.deb"
+echo "$2  $dir/conn.deb" | sha256sum -c >/dev/null 2>&1 || { echo "E: $3" >&2; exit 1; }
 chmod 755 "$dir"
 chmod 644 "$dir/conn.deb"
-echo "$2  $dir/conn.deb" | sha256sum -c >/dev/null 2>&1 || { echo "E: $3" >&2; exit 1; }
 /usr/bin/apt-get install -y "$dir/conn.deb"`;
 const aptInstall = (file, sha256) => runAsRoot([SH, '-c', APT_INSTALL, 'conn-update', path.resolve(file), sha256, MISMATCH]);
 

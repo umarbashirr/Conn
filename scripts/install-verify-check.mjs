@@ -90,6 +90,14 @@ try {
   assert.ok(r.code === 0 && r.app.includes('planted'), r.out);
   pass('--file is held to --sha256, and still takes a file of your own');
 
+  // A stand-in that says who may read the copy while it is checked.
+  tool('sha256sum', `stat -c %a "$1" > '${at('mode')}'; exec /usr/bin/sha256sum "$@"`);
+  fs.chmodSync(at('conn-9.9.9.AppImage'), 0o600);
+  r = install(['--file', at('conn-9.9.9.AppImage'), '--sha256', GOOD]);
+  assert.ok(r.code !== 0 && !r.app, r.out);
+  assert.equal(fs.readFileSync(at('mode'), 'utf8').trim(), '600', 'the copy is opened to others before it is checked');
+  pass('a private file handed to it stays private until it passes');
+
   // The system-wide install, on a copy of install.sh whose folders are here, as
   // a person with a stand-in sudo that marks what it runs. The AppImage says
   // who unpacked it, and in whose folder.

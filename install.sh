@@ -111,8 +111,8 @@ download() {
 # Stops unless FILE is the file GitHub lists.
 verify() {
   [ -n "$SHA256" ] || die "GitHub lists no checksum for this file, so nothing was installed"
-  if have sha256sum; then GOT=$(sha256sum "$FILE")
-  elif have shasum; then GOT=$(shasum -a 256 "$FILE")
+  if have sha256sum; then GOT=$($SUDO sha256sum "$FILE")
+  elif have shasum; then GOT=$($SUDO shasum -a 256 "$FILE")
   else die "need sha256sum or shasum to check the download"
   fi
   if [ "${GOT%% *}" != "$SHA256" ]; then
@@ -415,8 +415,10 @@ if [ -n "$LOCAL" ]; then
   # to whoever downloaded it, and they can still change it.
   FILE=$TMP/$(basename "$LOCAL")
   $SUDO cp -- "$LOCAL" "$FILE" || die "could not read $LOCAL"
-  $SUDO chmod 644 "$FILE"
+  # Checked before anyone may read it: root may have followed a link put there
+  # since, to a file of its own.
   if [ "$NEEDS_SHA" = yes ]; then verify; fi
+  $SUDO chmod 644 "$FILE"
   say "Installing Conn $LATEST from $LOCAL"
   case $KIND in
     deb) install_deb ;;
@@ -498,8 +500,8 @@ FILE=$TMP/$(basename "$ASSET")
 
 step "Downloading"
 download "$ASSET" | $SUDO tee "$FILE" >/dev/null || die "the download failed"
-$SUDO chmod 644 "$FILE"
 verify
+$SUDO chmod 644 "$FILE"
 
 case $KIND in
   deb) install_deb ;;
