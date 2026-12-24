@@ -184,21 +184,34 @@ try {
     req.on('end', () => {
       const form = Object.fromEntries(new URLSearchParams(body));
       asked.push(form);
+      if (req.url === '/github') {
+        // The way GitHub does it: a form unless asked for JSON, and 200 either way.
+        assert.equal(req.headers.accept, 'application/json');
+        res.writeHead(200).end(JSON.stringify({ error: { stale: 'bad_refresh_token', spent: 'bad_verification_code' }[form.refresh_token || form.code] || 'redirect_uri_mismatch' }));
+        return;
+      }
       res.writeHead(form.refresh_token === 'gone' ? 400 : 200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(form.refresh_token === 'gone' ? { error: 'invalid_grant' } : { access_token: 'at-1', expires_in: 3600 }));
     });
   });
   await new Promise((r) => { provider.listen(0, '127.0.0.1', r); });
   closers.push(() => provider.close());
+  const providerAt = `http://127.0.0.1:${provider.address().port}`;
   const signer = await startServer({
     port: 0, host: '127.0.0.1', key: 'k-right', tokensPerMinute: 12,
-    clients: { google: { clientId: 'cid', clientSecret: 'very-secret' } },
-    providers: { google: { authorize: 'https://accounts.example/auth', token: `http://127.0.0.1:${provider.address().port}/token` } },
+    clients: { google: { clientId: 'cid', clientSecret: 'very-secret' }, github: { clientId: 'ghid', clientSecret: 'gh-secret' } },
+    providers: {
+      google: { authorize: 'https://accounts.example/auth', token: `${providerAt}/token` },
+      github: { authorize: 'https://github.example/authorize', token: `${providerAt}/github` },
+    },
   });
   closers.push(() => signer.stop());
   const using = (key) => createConnServer({ settings: () => ({ url: `http://127.0.0.1:${signer.port}`, key, away: false }) });
   const conn = using('k-right');
-  assert.deepEqual(await conn.offers(), { google: { clientId: 'cid', authorize: 'https://accounts.example/auth' } });
+  assert.deepEqual(await conn.offers(), {
+    google: { clientId: 'cid', authorize: 'https://accounts.example/auth' },
+    github: { clientId: 'ghid', authorize: 'https://github.example/authorize' },
+  });
   assert.match((await using('nope').status()).error, /did not accept the key/);
   const code = { grant_type: 'authorization_code', code: 'c-1', code_verifier: 'v'.repeat(43), redirect_uri: 'http://127.0.0.1:5000/oauth' };
   const traded = await conn.trade('google', code);
@@ -215,6 +228,13 @@ try {
   assert.equal((await conn.trade('nobody', code)).status, 404);
   assert.equal(asked.length, before, 'nothing refused reached the provider');
   pass('the server adds the secret to a sign-in and refuses anything else');
+
+  for (const [body, error] of [
+    [{ grant_type: 'refresh_token', refresh_token: 'stale' }, 'invalid_grant'],
+    [{ ...code, code: 'spent' }, 'invalid_grant'],
+    [code, 'redirect_uri_mismatch'],
+  ]) assert.deepEqual(await conn.trade('github', body), { status: 400, body: { error } });
+  pass('a sign-in GitHub turns down with a 200 is still turned down');
 
   let last;
   for (let i = 0; i < 13; i += 1) last = await conn.trade('google', { grant_type: 'refresh_token', refresh_token: 'r' });

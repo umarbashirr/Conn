@@ -36,7 +36,7 @@ const LOAD_ERROR = 'Could not read the GitHub connection.';
 function GithubDialog({ info, onChange, onClose }) {
   const { connection, signInConfigured, installUrl } = info;
   const [setup, setSetup] = useState(!connection);
-  const [manual, setManual] = useState(false);
+  const [manual, setManual] = useState(!connection && !signInConfigured);
   const [vault, setVault] = useState(null);
   const [credential, setCredential] = useState(connection?.credential || '');
   const [repo, setRepo] = useState(connection?.repo || '');
@@ -177,8 +177,8 @@ function GithubDialog({ info, onChange, onClose }) {
                 </AlertDescription>
               </Alert>
             )}
-            <DialogFooter>
-              {!busy && <Button type="button" variant="ghost" onClick={() => { setError(''); setManual(!manual); }}>
+            <DialogFooter className="flex-wrap">
+              {!busy && signInConfigured && <Button type="button" variant="ghost" onClick={() => { setError(''); setManual(!manual); }}>
                 {manual ? 'Use browser sign-in' : 'Use a Vault token'}
               </Button>}
               <Button type="button" variant="outline" disabled={busy && !signingIn} onClick={signingIn
@@ -223,7 +223,7 @@ function GithubDialog({ info, onChange, onClose }) {
 }
 
 const GITHUB = {
-  id: 'github', icon: 'siGithub', name: 'GitHub', description: 'Read issues and pull requests from one repository.',
+  id: 'github', icon: 'siGithub', name: 'GitHub for teammates', description: 'Let chosen teammates read issues and pull requests from one repository.',
   vendor: 'Conn', docs: 'https://github.com', signIn: 'Sign in with GitHub', capability: 'Read issues and pull requests',
 };
 const GMAIL = {
@@ -269,6 +269,7 @@ function GmailDialog({ info, onChange, onClose }) {
   const { connection, available, signInConfigured } = info;
   const [setup, setSetup] = useState(!connection);
   const [custom, setCustom] = useState(false);
+  const started = useRef(false);
   const [busy, setBusy] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
   const [error, setError] = useState('');
@@ -296,6 +297,19 @@ function GmailDialog({ info, onChange, onClose }) {
     }
   }
 
+  function signIn(client) {
+    setAuthorizing(true);
+    act(() => app.connect({ expected: connection?.id ?? null, ...client }), () => setSetup(false));
+  }
+
+  // Connect goes straight to the browser. The form is for trying again, or for
+  // a client of the person's own.
+  useEffect(() => {
+    if (started.current || connection || !available || !signInConfigured) return;
+    started.current = true;
+    signIn();
+  }, []);
+
   function connect(event) {
     event.preventDefault();
     if (!available || busy || !(canSignIn || custom)) return;
@@ -306,11 +320,7 @@ function GmailDialog({ info, onChange, onClose }) {
       setError('Enter both the Google OAuth client ID and client secret.');
       return;
     }
-    setAuthorizing(true);
-    act(() => app.connect({
-      expected: connection?.id ?? null,
-      ...(clientId && { clientId, clientSecret }),
-    }), () => setSetup(false));
+    signIn(clientId && { clientId, clientSecret });
   }
 
   function cancel() {
@@ -356,7 +366,7 @@ function GmailDialog({ info, onChange, onClose }) {
             {!available && <Alert variant="destructive"><AlertDescription>Unlock the system keyring and reopen Conn.</AlertDescription></Alert>}
             {!custom && !canSignIn && <Alert><AlertDescription>Google sign-in is unavailable in this build.</AlertDescription></Alert>}
             {authorizing && <p role="status" className="text-sm text-fg-2">Finish signing in to Google in your browser.</p>}
-            <DialogFooter>
+            <DialogFooter className="flex-wrap">
               {!busy && <Button type="button" variant="ghost" onClick={() => { setError(''); setCustom(!custom); }}>
                 {custom ? 'Use browser sign-in' : 'Use a custom OAuth client'}
               </Button>}
@@ -433,12 +443,12 @@ function TokenDialog({ app, catalog, onClose }) {
   );
 }
 
-// Natives come first so RECOMMENDED's github finds Conn's own app rather than
-// the gallery's GitHub MCP server.
+// The gallery comes before Conn's own GitHub app so RECOMMENDED's github finds
+// the one that connects in one click.
 const APPS = [
-  { ...GITHUB, kind: 'native', category: 'developer' },
   { ...GMAIL, kind: 'native', category: 'communication' },
   ...MCP_GALLERY.map((entry) => ({ ...entry, kind: 'mcp' })),
+  { ...GITHUB, kind: 'native', category: 'developer' },
 ];
 const keyOf = (app) => `${app.kind}:${app.id}`;
 const RECOMMENDED_APPS = RECOMMENDED.map((id) => APPS.find((app) => app.id === id)).filter(Boolean);
@@ -452,8 +462,8 @@ const PER_SECTION = 4;
 function galleryState(entry, row, pending) {
   if (pending?.busy) return row ? 'signing-in' : 'adding';
   if (!row) return 'available';
-  if (entry.auth === 'oauth' && (!row.signedIn || row.status === 'needs-auth')) return 'needs-sign-in';
   if (row.config?.tokenFrom && !row.signedIn) return 'cli-signed-out';
+  if ((entry.auth === 'oauth' || row.via) && (!row.signedIn || row.status === 'needs-auth')) return 'needs-sign-in';
   if (row.status === 'failed') return 'failed';
   return 'connected';
 }
@@ -590,6 +600,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function signInOf(app) {
   if (app.signIn) return app.signIn;
+  if (app.via) return `Sign in with ${app.vendor}`;
   return { oauth: `Sign in with ${app.vendor}`, none: 'No account needed', token: 'Token' }[app.auth];
 }
 
@@ -749,21 +760,20 @@ export function Apps({ catalog, query, setQuery }) {
   useEffect(() => { tourArea('apps'); }, []);
 
   const rows = new Map(catalog.mcp.filter((server) => server.scope === 'conn').map((server) => [server.name, server]));
-  // An app that signs in through the Conn server is no use without one, though
-  // an app already added stays so it can be removed.
-  const apps = APPS.filter((app) => !app.via || offered.includes(app.via) || rows.has(app.id));
+  // An app that signs in through the Conn server is no use without one, unless
+  // it takes a token too. An app already added stays so it can be removed.
+  const apps = APPS.filter((app) => !app.via || app.auth === 'token' || offered.includes(app.via) || rows.has(app.id));
   const stateOf = (app) => (app.kind === 'native'
     ? nativeState(native[app.id])
     : galleryState(app, rows.get(app.id), catalog.pending[app.id]));
 
   async function connect(app) {
     if (app.auth === 'token') {
-      if (await catalog.cliSignedIn(app.id)) catalog.addTokenMcp(app.id);
-      else setPasting(app);
-      return;
+      if (await catalog.cliSignedIn(app.id)) return void catalog.addTokenMcp(app.id);
+      if (!offered.includes(app.via)) return void setPasting(app);
     }
     const failed = await catalog.addGalleryMcp(app.id, { type: app.type || 'http', url: app.url });
-    if (!failed && app.auth === 'oauth') catalog.authMcp(app.id);
+    if (!failed && app.auth !== 'none') catalog.authMcp(app.id);
   }
   const acts = {
     available: connect,

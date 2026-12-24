@@ -31,9 +31,9 @@ function desktopClient({ clientId, clientSecret }) {
   return { client_id, client_secret };
 }
 
-async function authorize(client, openExternal, signal) {
+async function authorize(clientId, openExternal, signal) {
   const approved = await authorizeInBrowser({
-    authorize: AUTH, clientId: client.client_id, scopes: [SCOPE],
+    authorize: AUTH, clientId, scopes: [SCOPE],
     params: { access_type: 'offline', prompt: 'consent select_account' },
     callback: '/gmail/oauth', done: 'Return to Conn to finish connecting Gmail.', openExternal, signal,
   });
@@ -68,7 +68,10 @@ function formatMessage(message, clean) {
   };
 }
 
-function createGmailApp({ file, vault, teammate, openExternal, oauth, request = (...args) => fetch(...args) }) {
+/* Signs in with this build's own client, one the person entered, or the Conn
+   server's (server/connect.js), which keeps the secret to itself. A credential
+   from the server holds no client. */
+function createGmailApp({ file, vault, teammate, openExternal, oauth, server, request = (...args) => fetch(...args) }) {
   const store = createConnection({
     file, name: 'Gmail', vault, teammate, changed: CHANGED, fail,
     valid: (grant) => typeof grant.email === 'string' && grant.email.length > 0,
@@ -84,11 +87,13 @@ function createGmailApp({ file, vault, teammate, openExternal, oauth, request = 
     }
   }
 
+  const hasServer = () => !!server?.current().origin;
+
   function status() {
     const grant = store.read();
     const info = vault.list();
     const available = !!info.available;
-    const signInConfigured = !!configuredClient;
+    const signInConfigured = !!configuredClient || hasServer();
     if (!grant) return { connection: null, available, signInConfigured };
     const { id, email } = grant;
     const { teammates, available: credentialAvailable } = store.availability(grant, info);
@@ -100,6 +105,7 @@ function createGmailApp({ file, vault, teammate, openExternal, oauth, request = 
     if (typeof secret !== 'string') fail('The Gmail Vault credential is unavailable. Reconnect from Marketplace.');
     try {
       const { client, refresh } = JSON.parse(secret);
+      if (client === undefined && typeof refresh === 'string' && refresh) return { refresh, secret };
       if (typeof client.client_id === 'string' && typeof client.client_secret === 'string' && typeof refresh === 'string' && refresh) {
         return { client, refresh, secret };
       }
@@ -127,8 +133,32 @@ function createGmailApp({ file, vault, teammate, openExternal, oauth, request = 
     }
   }
 
-  async function exchange(params, signal) {
-    const result = await json(TOKEN, { method: 'POST', body: new URLSearchParams(params) }, signal);
+  // conn-server.js words its own errors for people. The ones fetch throws are not.
+  async function fromServer(ask) {
+    try {
+      return await ask();
+    } catch (err) {
+      fail(err?.name === 'Error' && err.message ? err.message : 'Could not reach the Conn server. Try again.');
+    }
+  }
+
+  async function serverClientId() {
+    const clientId = (await fromServer(server.offers)).google?.clientId;
+    return clientId || fail('The Conn server does not offer Google sign-in.');
+  }
+
+  async function trade(params) {
+    const { status: code, body } = await fromServer(() => server.trade('google', params));
+    if (code === 200) return body;
+    if (body?.error === 'invalid_grant') fail(RECONNECT);
+    if (code === 429) fail('The Conn server is busy. Try again in a minute.');
+    fail(`The Conn server could not finish the Google sign-in (${code}). Try again.`);
+  }
+
+  async function exchange(client, params, signal) {
+    const result = client
+      ? await json(TOKEN, { method: 'POST', body: new URLSearchParams({ ...client, ...params }) }, signal)
+      : await trade(params);
     if (typeof result?.access_token !== 'string' || !/^[\x21-\x7e]{1,4096}$/.test(result.access_token)) fail(RECONNECT);
     if (result.scope && result.scope !== SCOPE) fail('Authorize Gmail with read-only access to continue.');
     return result;
@@ -138,6 +168,18 @@ function createGmailApp({ file, vault, teammate, openExternal, oauth, request = 
     return json(API + endpoint, { method: 'GET', headers: { Authorization: `Bearer ${token}` } }, signal);
   }
 
+  // The client a connection was made with, to reconnect with the same one. An
+  // unreadable credential only matters when there is no other way to sign in.
+  function clientOf(grant) {
+    if (!grant) return undefined;
+    try {
+      return credentialOf(grant.credential).client;
+    } catch (err) {
+      if (hasServer()) return undefined;
+      throw err;
+    }
+  }
+
   async function connect(input = {}) {
     const { clientId, clientSecret, expected } = input || {};
     if (connecting) fail('Finish the current Gmail sign-in first.');
@@ -145,14 +187,13 @@ function createGmailApp({ file, vault, teammate, openExternal, oauth, request = 
     if ((previous?.id ?? null) !== expected) fail(CHANGED);
     if (!vault.list().available) fail('Unlock the system keyring and reopen Conn.');
     const custom = clientId !== undefined || clientSecret !== undefined;
-    const client = custom ? desktopClient({ clientId, clientSecret })
-      : configuredClient ?? (previous && credentialOf(previous.credential).client);
-    if (!client) fail('Google sign-in has not been configured for this build of Conn.');
+    const client = custom ? desktopClient({ clientId, clientSecret }) : configuredClient ?? clientOf(previous);
+    if (!client && !hasServer()) fail('Google sign-in has not been configured for this build of Conn.');
     connecting = new AbortController();
     try {
       const signal = AbortSignal.any([connecting.signal, AbortSignal.timeout(180000)]);
-      const authorization = await authorize(client, openExternal, signal);
-      const result = await exchange({ ...client, ...authorization, grant_type: 'authorization_code' }, signal);
+      const authorization = await authorize(client?.client_id ?? await serverClientId(), openExternal, signal);
+      const result = await exchange(client, { ...authorization, grant_type: 'authorization_code' }, signal);
       if (result.scope !== SCOPE || typeof result.refresh_token !== 'string' || !result.refresh_token) fail(RECONNECT);
       const profile = await get('/profile', result.access_token, signal);
       const email = profile?.emailAddress;
@@ -222,7 +263,7 @@ function createGmailApp({ file, vault, teammate, openExternal, oauth, request = 
     if (cached?.credential === grant.credential && cached.secret === secret && cached.expires > Date.now()) {
       token = cached.token;
     } else {
-      const result = await exchange({ ...client, refresh_token: refresh, grant_type: 'refresh_token' }, signal);
+      const result = await exchange(client, { refresh_token: refresh, grant_type: 'refresh_token' }, signal);
       checkCredential();
       token = result.access_token;
       cached = { credential: grant.credential, secret, token, expires: Date.now() + Math.max(0, result.expires_in - 60) * 1000 };
@@ -232,8 +273,9 @@ function createGmailApp({ file, vault, teammate, openExternal, oauth, request = 
     if (pageToken) params.set('pageToken', pageToken);
     const data = await get(`/${kind}${id ? '/' + id : ''}?${params}`, token, signal);
     checkCredential();
+    const secrets = [token, refresh, client?.client_secret].filter(Boolean);
     const clean = (value, limit) => typeof value === 'string'
-      ? value.replaceAll(token, '[redacted]').replaceAll(refresh, '[redacted]').replaceAll(client.client_secret, '[redacted]').slice(0, limit) : '';
+      ? secrets.reduce((text, hidden) => text.replaceAll(hidden, '[redacted]'), value).slice(0, limit) : '';
     if (id) {
       if (data?.id !== id) fail('Gmail did not return the requested item.');
       if (kind === 'messages') return JSON.stringify({ message: formatMessage(data, clean) });

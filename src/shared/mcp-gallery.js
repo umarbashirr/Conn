@@ -20,7 +20,7 @@ const CATEGORIES = [
   { id: 'search', label: 'Search & docs' },
 ];
 
-// Listed first in the Marketplace. github and gmail are Conn's own apps.
+// Listed first in the Marketplace. gmail is Conn's own app.
 const RECOMMENDED = ['notion', 'linear', 'github', 'gmail', 'sentry', 'todoist'];
 
 const google = (...names) => names.map((name) => `https://www.googleapis.com/auth/${name}`);
@@ -86,8 +86,9 @@ const MCP_GALLERY = [
   { id: 'prisma', name: 'Prisma', category: 'developer', vendor: 'Prisma', docs: 'https://www.prisma.io',
     auth: 'oauth', icon: 'siPrisma', url: 'https://mcp.prisma.io/mcp',
     description: 'Create and manage Prisma Postgres databases.' },
-  { id: 'github', name: 'GitHub MCP', category: 'developer', vendor: 'GitHub', docs: 'https://github.com',
-    auth: 'token', icon: 'siGithub', url: 'https://api.githubcopilot.com/mcp/',
+  { id: 'github', name: 'GitHub', category: 'developer', vendor: 'GitHub', docs: 'https://github.com',
+    auth: 'token', via: 'github', icon: 'siGithub', url: 'https://api.githubcopilot.com/mcp/',
+    scopes: ['repo', 'read:org', 'read:user', 'offline_access'],
     description: 'Work with the issues, pull requests, code and repositories on GitHub.',
     token: { cli: 'gh', login: 'gh auth login', create: 'https://github.com/settings/personal-access-tokens/new' } },
   { id: 'gitlab', name: 'GitLab', category: 'developer', vendor: 'GitLab', docs: 'https://gitlab.com',

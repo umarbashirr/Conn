@@ -3,7 +3,7 @@
 An optional server that you run yourself. Conn works without it. It does two things:
 
 - It connects a paired phone to your computer when they are on different networks.
-- It signs people in to Google apps in Conn's Marketplace. Google requires a registered client with a secret, and the secret stays on this server.
+- It signs people in to Google apps, Gmail and GitHub in Conn's Marketplace. Google and GitHub require a registered client with a secret, and the secret stays on this server.
 
 It does not run agents, store chats, or keep accounts. The computer must be on with Conn open, because the chats live there.
 
@@ -12,7 +12,7 @@ It does not run agents, store chats, or keep accounts. The computer must be on w
 | | The server sees | The server does not see |
 | --- | --- | --- |
 | Phone link | The network addresses of the phone and the computer, when they talk, and how much | Chats, names, photos, and the pairing token. The phone and the computer encrypt them with a key the server never gets. |
-| Google sign-in | The sign-in code, and the access and refresh tokens, as it passes them between Conn and Google | Your files and calendar. Conn talks to Google directly for those. |
+| Google and GitHub sign-in | The sign-in code, and the access and refresh tokens, as it passes them between Conn and the provider | Your files, mail, calendar and code. Conn talks to Google and GitHub directly for those. |
 
 The server writes none of this to disk or to its log. It holds network addresses in memory to limit how often each one may connect.
 
@@ -34,7 +34,7 @@ This is how `https://api.useconn.dev` runs. It needs a Cloudflare account and no
 	curl https://conn.example.com/health
 	```
 
-The settings that go in `.env` below are secrets here. Set each with `npx wrangler secret put <NAME>`, which asks for the value: `CONN_SERVER_KEY`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. A change takes effect at once.
+The settings that go in `.env` below are secrets here. Set each with `npx wrangler secret put <NAME>`, which asks for the value: `CONN_SERVER_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. A change takes effect at once.
 
 `worker.mjs` is this version of the server, and `index.js` is the one that runs on a machine. Both follow `wire.js`.
 
@@ -92,13 +92,22 @@ Skip this section if you only want the phone link.
 1. Create a project in the [Google Cloud console](https://console.cloud.google.com/).
 2. Enable these APIs in the project:
 	- `drivemcp.googleapis.com`, `calendarmcp.googleapis.com`, `docsmcp.googleapis.com`, `sheetsmcp.googleapis.com`, and `slidesmcp.googleapis.com`
-	- `drive.googleapis.com`, `calendar-json.googleapis.com`, `docs.googleapis.com`, `sheets.googleapis.com`, and `slides.googleapis.com`
-3. Set up the OAuth consent screen. Add the scopes listed for the Google apps in [`src/shared/mcp-gallery.js`](../src/shared/mcp-gallery.js).
+	- `drive.googleapis.com`, `calendar-json.googleapis.com`, `docs.googleapis.com`, `sheets.googleapis.com`, `slides.googleapis.com`, and `gmail.googleapis.com`
+3. Set up the OAuth consent screen. Add the scopes listed for the Google apps in [`src/shared/mcp-gallery.js`](../src/shared/mcp-gallery.js), and `gmail.readonly` for Gmail.
 4. Create an OAuth client of type **Desktop app**. Select **Use this client for an AI-powered agent**.
 5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the client's ID and secret, as secrets on Cloudflare or in `.env` on your own machine.
 6. On your own machine, run `docker compose up -d` again. Either way, `https://conn.example.com/v1/connect` then lists `google`.
 
 If the consent screen's audience is **External**, only the test users you list can sign in until Google verifies the app. Restricted scopes also need Google's review.
+
+## Set up GitHub sign-in
+
+Without this, people connect GitHub with the `gh` CLI's sign-in or a pasted token.
+
+1. [Register an OAuth app](https://github.com/settings/applications/new) on GitHub.
+2. Set its redirect URI to `http://127.0.0.1/mcp/oauth`. GitHub accepts any port on that address.
+3. Leave **Expire user access tokens** on. Conn needs the refresh token that comes with it.
+4. Generate a client secret, then set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` the same way as for Google. `/v1/connect` then lists `github`.
 
 ## Update it
 

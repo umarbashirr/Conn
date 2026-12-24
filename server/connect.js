@@ -2,8 +2,8 @@
 
 /* Signs people in to apps that only talk to a registered client.
 
-   Most MCP servers let Conn register itself. Google's do not: they want a
-   client ID and its secret. The secret stays here. Conn runs the browser step
+   Most MCP servers let Conn register itself. Google's and GitHub's do not:
+   they want a client ID and its secret. The secret stays here. Conn runs the browser step
    on the person's own computer with a PKCE verifier only it knows, then posts
    the code here; the secret is added, the provider's answer goes back, and
    nothing is kept or logged. Refreshing a token works the same way. The app's
@@ -18,7 +18,20 @@ const PROVIDERS = {
     authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
     token: 'https://oauth2.googleapis.com/token',
   },
+  github: {
+    authorize: 'https://github.com/login/oauth/authorize',
+    token: 'https://github.com/login/oauth/access_token',
+  },
 };
+
+// GitHub answers 200 to a code or refresh token it turns down, with an error of
+// its own in the body. Conn is told the same way as for everyone else.
+const TURNED_DOWN = new Set(['bad_verification_code', 'bad_refresh_token']);
+
+function answerOf(status, body) {
+  if (status !== 200 || typeof body?.error !== 'string') return { status, body };
+  return { status: 400, body: { error: TURNED_DOWN.has(body.error) ? 'invalid_grant' : body.error } };
+}
 
 // The two requests there are, and exactly the fields each carries.
 const GRANTS = {
@@ -71,12 +84,12 @@ function createConnect({ clients, providers = PROVIDERS }) {
       form.set('client_secret', clients[name].clientSecret);
       try {
         const res = await fetch(providers[name].token, {
-          method: 'POST', body: form, redirect: 'manual', signal: AbortSignal.timeout(15_000),
+          method: 'POST', headers: { accept: 'application/json' }, body: form, redirect: 'manual', signal: AbortSignal.timeout(15_000),
         });
         if (res.status < 200 || (res.status >= 300 && res.status < 400)) throw new Error('moved');
         const text = await res.text();
         if (text.length > MAX_ANSWER) throw new Error('too long');
-        return { status: res.status, body: JSON.parse(text) };
+        return answerOf(res.status, JSON.parse(text));
       } catch {
         return { status: 502, body: { error: 'provider_unreachable' } };
       }

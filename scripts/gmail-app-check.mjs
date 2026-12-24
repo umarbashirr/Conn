@@ -15,7 +15,7 @@ const REFRESH = 'refresh-token-fixture';
 const ACCESS = 'access-token-fixture';
 const CONFIG = { clientId: 'fixture.apps.googleusercontent.com', clientSecret: CLIENT_SECRET };
 
-function fixture(t, oauth) {
+function fixture(t, oauth, server) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'conn-gmail-check-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, 'apps', 'gmail.json');
@@ -34,6 +34,7 @@ function fixture(t, oauth) {
     file,
     vault,
     oauth,
+    server,
     teammate: (id) => ['ada', 'wren'].includes(id),
     openExternal: async (url) => {
       if (onBrowser) return onBrowser();
@@ -132,6 +133,42 @@ test('configured Google sign-in needs only the user’s browser approval', async
   assert.ok(!JSON.stringify(app.status()).includes(CLIENT_SECRET));
   const unconfigured = fixture(t);
   await assert.rejects(unconfigured.app.connect({ expected: null }), /not been configured/);
+});
+
+test('the Conn server signs in with no client on this computer', async (t) => {
+  const trades = [];
+  let answer = { status: 200, body: { scope: SCOPE, access_token: ACCESS, refresh_token: REFRESH, expires_in: 0 } };
+  let offers = async () => ({ google: { clientId: CONFIG.clientId, authorize: 'https://elsewhere.test' } });
+  const server = {
+    current: () => ({ origin: 'https://conn.test' }),
+    offers: () => offers(),
+    trade: async (provider, body) => { trades.push({ provider, body }); return answer; },
+  };
+  const { app, vault, calls, replies, grant, onBrowser } = fixture(t, undefined, server);
+  assert.equal(app.status().signInConfigured, true);
+  const { connection: { id } } = await app.connect({ expected: null });
+  assert.equal(trades[0].provider, 'google');
+  // The server refuses a request with any other field.
+  assert.deepEqual(Object.keys(trades[0].body).sort(), ['code', 'code_verifier', 'grant_type', 'redirect_uri']);
+  assert.deepEqual(JSON.parse(vault.readSecret(vault.list().entries[0].id, 'gmail').secret), { refresh: REFRESH });
+
+  grant(id);
+  replies.set('/messages/abc', mail);
+  assert.equal(JSON.parse(await app.run('ada', id, { kind: 'messages', id: 'abc' })).message.body, 'Hello [redacted]');
+  assert.deepEqual(trades[1].body, { grant_type: 'refresh_token', refresh_token: REFRESH });
+  assert.ok(calls.every(({ address }) => address.origin === 'https://gmail.googleapis.com'));
+
+  answer = { status: 400, body: { error: 'invalid_grant' } };
+  await assert.rejects(app.run('ada', id, { kind: 'messages', id: 'abc' }), /Reconnect Gmail/);
+  answer = { status: 502, body: {} };
+  await assert.rejects(app.run('ada', id, { kind: 'messages', id: 'abc' }), /could not finish/);
+  assert.equal(app.status().connection.id, id, 'an outage keeps the connection');
+
+  onBrowser(() => assert.fail('no browser when the server has no Google sign-in'));
+  offers = async () => ({});
+  await assert.rejects(app.connect({ expected: id }), /does not offer/);
+  offers = async () => { throw new TypeError('fetch failed'); };
+  await assert.rejects(app.connect({ expected: id }), /Could not reach the Conn server/);
 });
 
 test('lists, searches and reads from the granted mailbox; checks revocation during and before a call', async (t) => {

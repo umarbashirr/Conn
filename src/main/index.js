@@ -4814,6 +4814,7 @@ function registerIpc() {
     vault,
     teammate: (id) => teammates.hasSaved(id),
     oauth: oauth.gmail,
+    server: connServer,
     openExternal: (url) => shell.openExternal(url),
   });
   registerGmailIpc(ipcMain, gmail, contents, rendererUrl);

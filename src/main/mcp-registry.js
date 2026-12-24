@@ -86,9 +86,9 @@ function useVault(api) {
 
 /* A marketplace server whose sign-in Conn runs itself (mcp-signin.js), because
    its provider only takes a registered client. The config keeps `vaultGrant`,
-   the id of the vault item with the refresh token. One added by hand with a
-   header of its own keeps using that. */
-const viaEntry = (config) => (config?.headers || config?.vaultHeaders ? null
+   the id of the vault item with the refresh token. One with a header of its own,
+   or a CLI's token, keeps using that. */
+const viaEntry = (config) => (config?.headers || config?.vaultHeaders || config?.tokenFrom ? null
   : MCP_GALLERY.find((g) => g.via && g.url === config?.url) || null);
 
 const grants = createSignIns({
@@ -442,6 +442,7 @@ function listed(rows) {
     error: null,
     tools: null,
     signedIn: signedIn(name),
+    via: !!viaEntry(config),
   }));
   const names = new Set(ours.map((s) => s.name));
   return [...rows.filter((s) => !names.has(s.name)), ...ours].sort((a, b) => a.name.localeCompare(b.name));

@@ -20,6 +20,8 @@ const PROVIDERS = {
   // Without offline and consent Google gives no refresh token to a person who
   // has approved Conn before.
   google: { label: 'Google', params: { access_type: 'offline', prompt: 'consent' } },
+  // GitHub gives a refresh token for the offline_access scope instead.
+  github: { label: 'GitHub', params: {} },
 };
 
 // The page is opened by the system, which would run other kinds of address.
