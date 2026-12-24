@@ -5,7 +5,7 @@
    first in the rail with its face, last reply and time, and its chat kept out
    of the Projects list; the centred pill over the chat; the turn's working
    folded into one line that opens into the rows and shuts again; the box
-   addressed to the teammate; "<name>'s computer" over the right column with
+   addressed to the teammate; "<name>'s tabs" over the right column with
    the strip's height and the preview's box unchanged. Two more teammates are
    left working and waiting on a permission, so the rail shows all three
    states. A teammate on an ACP agent gets its instructions ahead of the first

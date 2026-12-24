@@ -2,7 +2,9 @@
    server is added with goes into the vault and never into mcp.json, one
    already there moves on the vault opening, the launch line carries a key
    rather than the token, the bridge hands the headers only to the right
-   key, and removing the server deletes the item. */
+   key, and removing the server deletes the item. And the bridge takes every
+   route an agent outside Claude reaches Conn's own tools by, the vault's
+   with the capability that proves whose chat is asking. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -61,6 +63,22 @@ try {
     registry.add('old', { type: 'http', url: 'https://old.example/mcp', headers: { Authorization: 'Bearer tok_new_999999' } });
     assert.equal(items.size, before - 1, 'replacing a server drops its old item');
     pass('removing or replacing a server deletes its vault item');
+  }
+
+  {
+    const { Bridge, WORK_ROUTES } = require('../src/main/bridge.js');
+    const vaultTool = require('../src/shared/vault-tool.js');
+    const ran = [];
+    const bridge = new Bridge({ cwds: [], run: (name, _args, _from, chat, opts) => { ran.push([name, chat, opts.vaultCapability]); return 'ran'; } });
+    await bridge.start();
+    try {
+      const post = (name) => fetch(`${bridge.url}/tool/${name}`, { method: 'POST', body: '{}', headers: { 'x-conn-token': bridge.token, 'x-conn-chat': 'ada', 'x-conn-vault-capability': 'cap' } });
+      for (const name of [...vaultTool.NAMES, ...WORK_ROUTES]) assert.equal((await post(name)).status, 200, name);
+      assert.deepEqual(ran.map((r) => r[0]), [...vaultTool.NAMES, ...WORK_ROUTES]);
+      assert.ok(ran.every(([name, chat, cap]) => chat === 'ada' && cap === (vaultTool.isRoute(name) ? 'cap' : undefined)));
+      assert.equal((await post('computer_exec')).status, 404);
+    } finally { bridge.stop(); }
+    pass('the bridge takes the vault and project work routes, and no unknown one');
   }
 } finally {
   fs.rmSync(home, { recursive: true, force: true });

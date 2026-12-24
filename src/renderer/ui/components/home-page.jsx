@@ -24,7 +24,6 @@ import { comingUp, countdown, recentlyDone } from '@/lib/home';
 import { cn } from '@/lib/utils';
 import { openTeammate } from '../shell/Rail.jsx';
 import { setPage } from '../shell/page-store';
-import { computerOf, getComputersVersion, loadComputer, subscribeComputers } from '../shell/computers-store.js';
 import { getRailVersion, relative, subscribeRail, teammateChats, teammateLatest } from '../shell/rail-store';
 import { getRecallVersion, loadToday, startRecall, subscribeRecall } from '../shell/recall-store.js';
 import {
@@ -51,7 +50,6 @@ function useStores() {
   useSyncExternalStore(subscribeRoutines, getRoutinesVersion, getRoutinesVersion);
   useSyncExternalStore(subscribeSkills, getSkillsVersion, getSkillsVersion);
   useSyncExternalStore(subscribeTeam, getTeamVersion, getTeamVersion);
-  useSyncExternalStore(subscribeComputers, getComputersVersion, getComputersVersion);
   useSyncExternalStore(subscribeRecall, getRecallVersion, getRecallVersion);
   useSyncExternalStore(subscribeActions, getActionsVersion, getActionsVersion);
   useSyncExternalStore(subscribeWork, getWorkVersion, getWorkVersion);
@@ -367,7 +365,7 @@ function BuildYourTeam() {
         <EmptyMedia variant="icon"><UsersRoundIcon /></EmptyMedia>
         <EmptyTitle>Build your team</EmptyTitle>
         <EmptyDescription>
-          Teammates are bots you talk to by name. They work on their own with routines, and on a computer of their own if you give them one.
+          Teammates are bots you talk to by name. They work on their own with routines, and browse in tabs you can watch.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
@@ -412,12 +410,6 @@ export function HomePage() {
     const spend = setInterval(loadToday, SPEND_EVERY);
     return () => clearInterval(spend);
   }, []);
-  // A card names its computer's state, which is asked for once per teammate.
-  const withComputer = team.filter((t) => t.computer).map((t) => t.id).join(',');
-  useEffect(() => {
-    for (const id of withComputer.split(',').filter(Boolean)) if (!computerOf(id)) loadComputer(id);
-  }, [withComputer]);
-
   const needs = needsNow();
   const empty = loaded && !team.length;
 

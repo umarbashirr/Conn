@@ -6,7 +6,7 @@
    and has it answer what you pick. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  CheckIcon, CopyIcon, ExternalLinkIcon, FolderIcon, FolderPlusIcon, LogInIcon, MonitorIcon,
+  CheckIcon, CopyIcon, ExternalLinkIcon, FolderIcon, FolderPlusIcon, GlobeIcon, LogInIcon, MonitorIcon,
   MoonIcon, PlusIcon, RefreshCwIcon, RepeatIcon, SunIcon, UsersIcon, XIcon,
 } from 'lucide-react';
 
@@ -41,7 +41,7 @@ export function StepHead({ title, children }) {
 const PROMISES = [
   [UsersIcon, 'Teammates you talk to by name', 'Each has a role, a face and a memory of its own.'],
   [RepeatIcon, 'Routines that run on their own', 'Every morning, every Friday, whenever you say.'],
-  [MonitorIcon, 'A computer and a browser they can use', 'You see what they see, and can take over.'],
+  [GlobeIcon, 'A browser they can use', 'You see what they see, and can take over.'],
 ];
 
 export function WelcomeStep({ guide, Footer }) {

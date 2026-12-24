@@ -45,7 +45,6 @@ function stepOf(name, input = {}) {
     case 'TodoWrite': return 'Updating its plan';
     default:
       if (/browser_/.test(short)) return 'Using the browser';
-      if (/^computer_/.test(short)) return 'Using its computer';
       if (/^vault_/.test(short)) return 'Using your vault';
       return `Using ${short || 'a tool'}`;
   }

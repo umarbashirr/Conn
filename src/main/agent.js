@@ -19,7 +19,6 @@ const skillTools = require('../shared/skill-tool');
 const githubTool = require('../shared/github-tool');
 const vaultTool = require('../shared/vault-tool');
 const gmailTool = require('../shared/gmail-tool');
-const { computerTools, computerTool, computerGrant, COMPUTER_INSTRUCTIONS } = require('../shared/computer-tools');
 const { refusal: guardRefusal } = require('../shared/project-guard');
 const botMode = require('../shared/bot-mode');
 const { viewSkills } = require('./skills/plugin-view');
@@ -52,7 +51,7 @@ const FULL_TOOLS = [
 ];
 
 class AgentSession extends EventEmitter {
-  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, computer, env, vault, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
+  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, env, vault, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
     super();
     this.cwd = cwd;
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
@@ -65,10 +64,6 @@ class AgentSession extends EventEmitter {
     this.busy = false;
     this.pending = new Map();          // permission id -> resolve
     this.grants = new Set();           // browser tools the human chose Always for
-    // Always on a computer card, kept here and nowhere else: by tool, and for
-    // computer_exec by the exact command. Never written to a settings file,
-    // where it would outlive this session and reach every chat in the folder.
-    this.computerGrants = new Set();
     // Aborted by interrupt() and stop(). A running batch checks it between
     // steps, because the CLI does not abort a tool call it stops the turn on.
     this.halt = new AbortController();
@@ -89,17 +84,14 @@ class AgentSession extends EventEmitter {
     // Conn's own browser notes, so they ride every turn of every session the
     // chat starts and never show up as something the person typed.
     this.instructions = typeof instructions === 'string' ? instructions.trim() : '';
-    // Whether the chat's teammate has a computer Docker can run, settled when
-    // the session starts: the tools a session is offered are fixed then.
-    this.computer = computer === true;
     // A teammate without Full Claude setup (teammates.js fullSetup).
     this.light = light === true;
     // Bot mode (spec 17): none of the person's own Claude setup, whatever
     // Full Claude setup says; that switch then only decides the tools.
     this.bot = bot === true;
     // Whether the chat is a teammate's on a team of two or more with messaging
-    // on, so it is offered message_teammate. Settled at the start like the
-    // computer; what it is told about the team comes in with `instructions`.
+    // on, so it is offered message_teammate. Settled at the start, when a
+    // session's tools are fixed; what it is told about the team comes in with `instructions`.
     this.team = team === true;
     // Whether the chat is a teammate's, so it is offered the routine tools
     // (teammates phase 4); a teammate alone on its team has them too.
@@ -241,7 +233,7 @@ class AgentSession extends EventEmitter {
   // What goes on the end of the CLI's own system prompt: the browser notes
   // when there is a browser to drive, then the teammate's instructions.
   #appended() {
-    return [this.preview ? INSTRUCTIONS : '', this.computer ? COMPUTER_INSTRUCTIONS : '', this.instructions].filter(Boolean).join('\n\n');
+    return [this.preview ? INSTRUCTIONS : '', this.instructions].filter(Boolean).join('\n\n');
   }
 
   /**
@@ -270,23 +262,6 @@ class AgentSession extends EventEmitter {
         }
       },
     };
-    // The teammate's own computer, by name straight to main, which wakes it if
-    // it sleeps. Permission came first, in canUseTool, like any other call.
-    const computer = this.computer ? computerTools(z).map((t) => ({
-      name: t.name,
-      description: t.description,
-      schema: t.schema,
-      alwaysLoad: t.name === 'computer_screenshot',
-      handler: async (args, extra) => {
-        const actor = await this.#actorFor(extra);
-        try {
-          const { result } = await this.invoke(t.name, args, actor, { report: true });
-          return toolContent(t, result, fs.readFileSync, { args });
-        } catch (e) {
-          return { content: [{ type: 'text', text: `error: ${e.message}` }], isError: true };
-        }
-      },
-    })) : [];
     // A message to another teammate. Main knows which chat is sending, so
     // nothing the agent passes can send as someone else; a refusal comes
     // back as an error whose text starts "Not sent:".
@@ -439,7 +414,7 @@ class AgentSession extends EventEmitter {
         const { result, caused } = await this.invoke(route, mapped, actor, { report: true });
         return toolContent(t, result, fs.readFileSync, { args, caused });
       },
-    })), thread, ...computer, ...team, ...routines, ...hire, ...memory, ...skills, ...recall, ...actions, ...work, ...appReads, ...vaultTools];
+    })), thread, ...team, ...routines, ...hire, ...memory, ...skills, ...recall, ...actions, ...work, ...appReads, ...vaultTools];
   }
 
   // The CLI asked about the batch as a whole, and decide() let it through
@@ -628,11 +603,6 @@ class AgentSession extends EventEmitter {
     const guarded = guardRefusal(this.guard, name, input, this.cwd);
     if (guarded) return Promise.resolve({ behavior: 'deny', message: guarded });
     const verdict = decide(this.mode, name, input);
-    // A computer call the person already said Always to, in this session.
-    const computer = computerTool(name);
-    if (computer && verdict.action === 'ask' && this.computerGrants.has(computerGrant(computer, input))) {
-      return Promise.resolve({ behavior: 'allow', updatedInput: input });
-    }
     if (verdict.action === 'allow') {
       return Promise.resolve({ behavior: 'allow', updatedInput: input });
     }
@@ -643,9 +613,7 @@ class AgentSession extends EventEmitter {
       });
     }
     return this.#ask(name, input, {
-      // The CLI's own suggestion for a computer card is an unscoped allow
-      // rule in .claude/settings.local.json; it is never handed back.
-      suggestions: computer ? undefined : suggestions, reason: verdict.reason, title, displayName, toolUseID,
+      suggestions, reason: verdict.reason, title, displayName, toolUseID,
       from: agentID ? this.#actor(agentID) : null,
     });
   }
@@ -721,9 +689,7 @@ class AgentSession extends EventEmitter {
     // Always on a browser tool covers that tool when a batch runs it too,
     // until the person picks another mode or removes a rule in Settings.
     if (decision === 'always' && entry.tool?.startsWith('mcp__preview__browser_')) this.grants.add(entry.tool);
-    const computer = computerTool(entry.tool);
-    if (decision === 'always' && computer) this.computerGrants.add(computerGrant(computer, updatedInput));
-    if (decision === 'allow' || (decision === 'always' && computer)) entry.resolve({ behavior: 'allow', updatedInput });
+    if (decision === 'allow') entry.resolve({ behavior: 'allow', updatedInput });
     else if (decision === 'always') {
       entry.resolve({ behavior: 'allow', updatedInput, updatedPermissions: entry.suggestions });
     } else entry.resolve({ behavior: 'deny', message: 'The human declined this action.' });
@@ -968,7 +934,6 @@ class AgentSession extends EventEmitter {
     if (!isMode(mode)) return this.mode;
     this.mode = mode;
     this.grants.clear();
-    this.computerGrants.clear();
     this.permissionMode = this.#sdkMode(mode);
     this.preface = null;
     try { await this.query?.setPermissionMode(this.permissionMode); } catch {}

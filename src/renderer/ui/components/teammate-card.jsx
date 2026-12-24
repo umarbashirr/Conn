@@ -1,14 +1,14 @@
 /* One teammate as a card: its face with a ring that says what it is doing,
    its name and role, one line of what it is doing now (or last did, or does
    next), and underneath the facts a bot owner checks at a glance: its next
-   routine, how much is waiting on you, its computer and what it spent today.
+   routine, how much is waiting on you and what it spent today.
 
    Home's Team grid draws one per teammate. The line is teammate-status.js's,
    the same words the list's teammate rows use, so the two never disagree.
    Clicking the card opens its chat; the "…" (or a right click) has the rest. */
 import { useState, useSyncExternalStore } from 'react';
 import {
-  CircleAlertIcon, ClockIcon, EllipsisIcon, FolderIcon, MessageSquareIcon, MonitorIcon, PencilIcon, PlayIcon, Trash2Icon, UserRoundIcon,
+  CircleAlertIcon, ClockIcon, EllipsisIcon, FolderIcon, MessageSquareIcon, PencilIcon, PlayIcon, Trash2Icon, UserRoundIcon,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,6 @@ import { countdown } from '@/lib/home';
 import { cn } from '@/lib/utils';
 import { runCommand } from '../../app.js';
 import { openTeammate } from '../shell/Rail.jsx';
-import { getComputersVersion, isRunning, subscribeComputers } from '../shell/computers-store.js';
 import { relative } from '../shell/rail-store';
 import { getRecallVersion, subscribeRecall, todayLine, todayOf } from '../shell/recall-store.js';
 import { routinesState, runNow, teammateRoutines } from '../shell/routines-store.js';
@@ -126,13 +125,11 @@ function Fact({ icon: Icon, children, className, slot, title }) {
 }
 
 export function TeammateCard({ teammate, className }) {
-  useSyncExternalStore(subscribeComputers, getComputersVersion, getComputersVersion);
   useSyncExternalStore(subscribeRecall, getRecallVersion, getRecallVersion);
   const [menu, setMenu] = useState(false);
   const status = teammateStatus(teammate);
   const now = routinesState().data?.now || Date.now();
   const spent = todayLine(todayOf(teammate.id));
-  const awake = teammate.computer && isRunning(teammate.id);
 
   return (
     <div
@@ -158,7 +155,7 @@ export function TeammateCard({ teammate, className }) {
         className,
       )}>
       <div className="flex min-w-0 items-start gap-3">
-        <TeammateAvatar teammate={teammate} size={44} state={status.state} lead={!!teammate.lead} computer={awake} ring lively />
+        <TeammateAvatar teammate={teammate} size={44} state={status.state} lead={!!teammate.lead} ring lively />
         <div className="flex min-w-0 flex-1 flex-col pt-0.5">
           <span data-slot="teammate-card-name" className="truncate font-medium text-[15px] tracking-tight">
             {teammate.name}
@@ -190,11 +187,6 @@ export function TeammateCard({ teammate, className }) {
           </Fact>
         )}
         <span className="flex-1" />
-        {status.computer && (
-          <Fact icon={MonitorIcon} slot="teammate-card-computer" className={awake ? 'text-working' : undefined} title="Its computer">
-            {status.computer}
-          </Fact>
-        )}
         {spent && <Fact slot="teammate-card-spend" className="tabular-nums" title="Spent today, reviews included">{spent}</Fact>}
       </div>
     </div>

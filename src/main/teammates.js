@@ -93,7 +93,6 @@ class Teammates extends EventEmitter {
       effort: pick('effort'),
       dir: pick('dir'),
       instructions: pick('instructions'),
-      computer: pick('computer'),
       lead: pick('lead'),
       hires: pick('hires'),
       memory: pick('memory'),

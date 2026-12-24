@@ -57,11 +57,10 @@ function onColor(hex) {
 /* The ring and the corner dot, shared by the teammate's tile and the provider
    tile a project chat shows. `state` is the rail's word for it: working,
    waiting (needs you) or failed. */
-function StateMarks({ state, computer, own = false, bot = false }) {
+function StateMarks({ state, own = false, bot = false }) {
   return (
     <>
-      {own && !computer && state !== 'working' && state !== 'waiting' && <span data-slot="own-ring" className="tm-ring tm-ring-own" />}
-      {computer && <span data-slot="computer-on" title="Its computer is awake" className="tm-ring tm-ring-computer" />}
+      {own && state !== 'working' && state !== 'waiting' && <span data-slot="own-ring" className="tm-ring tm-ring-own" />}
       {state === 'working' && !bot && <span data-slot="working-ring" className="tm-ring tm-ring-working" />}
       {state === 'waiting' && <span data-slot="waiting-ring" className="tm-ring tm-ring-needs" />}
       {state === 'failed' && (
@@ -73,16 +72,14 @@ function StateMarks({ state, computer, own = false, bot = false }) {
   );
 }
 
-/* `computer` marks a teammate whose computer is awake with a faint ring on
-   the same track the working arc turns on, so the corner stays free.
-   `lead` puts a small crown on the top corner, opposite the failed dot: in
+/* `lead` puts a small crown on the top corner, opposite the failed dot: in
    the list the Lead chip would take the room the name needs, so the face
    carries it instead. `ring` draws a resting ring in the teammate's own
    colour while no state ring is up (Home's cards), round an initials tile
    only: a bot at rest already looks like someone. Round a bot big enough for
    its feet the rings are circles. `lively` lets the bot hop and walk; it
    does by default from 56px. `cue` plays one move when it changes. */
-export function TeammateAvatar({ teammate, size = 32, state = 'idle', computer = false, lead = false, ring = false, lively, cue, className }) {
+export function TeammateAvatar({ teammate, size = 32, state = 'idle', lead = false, ring = false, lively, cue, className }) {
   const hex = hexOf(colorOf(teammate?.color, teammate?.id || teammate?.name));
   const mark = markOf(teammate?.mark, teammate?.id || teammate?.name);
   const letters = mark === 'initials' ? initials(teammate?.name) : null;
@@ -99,7 +96,7 @@ export function TeammateAvatar({ teammate, size = 32, state = 'idle', computer =
       ) : (
         <TeammateBot mark={mark} hex={hex} props={teammate?.props} size={size} state={state} lively={lively} cue={cue} />
       )}
-      <StateMarks state={state} computer={computer} own={ring && !!letters} bot={!letters} />
+      <StateMarks state={state} own={ring && !!letters} bot={!letters} />
       {lead && (
         <span
           data-slot="lead-badge"

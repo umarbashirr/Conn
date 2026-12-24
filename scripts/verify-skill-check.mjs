@@ -315,7 +315,7 @@ async function main() {
     const SUB = { id: 'task-research-1', label: 'research', type: 'general-purpose' };
     await invoke(a, 'navigate', { url: `http://127.0.0.1:${server.address().port}/` }, SUB);
     await evaluate(a, `(() => {
-      const view = ${APP_WINDOW}.contentView.children.find((v) => v.getBounds().x > 1440);
+      const view = ${APP_WINDOW}.contentView.children.find((v) => /^http/.test(v.webContents?.getURL?.() || '') && Math.abs(v.getBounds().x - ${slot.x}) > 1);
       globalThis.__borrowed = { view, parked: view.getBounds() };
       view.setBounds({ x: 0, y: 0, width: 1, height: 1 });
       view.setVisible(true);

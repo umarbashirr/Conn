@@ -188,7 +188,6 @@ function doing(tool, raw) {
     default:
       if (name === 'browser_navigate' && input.url) return `opening ${host(input.url)}`;
       if (/^browser_/.test(name)) return 'using the browser';
-      if (/^computer_/.test(name)) return 'using its computer';
       if (/routine/.test(name)) return 'setting up a routine';
       return 'working';
   }
@@ -214,7 +213,6 @@ export function plainAsk(tool, input = {}) {
     default: {
       if (/^browser_navigate$/.test(name)) return `open ${host(input.url)}`;
       if (/^browser_/.test(name)) return 'use the browser';
-      if (/^computer_/.test(name)) return 'use its computer';
       if (/routine/.test(name)) return 'set up a routine';
       if (name === 'create_teammate') return `add ${input.name || 'a teammate'} to the team`;
       if (name === 'vault_request') return 'use something from your vault';

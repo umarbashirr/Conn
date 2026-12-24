@@ -207,8 +207,7 @@ the conversation list, or **New → New teammate**.
   Steps sheet shows them in full. When it needs a decision it asks with a card ("Bram asks"), and
   your answer goes back to it as a message. Teammates waiting on you show under **Needs you**.
 - **Profile.** The side panel opens on the teammate's Profile: **Activity** (suggestions, routines,
-  its computer, recent runs), **Knows** (memory, skills, history, open work) and **Library** (files
-  it made). Click the pill at the top of the chat to edit the teammate.
+  recent runs) and **Knows** (memory, skills, history, open work). Click the pill at the top of the chat to edit the teammate.
 - **Teammates talk to each other.** One teammate can message another and gets the reply back in its
   own chat. Mark one as the lead to plan and hand out work. A hop limit, an hourly budget and loop
   detection keep two teammates from talking forever, and a teammate never answers another's
@@ -233,11 +232,6 @@ the conversation list, or **New → New teammate**.
   Skills live in Conn's own library (Marketplace → Skills), not in each CLI's.
 - **The browser.** A teammate opens websites in Conn's browser, in background tabs of its own, and never
   replaces the page you have open. The tabs are in the browser pane of its chat, where you can watch.
-- **A computer.** Off unless you turn it on, for work that needs a desktop app rather than a website.
-  With Docker installed, a teammate gets a Linux desktop to work on, shown in Conn.
-  **Watching** lets you look while it works, and **Take control** pauses it until you hand back. By
-  default the team shares one computer, with a folder for each teammate; Settings → Computer and
-  Docker gives each teammate its own.
 - **Apps and the Vault.** Marketplace → Apps connects **GitHub** (read issues and pull requests from
   one repository) and **Gmail** (search and read one mailbox, read-only), and you choose which
   teammates may use each. Secrets go in the **Vault** (Settings → Vault), encrypted with the
@@ -693,7 +687,11 @@ outside those terminals can reach the tool routes without that token.
 - A chat started outside Conn in Cursor, Grok, OpenCode or Copilot can take up to ten minutes to show
   in the list. Conn remembers their lists rather than keep each CLI running to ask it again. Claude
   Code and Codex chats show the next time you come back to the window.
-- Routines and teammate-to-teammate work happen only while Conn is running. A teammate's computer
-  needs Docker, and containers made before 0.25 keep UTC on their clock until they are recreated.
+- Routines and teammate-to-teammate work happen only while Conn is running.
+- Teammates no longer have a Linux desktop in Docker: they use Conn's browser. If you had one, its files
+  are still on your disk. `docker volume ls --filter name=conn-home` lists the desktops' homes, and
+  `docker volume rm <name>` deletes one for good. `docker image ls conn-computer` lists the image they
+  ran on. Screenshots they took are in `computer-library` in
+  Conn's data folder.
 - Updates are not installed silently. Conn finds a new release, downloads the installer for your
   system and hands it over, and you finish the install.

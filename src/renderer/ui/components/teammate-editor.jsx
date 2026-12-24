@@ -42,21 +42,19 @@ import {
   askRemoveTeammate, closeEditor, getTeammatesVersion, subscribeTeammates, teammatesState,
 } from '../shell/teammates-store.js';
 import { project } from '../../project.js';
-import { checkDocker, dockerAvailable, getComputersVersion, subscribeComputers } from '../shell/computers-store.js';
 import { getMemoryVersion, loadCounts, memoryCount, startMemory, subscribeMemory } from '../shell/memory-store.js';
 import { countsOf, getSkillsVersion, startSkills, subscribeSkills } from '../shell/skills-store.js';
 import { SkillAssignDialog } from '@/components/skill-assign';
 import { WatcherSection } from '@/components/watcher-section';
 import { providerLabel } from '../shell/teammates-store.js';
 import { onLine as botLine } from '../../../shared/bot-mode.js';
-import { COMPUTER_NEEDS_DOCKER, FixText, getDocker } from '../shell/computer-screen.jsx';
 
 // Radix will not take an empty string as an item's value, and empty is what
 // "whatever the CLI picks" is stored as.
 const DEFAULT_MODEL = '__default';
 
 // A new teammate's folder until it is saved: ~/Conn/<name>, made then, so
-// what it saves on its computer never lands in whatever project was open.
+// what it saves never lands in whatever project was open.
 const OWN = '__own';
 
 const shortDir = (dir, home) => (home && dir?.startsWith(home) ? `~${dir.slice(home.length)}` : dir);
@@ -75,8 +73,6 @@ function blank() {
     effort: '',
     dir: OWN,
     instructions: '',
-    // Off unless asked for: web work goes in the browser every teammate has.
-    computer: false,
     lead: false,
     hires: false,
     // The template it started from, whose routines are made with it when
@@ -126,8 +122,6 @@ function applyTemplate(form, template, list) {
     instructions: template.instructions,
     lead: !!template.lead && !list.some((mate) => mate.lead),
     hires: !!template.hires,
-    // Where Docker is away the switch stays off whatever a template says.
-    computer: template.computer ? true : form.computer,
     template: template.id,
     routines: (template.routines || []).length > 0,
   };
@@ -158,35 +152,10 @@ function EditorDialog({ editing, template }) {
     window.conn.agent.models().then((d) => setCatalog({ providers: d?.providers || [], models: d?.models || [] })).catch(() => {});
   }, []);
 
-  // Whether Docker can run a computer here, asked fresh each time the editor
-  // opens so one started meanwhile is seen.
-  useSyncExternalStore(subscribeComputers, getComputersVersion, getComputersVersion);
-  const docker = dockerAvailable();
-  useEffect(() => {
-    checkDocker();
-  }, []);
-  const computerOn = docker?.ok === false ? false : !!form.computer;
-
-  /* A folder a computer may not share (the home folder itself, a system
-     folder, anything holding keys) is said under the field as soon as it is
-     picked, not only on save: with Computer on it would be mounted read-write
-     into the container. Main judges it again before every start. Off, the
-     folder is only where the chats run, so it is not asked about. */
-  const [mount, setMount] = useState({ dir: null, problem: null });
-  useEffect(() => {
-    if (!computerOn || !form.dir || form.dir === OWN) return undefined;
-    let live = true;
-    window.conn.computers?.checkFolder?.(form.dir)
-      .then((r) => { if (live) setMount({ dir: form.dir, problem: r?.problem || null }); })
-      .catch(() => {});
-    return () => { live = false; };
-  }, [computerOn, form.dir]);
-  const mountProblem = computerOn && mount.dir === form.dir ? mount.problem : null;
-
   const others = teammatesState().list.filter((t) => t.id !== editing?.id);
   const check = (f) => problems({ ...f, dir: f.dir === OWN ? '/own' : f.dir }, others);
   const local = tried ? check(form) : null;
-  const errors = { ...(mountProblem && { dir: mountProblem }), ...(local || {}), ...(refused || {}) };
+  const errors = { ...(local || {}), ...(refused || {}) };
   const set = (key) => (value) => { setRefused(null); setForm((f) => ({ ...f, [key]: value })); };
 
   const known = Object.keys(PROVIDERS);
@@ -208,7 +177,7 @@ function EditorDialog({ editing, template }) {
   const save = async (e) => {
     e?.preventDefault?.();
     setTried(true);
-    if (check(form) || mountProblem || saving) return;
+    if (check(form) || saving) return;
     setSaving(true);
     let dir = form.dir;
     if (dir === OWN) {
@@ -223,10 +192,6 @@ function EditorDialog({ editing, template }) {
       fullSetup: !!form.fullSetup, bot: !!form.bot, autoBackup: !!form.autoBackup,
       models: [{ provider: form.provider, model: form.model || '' }, ...(form.models || []).slice(1)],
       projects: (form.projects || []).map(({ dir, name, provider }) => ({ dir, name, ...(provider ? { provider } : {}) })),
-      // Docker being away today does not take the computer off a teammate
-      // that had one; only the switch does. Nor does a template turn one on
-      // before Docker has answered: the switch is not live until it has.
-      computer: docker?.ok ? !!form.computer : !!editing?.computer,
     };
     const res = editing
       ? await window.conn.teammates.update(editing.id, body).catch((err) => ({ error: err.message }))
@@ -529,37 +494,6 @@ function EditorDialog({ editing, template }) {
                     : `Also uses what ${providerLabel(form.provider)} has installed: its MCP servers, skills, plugins and commands.`}
                 more="The agent CLI is only the model. Its own MCP servers, skills, plugins and slash commands stay off, where it has a switch for them; Conn's tools, apps, skills and MCP servers stay on. Takes effect on the next session." />
 
-              <ToggleRow
-                id="teammate-computer"
-                slot="teammate-computer-switch"
-                label="Computer"
-                checked={computerOn}
-                disabled={!docker || docker.ok === false}
-                dim={docker?.ok === false}
-                onChange={set('computer')}
-                line={docker?.ok === false
-                  ? (
-                    // Said once, in plain words, with a way to get Docker: the
-                    // teammate is saved and works without a computer meanwhile.
-                    <span data-slot="teammate-computer-docker">
-                      {docker.reason} <FixText>{docker.fix}</FixText>
-                      {docker.url && (
-                        <>
-                          {' '}
-                          <button
-                            type="button"
-                            data-slot="get-docker"
-                            className="cursor-pointer text-fg-2 underline underline-offset-2 hover:text-fg"
-                            onClick={() => getDocker(docker.url)}>
-                            Get Docker
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  )
-                  : 'A Linux desktop of its own, in Docker, for desktop apps.'}
-                more={docker?.ok === false ? COMPUTER_NEEDS_DOCKER : 'Websites don’t need this: every teammate has Conn’s browser. The desktop has your folder, and you can watch it work or take over. Needs Docker running on this computer.'} />
-
               {/* The lead plans and hands out work; there is at most one, so
                   turning it on here says whom it takes over from, and saving
                   moves it (main clears it on the other in the same save). */}
@@ -612,7 +546,7 @@ function EditorDialog({ editing, template }) {
             )}
             {errors.form && <FieldError data-slot="teammate-save-error" className={cn('text-[12px]', !editing && 'mr-auto')}>{errors.form}</FieldError>}
             <Button type="button" variant="ghost" disabled={saving} onClick={closeEditor}>Cancel</Button>
-            <Button type="submit" disabled={saving || !!mountProblem}>
+            <Button type="submit" disabled={saving}>
               {editing ? 'Save' : 'Add teammate'}
             </Button>
           </DialogFooter>

@@ -1,7 +1,14 @@
 'use strict';
 const { BROWSER_BY_ROUTE, BROWSER_LABEL } = require('./browser-tools');
-const { COMPUTER_LABEL } = require('./computer-tools');
 const { LABELS: RECALL_LABELS, rowDetail } = require('./recall-tool');
+
+// Teammates once had a desktop of their own to work on. No agent is offered
+// these any more; a chat from then still says what each step was.
+const COMPUTER_LABEL = new Map([
+  ['computer_screenshot', 'Look at the screen'], ['computer_click', 'Click'], ['computer_move', 'Move the mouse'],
+  ['computer_drag', 'Drag'], ['computer_type', 'Type'], ['computer_key', 'Press keys'], ['computer_scroll', 'Scroll'],
+  ['computer_exec', 'Run on the computer'], ['computer_open', 'Open on the computer'],
+]);
 
 // "error" on its own reads as the call having failed. It is the level asked for.
 const LEVELS = { error: 'errors', warning: 'warnings', info: 'info', debug: 'debug' };
@@ -96,7 +103,7 @@ const SUMMARY = {
   browser_preview_list: nothing,
   browser_preview_start: (i) => i.name,
   browser_batch: (i) => (Array.isArray(i.actions) ? i.actions.map((a) => String(a?.tool ?? '?').replace(/^browser_/, '')).join(', ') : ''),
-  // A teammate's computer: where the pointer goes, what is typed, what runs.
+  // Old chats only, see COMPUTER_LABEL.
   computer_screenshot: nothing,
   computer_click: (i) => `${i.double ? 'double ' : ''}${i.button && i.button !== 'left' ? `${i.button} ` : ''}at ${i.x}, ${i.y}`,
   computer_move: (i) => `to ${i.x}, ${i.y}`,

@@ -16,8 +16,7 @@
    The words are Conn's own. `names` are offered in order, skipping any a
    teammate already has; `color` and `mark` are a starting face; `lead` makes
    it the one that plans and hands out work; `hires` lets it add teammates
-   with create_teammate; `computer` asks for a computer of its own where
-   Docker runs, which none does: web work goes in the browser. `apps` are the Conn apps it works best with. `tasks` are first
+   with create_teammate. `apps` are the Conn apps it works best with. `tasks` are first
    things to say to it. `routines` are first routines, each { name, prompt,
    schedule } in routines.js's own schedule shape. `{folder}` in a task or a
    prompt is the teammate's folder's name, filled by `fill`. */
@@ -376,7 +375,7 @@ const OUTFITS = {
 };
 
 const TEMPLATES = RAW.map((t) => ({
-  lead: false, hires: false, computer: false, apps: [], anti: [], skills: [], props: OUTFITS[t.id] || [], ...t, instructions: instructionsOf(t),
+  lead: false, hires: false, apps: [], anti: [], skills: [], props: OUTFITS[t.id] || [], ...t, instructions: instructionsOf(t),
 }));
 
 const STARTERS = TEMPLATES.filter((t) => t.starter);

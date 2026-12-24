@@ -30,8 +30,6 @@ import { cutFor, headOf, persistable, providerAt, switchChat, withSession } from
 import { createSerial, modelEntry } from '../../shared/model-pick';
 import { deleteNote } from '../../shared/delete-note';
 import { splitInstructions, takesInstructions, withInstructions } from '../../shared/teammate';
-import { computerInstructions } from '../../shared/computer-tools';
-import { dockerAvailable } from './shell/computers-store.js';
 import { lastReply, lastReplyAt, sentTo } from '@/lib/turn-fold';
 import { subscribeTeammates, teammateById, teammatesState } from './shell/teammates-store.js';
 import { listedAt, listedTitle, refreshRail, sessionRunning, subscribeRail, teammateChats, teammateLatest } from './shell/rail-store.js';
@@ -1433,13 +1431,7 @@ export function useAgent() {
        row keeps what was typed and carries the instructions beside it, so the
        transcript can draw them folded; the agent gets them in front. */
     const resumes = session === undefined ? chat?.session : session;
-    /* A teammate with a computer is also told it has one, ahead of its own
-       instructions, unless Docker is known to be away (its tools are not
-       offered then, and the words would send it looking for them). The ACP
-       agents reach the tools through the conn MCP server under their own
-       names, so the names go bare. */
     const mate = chat?.teammate ? teammateById(chat.teammate) : null;
-    const computerNote = mate?.computer && dockerAvailable()?.ok !== false ? computerInstructions('') : '';
     // Who else is on the team, the same words main gives Claude and codex.
     const teamNote = mate && conn().settings.snapshot()?.team?.messaging !== false
       ? teamInstructions({ me: mate, team: teammatesState().list })
@@ -1468,7 +1460,7 @@ export function useAgent() {
       ? [messengerNote(''), workNote({ projects: snap.work?.on !== false ? mate.workProjects || mate.projects || [] : [], prefix: '' })]
       : [];
     const told = preamble
-      ? [computerNote, teamNote, routinesNote(), mate.lead || mate.hires ? hireNote('', !!mate.lead) : '', typeof skillsNote === 'string' ? skillsNote : '', ...messengerNotes, parts?.notes || '', (mate.instructions || '').trim(), parts?.blocks || ''].filter(Boolean).join('\n\n')
+      ? [teamNote, routinesNote(), mate.lead || mate.hires ? hireNote('', !!mate.lead) : '', typeof skillsNote === 'string' ? skillsNote : '', ...messengerNotes, parts?.notes || '', (mate.instructions || '').trim(), parts?.blocks || ''].filter(Boolean).join('\n\n')
       : '';
     /* A packet owed by Continue in a new chat (a chat only Conn still has):
        built by main from its own copy, it rides ahead of the first message

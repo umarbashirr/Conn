@@ -2,7 +2,7 @@
 
 **A team of AI agents that works on your machine.**
 
-Conn turns the agent CLIs you already use into teammates: agents with a name, a role and a memory, that work in your folders, run routines on a schedule, message each other, and use a computer and a browser you can watch and take over. Everything runs on your own computer. Conn is also the workbench it started as: your coding agent next to your shell and a live browser, in one window.
+Conn turns the agent CLIs you already use into teammates: agents with a name, a role and a memory, that work in your folders, run routines on a schedule, message each other, and use a browser you can watch and take over. Everything runs on your own computer. Conn is also the workbench it started as: your coding agent next to your shell and a live browser, in one window.
 
 [![Release](https://img.shields.io/github/v/release/umarbashirr/Conn?filter=v*&label=release)](https://github.com/umarbashirr/Conn/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -24,7 +24,6 @@ Conn runs the agent CLI you already have, with its own login. No API key and no 
 - **A team, not a single agent.** Teammates message each other, a lead hands out work, and a teammate can hand a task to a project chat and report back.
 - **Memory, history and skills.** Teammates save short notes as they work, search their own past chats, and keep procedures they worked out as skills. All of it stays on your computer.
 - **Sign-ins they never see.** When a teammate needs a login, a card or a code, a card in the chat asks you for it. It goes into Conn's encrypted Vault, and Conn fills the page.
-- **A computer, if you want one.** With Docker, a teammate can have a Linux desktop for desktop apps. Watch it work, or take control and hand back.
 - **Apps.** Connect GitHub and Gmail from the Marketplace, with secrets kept in Conn's Vault, and choose which teammates may use them.
 
 ## The workbench
@@ -72,7 +71,7 @@ Every release, with checksums, is on the [releases page](https://github.com/umar
 The [Conn guide](docs/guide.md) covers everything in detail:
 
 - [Install options](docs/guide.md#install) and building from source
-- [Teammates](docs/guide.md#teammates): routines, memory, the computer, apps and the Vault
+- [Teammates](docs/guide.md#teammates): routines, memory, the browser, apps and the Vault
 - [Your phone](docs/guide.md#your-phone), and [hosting a Conn server](server/README.md) to reach your computer from any network
 - [Projects](docs/guide.md#opening-a-project) and [worktrees](docs/guide.md#worktrees)
 - [The agent panel](docs/guide.md#the-agent-panel), [pipelines](docs/guide.md#pipelines) and [skills and MCP servers](docs/guide.md#skills-and-mcp-servers)

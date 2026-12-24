@@ -5,7 +5,7 @@
    `compact` folds it to one row of small chips once a pick has filled the
    form below, so the form and the face above it stay in view. */
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { ArrowRightIcon, BanIcon, CheckIcon, ChevronDownIcon, MailIcon, MessageSquareIcon, MonitorIcon, PlusIcon, RepeatIcon, SparklesIcon, UsersRoundIcon } from 'lucide-react';
+import { ArrowRightIcon, BanIcon, CheckIcon, ChevronDownIcon, MailIcon, MessageSquareIcon, PlusIcon, RepeatIcon, SparklesIcon, UsersRoundIcon } from 'lucide-react';
 
 import { TeammateBot } from '@/components/teammate-bot';
 import { Empty, Pills, SearchBox, TabHeader, matches } from '@/components/catalog-layout';
@@ -139,7 +139,6 @@ function Traits({ template: t, className }) {
   const traits = [
     t.lead && [UsersRoundIcon, 'Lead'],
     t.hires && [SparklesIcon, 'Adds teammates'],
-    t.computer && [MonitorIcon, 'Own computer'],
     ...(t.apps || []).map((a) => [MailIcon, APP_LABEL[a] || a]),
     t.routines?.length > 0 && [RepeatIcon, t.routines.length === 1 ? '1 routine' : `${t.routines.length} routines`],
   ].filter(Boolean);

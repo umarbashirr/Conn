@@ -5,29 +5,17 @@
 
    Nothing is kept here. It reads the stores that already follow each part
    (the rail's chats with their live half, the teammates' messages, the
-   routines, the computers, the skills) every time it is asked. */
+   routines, the skills) every time it is asked. */
 'use strict';
 import { liveChats, teammateChats, latestTeammateChat, teammateState } from './rail-store';
 import { openCards } from './actions-store.js';
 import { openWork } from './work-store.js';
 import { waitingFor, waitingOn } from './team-store.js';
 import { routinesState, runOfChat } from './routines-store.js';
-import { computerOf } from './computers-store.js';
 import { openProposals } from './skills-store.js';
 import { teammateById, teammatesState } from './teammates-store.js';
 import { andList } from '../../../shared/team-message.js';
 import { countdown } from '@/lib/home';
-
-// A computer's state as a person says it, the Profile's Computer card's words.
-const COMPUTER_WORD = {
-  running: 'Awake',
-  sleeping: 'Asleep',
-  starting: 'Starting',
-  building: 'Starting',
-  unavailable: 'Unavailable',
-  error: 'Stopped',
-  absent: 'Asleep',
-};
 
 /* The next run of any of a teammate's routines that are on, by the
    scheduler's list of upcoming runs (skipped ones left out), or null. */
@@ -58,8 +46,6 @@ export function teammateStatus(teammate, now = Date.now()) {
   const latest = latestTeammateChat(teammate.id);
   const { state, chat: loud } = teammateState(chats);
   const next = nextRunOf(teammate.id);
-  const comp = teammate.computer ? computerOf(teammate.id) : null;
-  const computer = teammate.computer ? (COMPUTER_WORD[comp?.state] || 'Asleep') : null;
   const needs = needsNow().filter((n) => n.teammate.id === teammate.id).length;
   // The messenger (phase 6c): project work out, and whether the teammate's
   // chats speak with presence words rather than the developer's lines.
@@ -68,7 +54,7 @@ export function teammateStatus(teammate, now = Date.now()) {
   const projects = [...new Set(out.map((e) => e.project?.name).filter(Boolean))];
   const work = out.length ? { count: out.length, projects, line: `${out.length} ${out.length === 1 ? 'task' : 'tasks'} · ${projects.join(', ')}` } : null;
   const cards = openCards({ teammate: teammate.id });
-  const base = { state, next, computer, needs, chat: loud || latest, work };
+  const base = { state, next, needs, chat: loud || latest, work };
 
   // A card it sent waits on the person: amber, "Ada asks: …".
   if (messenger && state !== 'working' && cards.length) {

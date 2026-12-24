@@ -12,7 +12,6 @@ const { TOOLS } = require('./tools');
 const { NAME: GMAIL_READ } = require('../shared/gmail-tool');
 const { NAME: GITHUB_READ } = require('../shared/github-tool');
 const { isRoute: isVaultRoute } = require('../shared/vault-tool');
-const { NAMES: COMPUTER_TOOLS } = require('../shared/computer-tools');
 
 // conn_thread_read's route. Not a browser tool, so not in TOOLS: it reads the
 // calling chat, which only the x-conn-chat header names.
@@ -284,10 +283,8 @@ class Bridge {
 
     if (!url.pathname.startsWith('/tool/')) return send(404, { error: 'not found' });
     const name = url.pathname.slice('/tool/'.length);
-    // A teammate's computer tools go by their own names; the window works out
-    // whose computer from the calling chat.
-    const known = Object.hasOwn(TOOLS, name) || name === THREAD_ROUTE || name === TEAM_ROUTE || ROUTINE_ROUTES.has(name) || name === ROUTINES_ROUTE || MEMORY_ROUTES.has(name) || name === MEMORIES_ROUTE || RECALL_ROUTES.has(name) || name === HISTORY_ROUTE || SKILL_ROUTES.has(name) || name === SKILLS_ROUTE || COMPUTER_TOOLS.has(name)
-      || name === ACTION_ROUTE || name === HIRE_ROUTE || name === GITHUB_READ || name === GMAIL_READ || name === VAULT_LIST || name === VAULT_FILL || WORK_ROUTES.has(name) || name === WORK_ROUTE;
+    const known = Object.hasOwn(TOOLS, name) || name === THREAD_ROUTE || name === TEAM_ROUTE || ROUTINE_ROUTES.has(name) || name === ROUTINES_ROUTE || MEMORY_ROUTES.has(name) || name === MEMORIES_ROUTE || RECALL_ROUTES.has(name) || name === HISTORY_ROUTE || SKILL_ROUTES.has(name) || name === SKILLS_ROUTE
+      || name === ACTION_ROUTE || name === HIRE_ROUTE || name === GITHUB_READ || name === GMAIL_READ || isVaultRoute(name) || WORK_ROUTES.has(name) || name === WORK_ROUTE;
     if (!known) return send(404, { error: `unknown tool ${name}`, tools: Object.keys(TOOLS) });
 
     let body = '';

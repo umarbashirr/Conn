@@ -8,7 +8,6 @@ const { isMode, normalizeMode, decideCodex, browserTool } = require('../modes');
 const { READS } = require('../pane-lease');
 const { INSTRUCTIONS, BROWSER_BY_TITLE } = require('../../shared/browser-tools');
 const { refusal: guardRefusal } = require('../../shared/project-guard');
-const { computerTool } = require('../../shared/computer-tools');
 const { teamTool } = require('../../shared/team-message');
 const { routineTool } = require('../../shared/routine-tool');
 const { memoryTool } = require('../../shared/memory-tool');
@@ -129,20 +128,20 @@ function callInput(update) {
 }
 
 /* Whether a call an ACP agent reports is one of Conn's own conn MCP tools,
-   and which: the browser_* or computer_* name, or null. This is what the
+   and which: the browser_* name, or null. This is what the
    permission decision trusts, so it trusts only what the agent cannot dress
    up: the server-qualified name the CLI itself puts on an MCP call
-   (mcp__conn__browser_click, conn-computer_exec from Copilot, conn_ the way
+   (mcp__conn__browser_click, conn-browser_click from Copilot, conn_ the way
    OpenCode joins server and tool), and never
    on a call whose kind says it runs, edits or deletes something on this
    machine. A title is text the model can choose (a shell tool's description
-   becomes its title), so "Run a command on the computer" or "Open a URL"
+   becomes its title), so "Click in the page" or "Open a URL"
    alone names nothing; toolOf below still uses titles, for the row's label.
    message_teammate is Conn's the same way, by its server-qualified name
    only (teammates phase 3), and so are the routine tools (phase 4) and the
    memory tools (phase 5), the skill tools (phase 6) and the history tools
    (phase 5b). */
-const OWN_NAME = /^(?:mcp__conn__|conn-|conn_)((?:browser|computer)_\w+|message_teammate|create_routine|list_routines|update_routine|create_teammate|remember|update_memory|list_memories|list_skills|read_skill|save_skill|search_history|read_history|work|ask_person|start_project_work|project_work_status|stop_project_work|github_read|gmail_read|vault_list|vault_request|vault_fill)$/;
+const OWN_NAME = /^(?:mcp__conn__|conn-|conn_)(browser_\w+|message_teammate|create_routine|list_routines|update_routine|create_teammate|remember|update_memory|list_memories|list_skills|read_skill|save_skill|search_history|read_history|work|ask_person|start_project_work|project_work_status|stop_project_work|github_read|gmail_read|vault_list|vault_request|vault_fill)$/;
 const HOST_KINDS = new Set(['execute', 'edit', 'delete', 'move']);
 function ownTool(call) {
   const kind = call?.kind || call?._meta?.['x.ai/tool']?.kind;
@@ -151,7 +150,7 @@ function ownTool(call) {
   for (const n of [call?.title, raw?.name, raw?.tool, raw?.toolName, raw?.mcpTool]) {
     const m = typeof n === 'string' ? OWN_NAME.exec(n) : null;
     if (!m) continue;
-    if (browserTool(m[1]) || BROWSER_NAME.test(m[1]) || computerTool(m[1]) || teamTool(m[1]) || routineTool(m[1]) || hireTool(m[1]) || memoryTool(m[1]) || skillTool(m[1]) || recallTool(m[1]) || actionTool(m[1]) || workTool(m[1]) || githubTool(m[1]) || gmailTool(m[1])) return m[1];
+    if (browserTool(m[1]) || BROWSER_NAME.test(m[1]) || teamTool(m[1]) || routineTool(m[1]) || hireTool(m[1]) || memoryTool(m[1]) || skillTool(m[1]) || recallTool(m[1]) || actionTool(m[1]) || workTool(m[1]) || githubTool(m[1]) || gmailTool(m[1])) return m[1];
   }
   return null;
 }
@@ -166,28 +165,25 @@ function permissionOf(mode, call, ownCalls = new Map()) {
   const kind = call?.kind || call?._meta?.['x.ai/tool']?.kind;
   const own = ownTool(call) || (!HOST_KINDS.has(kind) && call?.toolCallId ? ownCalls.get(call.toolCallId) : null) || null;
   const shown = toolOf(call);
-  const looksOurs = browserTool(shown) || BROWSER_NAME.test(shown) || computerTool(shown) || teamTool(shown) || routineTool(shown) || hireTool(shown) || memoryTool(shown) || skillTool(shown) || githubTool(shown) || gmailTool(shown);
+  const looksOurs = browserTool(shown) || BROWSER_NAME.test(shown) || teamTool(shown) || routineTool(shown) || hireTool(shown) || memoryTool(shown) || skillTool(shown) || githubTool(shown) || gmailTool(shown);
   const tool = own || (looksOurs ? ((kind && kind !== 'other' && KIND_TOOL[kind]) || 'Tool') : shown);
   const input = callInput(call);
   const verdict = decideCodex(mode, tool, input);
   const browser = own && browserTool(tool);
   // A page change is asked once, on the preview bridge, so Grok, Cursor and
   // OpenCode get the same card a Claude chat gets. Approving here as well
-  // would ask twice. The same for a teammate's computer: the bridge asks, with
-  // the command or the action on the card, by the same mode. Only for calls
-  // that really are the conn server's: the bridge never sees anyone else's.
+  // would ask twice. Only for calls that really are the conn server's: the bridge never sees anyone else's.
   //
   // But every name an ACP agent reports, title and rawInput alike, is one the
-  // agent chose, so a host tool can call itself mcp__conn__computer_exec. Ask
+  // agent chose, so a host tool can call itself mcp__conn__browser_click. Ask
   // therefore always shows this card; `bridgePass` tells main that approving
   // it answers the bridge's own question too, so a real conn call is still
   // asked about once, and a look-alike host tool is asked about at all.
   const pageChange = browser && !READS.has(browser);
-  const computerInput = !!(own && computerTool(tool));
   let answer = 'card';
   if (verdict.action === 'allow') answer = 'allow';
   else if (verdict.action === 'deny') answer = 'deny';
-  const bridgePass = answer === 'card' && (pageChange || computerInput) ? tool : null;
+  const bridgePass = answer === 'card' && pageChange ? tool : null;
   return { tool, input, verdict, answer, bridgePass };
 }
 
@@ -199,7 +195,7 @@ function toolOf(call) {
     raw?.name, raw?.tool, raw?.toolName, raw?.mcpTool,
   ].filter((v) => typeof v === 'string' && v);
   for (const n of named) {
-    const name = browserNamed(n) || computerTool(n) || teamTool(n) || routineTool(n) || hireTool(n) || memoryTool(n) || skillTool(n) || actionTool(n) || workTool(n);
+    const name = browserNamed(n) || teamTool(n) || routineTool(n) || hireTool(n) || memoryTool(n) || skillTool(n) || actionTool(n) || workTool(n);
     if (name) return name;
   }
   if (acpFiles(call?.content).length) return KIND_TOOL.edit;

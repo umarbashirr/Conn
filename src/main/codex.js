@@ -196,7 +196,7 @@ class CodexSession extends EventEmitter {
     // commands have them. Never as -c overrides, which land on its command line.
     this.env = env || {};
     this.previews = previews;
-    // A teammate with a computer has no pane tools, so no pane instructions.
+    // A session with no pane tools gets no pane instructions.
     this.pane = pane !== false;
     // A teammate's projects' folders, where it may not write (project-guard.js).
     this.guard = Array.isArray(guard) ? guard : [];

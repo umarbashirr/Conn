@@ -80,7 +80,6 @@ import {
 } from './teammates-store.js';
 import { delegatedBy, getWorkVersion, subscribeWork } from './work-store.js';
 import { getActionsVersion, subscribeActions } from './actions-store.js';
-import { computerOf, getComputersVersion, isRunning, loadComputer, subscribeComputers } from './computers-store.js';
 
 /* The box is a contenteditable, not the textarea this used to reach for, so
    focusing it was quietly doing nothing. A new chat you have to click into is
@@ -196,7 +195,6 @@ function TeammateMenu({ teammate, onDelete, pinFull }) {
    clip, so the face's antenna and a working face's thought bubble can draw
    past its box. */
 function TeammateRow({ teammate, current, onDelete, pinFull }) {
-  useSyncExternalStore(subscribeComputers, getComputersVersion, getComputersVersion);
   useSyncExternalStore(subscribeTeam, getTeamVersion, getTeamVersion);
   useSyncExternalStore(subscribeRoutines, getRoutinesVersion, getRoutinesVersion);
   useSyncExternalStore(subscribeSkills, getSkillsVersion, getSkillsVersion);
@@ -218,7 +216,7 @@ function TeammateRow({ teammate, current, onDelete, pinFull }) {
             data-activity={state}
             className="h-auto gap-3 overflow-visible rounded-lg px-2.5 py-[9px] font-normal data-[active=true]:bg-hover data-[active=true]:font-normal"
             onClick={() => openTeammate(teammate)}>
-            <TeammateAvatar teammate={teammate} size={44} state={state} lead={!!teammate.lead} computer={teammate.computer && isRunning(teammate.id)} />
+            <TeammateAvatar teammate={teammate} size={44} state={state} lead={!!teammate.lead} />
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               <span className="flex min-w-0 items-center gap-1.5">
                 {/* The name is who this is, so it is the last thing to give
@@ -272,7 +270,6 @@ function PinnedStrip({ list, active }) {
 }
 
 function PinnedTeammate({ teammate, current }) {
-  useSyncExternalStore(subscribeComputers, getComputersVersion, getComputersVersion);
   const { state } = teammateState(teammateChats(teammate.id));
   return (
     <ContextMenu>
@@ -288,7 +285,7 @@ function PinnedTeammate({ teammate, current }) {
             'relative flex w-16 shrink-0 cursor-pointer flex-col items-center gap-[7px] rounded-[10px] pt-2 pb-1.5 transition-colors hover:bg-hover',
             current && 'bg-hover',
           )}>
-          <TeammateAvatar teammate={teammate} size={48} state={state} lead={!!teammate.lead} computer={teammate.computer && isRunning(teammate.id)} />
+          <TeammateAvatar teammate={teammate} size={48} state={state} lead={!!teammate.lead} />
           {state === 'finished' && (
             <span aria-label="Unread" className="absolute top-1 right-2 size-[12px] rounded-full bg-info ring-2 ring-list" />
           )}
@@ -394,9 +391,7 @@ function bytes(n) {
 }
 
 /* Removing a teammate. Its chats are not touched: they go back under the
-   folders they ran in, as plain chats, so the question says that. A teammate
-   with a computer is asked about that too, with what its home holds; the
-   default keeps it, because a home is files nobody can get back. */
+   folders they ran in, as plain chats, so the question says that. */
 /* The routines that go with a teammate, named, so deleting one is not a
    surprise the next morning. */
 function routinesGone(teammate) {
@@ -444,8 +439,6 @@ function ConfirmRemoveTeammate({ teammate, onCancel, onConfirm }) {
   useSyncExternalStore(subscribeRecall, getRecallVersion, getRecallVersion);
   useEffect(() => { if (teammate) { startMemory(); loadCounts(); startSkills(); startRecall(); loadRecallStatus(); } }, [teammate?.id]);
   const [working, setWorking] = useState(false);
-  const [home, setHome] = useState(null);
-  const [dropHome, setDropHome] = useState(false);
   const [keepChats, setKeepChats] = useState(false);
   /* The chats in its own folder (~/Conn/<name>). With the teammate gone that
      folder would be listed as a plain project, so it leaves the window, and
@@ -453,21 +446,7 @@ function ConfirmRemoveTeammate({ teammate, onCancel, onConfirm }) {
   const own = teammate?.dir ? grouped('', { teammates: true }).find((f) => f.dir === teammate.dir && f.own) : null;
   const ownChats = own ? own.rows.length + own.done.length : 0;
 
-  useEffect(() => {
-    setHome(null);
-    setDropHome(false);
-    setKeepChats(false);
-    if (!teammate) return undefined;
-    let live = true;
-    (async () => {
-      const st = await loadComputer(teammate.id);
-      if (!live || !st || !['running', 'sleeping', 'starting', 'error'].includes(st.state)) return;
-      setHome({ size: null });
-      const size = await window.conn.computers.size(teammate.id).catch(() => null);
-      if (live) setHome({ size });
-    })();
-    return () => { live = false; };
-  }, [teammate?.id]);
+  useEffect(() => { setKeepChats(false); }, [teammate?.id]);
 
   return (
     <Dialog open={!!teammate} onOpenChange={(next) => { if (!next && !working) onCancel(); }}>
@@ -495,23 +474,12 @@ function ConfirmRemoveTeammate({ teammate, onCancel, onConfirm }) {
             </Label>
           </div>
         )}
-        {home && (
-          <div className="flex items-start gap-2.5 rounded-md border px-3 py-2.5">
-            <Checkbox id="drop-computer" checked={dropHome} onCheckedChange={(v) => setDropHome(v === true)} className="mt-0.5" />
-            <Label htmlFor="drop-computer" className="flex flex-col items-start gap-0.5 font-normal">
-              <span className="text-[13px]">Also delete its computer</span>
-              <span className="text-muted-foreground text-xs">
-                Its home{home.size != null ? ` (${bytes(home.size)})` : ''} goes too: the browser profile, downloads and settings. Your folder is not touched.
-              </span>
-            </Label>
-          </div>
-        )}
         <DialogFooter>
           <Button variant="ghost" disabled={working} onClick={onCancel}>Cancel</Button>
           <Button
             variant="destructive"
             disabled={working}
-            onClick={async () => { setWorking(true); await onConfirm(teammate, { computer: !!home && dropHome, keepFolder: keepChats }); setWorking(false); }}>
+            onClick={async () => { setWorking(true); await onConfirm(teammate, { keepFolder: keepChats }); setWorking(false); }}>
             Delete
           </Button>
         </DialogFooter>
@@ -525,11 +493,7 @@ function ConfirmRemoveTeammate({ teammate, onCancel, onConfirm }) {
 export function RemoveTeammate() {
   useSyncExternalStore(subscribeTeammates, getTeammatesVersion, getTeammatesVersion);
   const parting = teammatesState().parting;
-  const removeTeammate = async (teammate, { computer = false, keepFolder = false } = {}) => {
-    if (computer) {
-      const gone = await window.conn.computers.remove(teammate.id, { volume: true }).catch((e) => ({ error: e.message }));
-      if (gone?.error) toast(`Could not delete ${teammate.name}'s computer`, gone.error, [{ label: 'OK' }]);
-    }
+  const removeTeammate = async (teammate, { keepFolder = false } = {}) => {
     const res = await window.conn.teammates.remove(teammate.id, { keepFolder }).catch((e) => ({ error: e.message }));
     askRemoveTeammate(null);
     if (res?.error) toast(`Could not delete ${teammate.name}`, res.error, [{ label: 'OK' }]);
@@ -1209,13 +1173,6 @@ export default function Rail() {
     window.connRail.renameActive = mine;
     return () => { if (window.connRail.renameActive === mine) window.connRail.renameActive = before; };
   }, []);
-
-  // Whose computer is running, for the ring on the face. Asked once per
-  // teammate with one; main pushes every change after that.
-  const withComputer = team.filter((t) => t.computer).map((t) => t.id).join(',');
-  useEffect(() => {
-    for (const id of withComputer.split(',').filter(Boolean)) if (!computerOf(id)) loadComputer(id);
-  }, [withComputer]);
 
   // A teammate's chats are drawn under the teammate, not under the folder,
   // and a teammate's own folder is not drawn at all: it is not a project.

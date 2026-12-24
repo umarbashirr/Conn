@@ -271,10 +271,8 @@ function createSessionSize({
   }
 
   // Fresh session now: armed, and done at the next message, which costs nothing until then.
-  // `why` is 'person' from the meter, or 'computer' when the teammate's computer
-  // went on or off: a resumed session keeps the tools and notes it started with.
-  function freshNow(chat, why = 'person') {
-    watch.raw(chat).armed = why;
+  function freshNow(chat) {
+    watch.raw(chat).armed = 'person';
     announce(chat);
     return { ok: true, armed: true };
   }

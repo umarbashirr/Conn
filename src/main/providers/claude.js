@@ -32,7 +32,6 @@ function create({ cacheDir, settings }) {
       mcpOff: opts.mcpOff,
       shared: opts.shared,
       instructions: opts.instructions,
-      computer: opts.computer,
       env: opts.env,
       vault: opts.vault,
       team: opts.team,

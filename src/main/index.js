@@ -5,7 +5,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { randomBytes } = require('crypto');
 const { spawn } = require('child_process');
-const { BrowserPane, normalizeUrl, searchSuggestions, modelCopy, COOKIE_MODES } = require('./browser');
+const { BrowserPane, normalizeUrl, searchSuggestions, COOKIE_MODES } = require('./browser');
 const chromeCookies = require('./chrome-cookies');
 const htmlServer = require('./html-server');
 const { abortAll: abortAllRecordings } = require('./recorder');
@@ -112,8 +112,6 @@ const pinned = require('./pinned');
 const chatTitles = require('./chat-titles');
 const chatTeammates = require('./chat-teammates');
 const { Teammates, Refusal } = require('./teammates');
-const { Computers, MODES: COMPUTER_MODES, mountProblem, plainError: plainComputerError } = require('./computers');
-const { computerTool, computerGrants: makeComputerGrants, computerInstructions } = require('../shared/computer-tools');
 const { BROWSER_BY_ROUTE } = require('../shared/browser-tools');
 const { takesInstructions, splitInstructions, withInstructions } = require('../shared/teammate');
 const { isMode, normalizeMode, decide } = require('./modes');
@@ -232,48 +230,6 @@ const hire = createHire({
   models: () => allModels(),
   labelOf: (id) => registry?.get(id)?.label || id,
   ownFolder,
-});
-// Each teammate's own Linux desktop, in a local container. See computers.js.
-// The agent's copy of a screenshot is made the way the browser's is.
-// The panel's live picture is a small JPEG, so a thumbnail every few seconds
-// costs the window a few kilobytes rather than a full-size PNG.
-const computerThumb = (png) => {
-  const img = nativeImage.createFromBuffer(png);
-  return `data:image/jpeg;base64,${img.resize({ width: 480, quality: 'good' }).toJPEG(70).toString('base64')}`;
-};
-// The settings as the computers read them, whatever was written by hand.
-const computerSettings = () => {
-  const c = settings.get('computers') || {};
-  return {
-    mode: COMPUTER_MODES.includes(c.mode) ? c.mode : 'shared',
-    idleMinutes: Math.min(24 * 60, Math.max(1, Math.round(Number(c.idleMinutes) || 15))),
-  };
-};
-const computers = new Computers({
-  teammate: (id) => teammates.get(id),
-  teammates: () => teammates.list(),
-  mode: () => computerSettings().mode,
-  shotDir: ensurePrivateDir('conn-shots'),
-  // A teammate's Library keeps its screenshots with the rest of Conn's data,
-  // per teammate, so they outlive the temp folder the model's copies are in.
-  libraryDir: path.join(app.getPath('userData'), 'computer-library'),
-  shrink: (png, file) => modelCopy(png, file),
-  thumbnail: computerThumb,
-  // What this Conn makes is labelled with its own data folder, so its sweep
-  // for leftovers never touches a container another Conn (a dev build, a
-  // second profile) is using.
-  owner: require('crypto').createHash('sha256').update(app.getPath('userData')).digest('hex').slice(0, 12),
-});
-computers.setIdle(computerSettings().idleMinutes * 60 * 1000);
-// The mode can change from Settings (computers:setMode) or any settings
-// write; either way what is up goes to sleep so the next start is the new kind.
-let computerMode = computerSettings().mode;
-settings.on('changed', () => {
-  computers.setIdle(computerSettings().idleMinutes * 60 * 1000);
-  if (computerSettings().mode !== computerMode) {
-    computerMode = computerSettings().mode;
-    computers.switchMode().catch(() => {});
-  }
 });
 let ledger = null;
 const usageLedger = () => (ledger ||= createUsageLedger(app.getPath('userData')));
@@ -1666,10 +1622,6 @@ function teammateOfChat(chat, resume) {
   return (id && teammates.get(id)) || null;
 }
 
-// Whether the chat's teammate has a computer now, which an edit can change
-// under a running session.
-const ownsComputer = (chat) => !!teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.computer;
-
 function teammateInstructions(chat, resume) {
   return teammateOfChat(chat, resume)?.instructions?.trim() || '';
 }
@@ -1769,25 +1721,6 @@ function skillsPluginFor(mate) {
   });
 }
 
-/* Whether a session starting now is offered the computer tools: the chat is a
-   teammate's, the teammate has a computer, and Docker can run one. Settled at
-   the start, since a session's tools are fixed then; a computer that is only
-   asleep still counts, because a tool call wakes it. */
-async function offersComputer(mate) {
-  if (!mate?.computer) return false;
-  return (await computers.availability()).ok;
-}
-
-// A computer_* call from a chat's agent, in-process or over the bridge. The
-// chat says whose computer; nothing the agent passes can name another.
-async function runComputerTool(chat, tool, args) {
-  const name = computerTool(tool);
-  const mate = chat ? teammateOfChat(chat, sessions.get(chat)?.sessionId || null) : null;
-  if (!name) throw new Error(`no computer tool ${tool}`);
-  if (!mate?.computer) throw new Error('This chat has no computer. Its teammate needs Computer turned on.');
-  return computers.tool(mate.id, name, args || {});
-}
-
 /* Each teammate's newest chat as main has it written down, whether or not its
    folder is open in this window: the rail draws the preview and the time from
    this, and opens the folder to reach the chat. */
@@ -1835,10 +1768,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   const live = sessions.get(chat);
   const started = live && !live.closed ? (live.provider || chatPrefs.providerOf(chat, provider)) : null;
   const requested = isProviderId(want) ? want : null;
-  // A session's tools are fixed when it starts, so one started before its
-  // teammate's computer was switched on or off is resumed with the right ones.
-  const stale = live && !live.closed && live.ownComputer !== ownsComputer(chat);
-  if (live && !live.closed && !stale && reuseLive(started, requested)) return live;
+  if (live && !live.closed && reuseLive(started, requested)) return live;
   if (live && !live.closed) {
     if (live.working ?? live.busy) return live;
     stopChat(chat);
@@ -1861,8 +1791,6 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   });
 
   const row = rowOf(runs);
-  const computer = await offersComputer(teammateOfChat(chat, resume));
-  const ownComputer = !!teammateOfChat(chat, resume)?.computer;
   // Codex reaches the tool through the conn MCP server, so it is told its
   // full name there; Claude's in-process tool and the ACP agents' go bare.
   const teamNote = teamNoteFor(chat, resume, runs === 'codex' ? 'mcp__conn__' : '');
@@ -1908,13 +1836,10 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // A teammate's standing instructions, read when the session starts so an
     // edit reaches the next session without the chat being started again. Only
     // an agent with a channel for them gets them here; the window puts them
-    // ahead of the first message for the rest. Codex hears about the computer
-    // the same way; Claude's in-process session adds it itself, and the ACP
-    // agents read it off the conn MCP server.
+    // ahead of the first message for the rest.
     instructions: takesInstructions(runs)
-      ? [runs === 'codex' && computer ? computerInstructions('mcp__conn__') : '', teamNote, routinesNote, hireNote, skillsNote, messengerNote, workNote, memoryNote, teammateInstructions(chat, resume), memoryParts.blocks, mate ? mateTabsNote(own) : '', vaultNote(secrets.names, forms, own)].filter(Boolean).join('\n\n')
+      ? [teamNote, routinesNote, hireNote, skillsNote, messengerNote, workNote, memoryNote, teammateInstructions(chat, resume), memoryParts.blocks, mate ? mateTabsNote(own) : '', vaultNote(secrets.names, forms, own)].filter(Boolean).join('\n\n')
       : '',
-    computer,
     env: secrets.env,
     // Its projects' folders, where its writes are refused: a change there
     // goes to a project session (project-guard.js).
@@ -1951,7 +1876,6 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
       ...(gmailAccess?.capability && { CONN_GMAIL_CAPABILITY: gmailAccess.capability }),
       ...(githubAccess?.capability && { CONN_GITHUB_CAPABILITY: githubAccess.capability }),
       ...(vaultAccess && vaultAccess !== 'claude' && { CONN_VAULT_CAPABILITY: vaultAccess }),
-      ...(computer ? { CONN_COMPUTER: '1' } : {}),
       ...(teamNote ? { CONN_TEAM: '1', CONN_TEAM_NOTE: teamNoteFor(chat, resume) } : {}),
       ...(routinesNote ? { CONN_ROUTINES: '1', CONN_ROUTINES_NOTE: routinesNoteFor(chat, resume) } : {}),
       ...(hireNote ? { CONN_HIRE: '1', CONN_HIRE_NOTE: hireNoteFor(chat, resume) } : {}),
@@ -1985,12 +1909,9 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
         ? Promise.resolve(skillToolCall(chat, tool, args, opts?.toolUseId)).then((result) => (opts?.report ? { result } : result))
       : tool === ACTION_ROUTE || WORK_ROUTES.has(tool)
         ? messengerToolCall(chat, tool, args, opts?.toolUseId).then((result) => (opts?.report ? { result } : result))
-      : computerTool(tool)
-        ? runComputerTool(chat, tool, args).then((result) => (opts?.report ? { result } : result))
         : driveTool(tool, args, { cwd, actor: actorOf(chat, actor), ...opts }).then(redact)),
   });
   agent.provider = runs;
-  agent.ownComputer = ownComputer;
   agent.githubAccess = githubAccess;
   agent.vaultAccess = vaultAccess;
   agent.gmailAccess = gmailAccess;
@@ -2406,11 +2327,7 @@ function refusal(tool, verdict) {
 // Page changes the human already approved for this chat with Always. Cleared
 // when the chat changes mode, so a later Plan or Ask starts clean.
 const pageGrants = new Set();
-// The same for a chat's computer, by chat and tool: Always on a click covers
-// that chat's later clicks and nothing else, and on computer_exec only that
-// exact command (computerGrant). Kept in memory only, never in a settings file.
-const computerGrants = makeComputerGrants();
-/* A conn computer or browser call an ACP agent's own card already asked
+/* A conn browser call an ACP agent's own card already asked
    about: chat -> tool -> expiry. The person approved it there, so the bridge
    lets the very next such call through once instead of asking again. One use
    and a short window, because the ACP card cannot prove which call it was. */
@@ -2465,7 +2382,6 @@ function settleBridge(id, decision, chat = null) {
   bridgePending.delete(id);
   clearTimeout(entry.timer);
   if (decision === 'always' && entry.always) entry.always();
-  else if (decision === 'always' && entry.computer) computerGrants.add(entry.chat, entry.computer.tool, entry.computer.args);
   else if (decision === 'always') pageGrants.add(entry.chat);
   send('agent:decided', { chat: entry.chat, id, decision });
   entry.resolve(decision === 'allow' || decision === 'always');
@@ -2492,21 +2408,20 @@ function stopBridgeChat(chat) {
 // transcript could find its row by. An app card (spec 15) brings its own
 // title and what Always does.
 function askBridge(chat, tool, args, { reason, signal, batch, app }) {
-  const computer = computerTool(tool) ? { tool, args } : null;
   return new Promise((resolve) => {
     const id = `b${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     const timer = setTimeout(() => settleBridge(id, 'deny'), 5 * 60 * 1000);
-    bridgePending.set(id, { resolve, timer, chat, computer, always: app?.always });
+    bridgePending.set(id, { resolve, timer, chat, always: app?.always });
     routines.waiting(chat, true);
     signal?.addEventListener('abort', () => settleBridge(id, 'deny'), { once: true });
     send('agent:permission', {
       chat,
       id,
-      tool: computer || app ? tool : `browser_${tool}`,
+      tool: app ? tool : `browser_${tool}`,
       input: args,
       reason,
       ...(app && { title: app.title }),
-      agent: { id: 'bridge', label: app?.name || (computer ? 'computer' : 'preview') },
+      agent: { id: 'bridge', label: app?.name || 'preview' },
       batch,
     });
   });
@@ -2838,20 +2753,6 @@ async function runBridgeTool(tool, args, from, named = null, { report = false, s
     const out = await teamMessages.send({ chat: named || null, args });
     if (out.isError) throw new Error(out.text);
     return report ? { result: out.text } : out.text;
-  }
-  /* A computer call is judged by the calling chat's mode, exactly as a page
-     change is, and asked about on the same kind of card. Only a server the
-     app started for a chat can name a computer: a terminal has no teammate. */
-  if (computerTool(tool)) {
-    if (!named || !chatProjects.has(named)) throw new Error('Only a teammate\'s chat can use its computer.');
-    const verdict = decide(modeOfChat(named), tool, args);
-    if (verdict.action === 'deny') throw refusal(tool, verdict);
-    if (verdict.action === 'ask' && !computerGrants.has(named, tool, args) && !takePass(named, tool)) {
-      const ok = await askBridge(named, tool, args, { reason: verdict.reason, signal });
-      if (!ok) throw refusal(tool, { reason: `${tool} was not approved.` });
-    }
-    const result = await runComputerTool(named, tool, args);
-    return report ? { result, caused: null } : result;
   }
   if (named && !chatProjects.has(named)) throw new Error(`no chat ${named} in this window`);
   const chat = named || chatForTool(from);
@@ -3983,9 +3884,8 @@ async function sendWithHandoff(agent, text, images, handoff) {
 // What an agent with no instruction channel of its own is told ahead of a
 // teammate chat's first message.
 async function preambleFor(chat, mate) {
-  const computer = mate.computer && (await offersComputer(mate)) ? computerInstructions('') : '';
   const parts = memory.parts(mate.id, { prefix: '', recall: recall.isOn(mate) });
-  return [computer, teamNoteFor(chat, null, ''), routinesNoteFor(chat, null, ''), skillsNoteFor(chat, null, ''), parts?.notes || '', (mate.instructions || '').trim(), parts?.blocks || ''].filter(Boolean).join('\n\n');
+  return [teamNoteFor(chat, null, ''), routinesNoteFor(chat, null, ''), skillsNoteFor(chat, null, ''), parts?.notes || '', (mate.instructions || '').trim(), parts?.blocks || ''].filter(Boolean).join('\n\n');
 }
 
 async function rollOver(chat, { roll, text, session, provider: want }) {
@@ -4418,27 +4318,23 @@ function registerIpc() {
   });
 
   // --- terminal ---
-  ipcMain.handle('term:create', (_e, { cwd, cols, rows, shell: sh, project, computer, launch } = {}) => {
+  ipcMain.handle('term:create', (_e, { cwd, cols, rows, shell: sh, project, launch } = {}) => {
     const id = 't' + (terms.size + 1) + '-' + Date.now().toString(36);
     const extraPath = binDir(ROOT);
     // A shell belongs to the project it was opened in, so closing that project
     // takes its shells with it and leaves the other projects' alone.
     const home = project && open.has(project) ? project : focusedCwd();
-    // A shell on a teammate's computer: the window names the teammate and
-    // main builds the docker command, so nothing the window sends is run.
-    const inside = typeof computer === 'string' && teammates.get(computer)?.computer ? computers.terminalArgs(computer) : null;
-    if (computer && !inside) return { error: 'That computer is not running.' };
     // A dev server from launch.json runs as the tab's own process, not typed
     // into a shell, so stopping it is killing the pty.
     const run = launch ? launchPending.get(launch) : null;
     if (launch && !run) return { error: 'That server was already started or given up on.' };
     const t = new Terminal({
       id, cwd: run?.cmd.cwd || cwd || home, cols, rows,
-      shell: run?.cmd.file || (inside ? inside.file : sh), args: run?.cmd.args || inside?.args,
+      shell: run?.cmd.file || sh, args: run?.cmd.args,
       env: {
         ...run?.cmd.env,
         // A shell is the person's own, so it has the secrets shared with everyone.
-        ...(inside ? {} : vault?.envFor(null).env),
+        ...vault?.envFor(null).env,
         ...bridge.env(),
         // What `conn ask` typed in here reads to find its way back to the
         // right project's chat.
@@ -4450,7 +4346,7 @@ function registerIpc() {
       },
     });
     t.on('data', (data) => send('term:data', { id, data }));
-    t.on('exit', (code) => { send('term:exit', { id, code }); terms.delete(id); if (inside) computers.dropHolder(`term:${id}`); });
+    t.on('exit', (code) => { send('term:exit', { id, code }); terms.delete(id); });
     // A launch.json server is opened by launchStart once it is up, so its
     // printed URL offers nothing the window should toast about.
     t.on('url', (url) => { if (!t.launch) send('term:url', { id, url, project: home }); });
@@ -4464,14 +4360,11 @@ function registerIpc() {
       run.started(t);
       launchChanged(run.project);
     }
-    // A shell open on a computer is someone using it: it does not idle off
-    // to sleep under them. The count goes when the shell does.
-    if (inside) computers.viewer(computer, true, `term:${id}`);
-    return { id, shell: inside ? 'computer' : path.basename(t.shell), project: home };
+    return { id, shell: path.basename(t.shell), project: home };
   });
   ipcMain.on('term:input', (_e, { id, data }) => terms.get(id)?.write(data));
   ipcMain.on('term:resize', (_e, { id, cols, rows }) => terms.get(id)?.resize(cols, rows));
-  ipcMain.on('term:kill', (_e, { id }) => { terms.get(id)?.kill(); terms.delete(id); computers.dropHolder(`term:${id}`); });
+  ipcMain.on('term:kill', (_e, { id }) => { terms.get(id)?.kill(); terms.delete(id); });
 
   // --- dev servers (.claude/launch.json) ---
   ipcMain.handle('launch:list', (_e, { project } = {}) => launchList(openDir(project) || focusedCwd()));
@@ -4601,7 +4494,6 @@ function registerIpc() {
     if (isMode(mode)) {
       chatPrefs.setMode(chat, mode);
       pageGrants.delete(chat);
-      computerGrants.clear(chat);
       bridgePasses.delete(chat);
     }
     const live = sessions.get(chat);
@@ -5217,14 +5109,7 @@ function registerIpc() {
     try { return { teammate: teammates.create(teammate) }; } catch (e) { return refused(e); }
   });
   ipcMain.handle('teammates:update', (_e, { id, teammate } = {}) => {
-    try {
-      const had = !!teammates.get(id)?.computer;
-      const saved = teammates.update(id, teammate);
-      // Its chats' sessions were offered the pane or the computer when they
-      // started, so each starts fresh at its next message with the other.
-      if (!!saved?.computer !== had) for (const chat of chatPrefs.chatsOf(id)) sessionSize.freshNow(chat, 'computer');
-      return { teammate: saved };
-    } catch (e) { return refused(e); }
+    try { return { teammate: teammates.update(id, teammate) }; } catch (e) { return refused(e); }
   });
   // Its chats stay where they are on disk and in their folders; only the tag
   // that drew them under the teammate goes.
@@ -5244,10 +5129,6 @@ function registerIpc() {
       actions.forgetTeammate(id);
       delegations.forgetTeammate(id);
     }
-    // A teammate that is gone has no computer to keep going, in whatever
-    // state it is: a build or a start under way is cancelled too (settle).
-    // Its home stays unless the window asked for it to go (computers:remove).
-    if (ok) computers.settle().catch(() => {});
     // Its routines go with it; the delete dialog said how many.
     const routinesGone = ok ? routines.removeTeammate(id) : 0;
     if (ok) watchers.removeTeammate(id);
@@ -5270,151 +5151,6 @@ function registerIpc() {
     return { ok, routines: routinesGone, memories: memoriesGone, skills: skillsGone, history: { chats: history.chats || 0, bytes: history.bytes || 0 }, folderClosed };
   });
 
-  /* Each teammate's computer. Every change of state goes out on
-     computers:status, so the panel, the Screen tab, the rail's avatars and
-     the editor all follow one source; computers:computer is the same for
-     Settings, by computer rather than by teammate. */
-  computers.on('status', (st) => send('computers:status', st));
-  computers.on('computer', (st) => send('computers:computer', st));
-  computers.on('library', ({ id }) => send('computers:library', { id }));
-  // An image build, for Update computer in Settings: its latest line, or null
-  // once it is over.
-  computers.on('build', (b) => send('computers:build', b));
-  // Computer switched off, or a teammate gone: what nobody may use stops.
-  teammates.on('changed', () => { computers.settle().catch(() => {}); });
-  const mate = (id) => (typeof id === 'string' && teammates.get(id)) || null;
-  const COMPUTER_KEY = /^(shared|tm_[a-z0-9]{6,32})$/;
-  const failed = (e) => ({ error: plainComputerError(e) });
-  ipcMain.handle('computers:available', async () => computers.availability({ fresh: true }));
-  ipcMain.handle('computers:status', async (_e, { id } = {}) => {
-    if (!mate(id)) return { id, state: 'absent' };
-    try { return await computers.refresh(id); } catch (e) { return { id, state: 'error', reason: plainComputerError(e) }; }
-  });
-  ipcMain.handle('computers:start', async (_e, { id } = {}) => {
-    if (!mate(id)) return { error: 'That teammate is no longer on your team.' };
-    try { return await computers.start(id); } catch (e) { return failed(e); }
-  });
-  // Stop, remove and size take only an id of the shape main makes, so the
-  // window can never name some other container or volume.
-  ipcMain.handle('computers:stop', async (_e, { id } = {}) => {
-    if (!mate(id)) return { error: 'That teammate is no longer on your team.' };
-    try { return await computers.stop(id); } catch (e) { return failed(e); }
-  });
-  ipcMain.handle('computers:restart', async (_e, { id } = {}) => {
-    if (!mate(id)) return { error: 'That teammate is no longer on your team.' };
-    try { return await computers.restart(id); } catch (e) { return failed(e); }
-  });
-  // The container, and with `volume` its home too. Asked by the delete
-  // dialog, which shows the home's size first. The teammate may already be
-  // gone by then, so only the id's shape is checked.
-  ipcMain.handle('computers:remove', async (_e, { id, volume = false } = {}) => {
-    if (typeof id !== 'string' || !/^tm_[a-z0-9]{6,32}$/.test(id)) return { error: 'not a teammate id' };
-    try { return await computers.remove(id, { volume: volume === true }); } catch (e) { return failed(e); }
-  });
-  ipcMain.handle('computers:size', async (_e, { id } = {}) => {
-    if (typeof id !== 'string' || !/^tm_[a-z0-9]{6,32}$/.test(id)) return null;
-    return computers.volumeSize(id).catch(() => null);
-  });
-  ipcMain.handle('computers:connectInfo', (_e, { id } = {}) => (mate(id) ? computers.connectInfo(id) : null));
-  /* A window showing a computer counts as use, so it is not put to sleep
-     under someone watching. Counted per window: a window that reloads or
-     closes takes its count with it, so a reload never leaves a computer
-     awake for good. */
-  const watching = new Set();
-  ipcMain.handle('computers:viewer', (e, { id, on } = {}) => {
-    if (!mate(id)) return 0;
-    const wc = e.sender;
-    const holder = `wc:${wc.id}`;
-    if (!watching.has(holder)) {
-      watching.add(holder);
-      const drop = () => { watching.delete(holder); computers.dropHolder(holder); };
-      wc.once('destroyed', drop);
-      wc.on('did-start-navigation', (_ev, _url, inPage, mainFrame) => { if (mainFrame && !inPage) computers.dropHolder(holder); });
-    }
-    return computers.viewer(id, !!on, holder);
-  });
-  // Take control and Hand back. While the person has it, the agent's input
-  // and commands are refused without touching the screen, and whatever was
-  // under way in there when they took it is ended.
-  ipcMain.handle('computers:control', async (_e, { id, on } = {}) => ({ control: mate(id) ? await computers.setControl(id, !!on) : false }));
-  // The panel's picture: a small JPEG, at most every few seconds.
-  ipcMain.handle('computers:thumb', async (_e, { id } = {}) => (mate(id) ? computers.thumb(id) : null));
-  // Whether a folder may be shared with a computer, for the editor's inline
-  // error. Main judges it again right before every start.
-  ipcMain.handle('computers:checkFolder', (_e, { dir } = {}) => {
-    if (typeof dir !== 'string' || !dir) return { problem: null };
-    const { problem } = mountProblem(dir);
-    return { problem: problem || null };
-  });
-
-  // A teammate's Library: its screenshots and the files in its Downloads.
-  const libraryItem = (item) => (item && typeof item === 'object' && ['screenshot', 'download'].includes(item.kind) && typeof item.name === 'string'
-    ? { kind: item.kind, name: item.name } : null);
-  ipcMain.handle('computers:library', async (_e, { id } = {}) => {
-    if (!mate(id)) return [];
-    try { return (await computers.library(id)).map(({ path: _p, ...rest }) => rest); } catch { return []; }
-  });
-  // A screenshot as a picture the window may show: a data URL, small for
-  // the grid or whole for the preview. Downloads have no picture.
-  ipcMain.handle('computers:libraryImage', async (_e, { id, item, size } = {}) => {
-    const it = libraryItem(item);
-    if (!mate(id) || it?.kind !== 'screenshot') return null;
-    try {
-      const file = await computers.libraryFile(id, it);
-      const img = nativeImage.createFromPath(file);
-      if (img.isEmpty()) return null;
-      return size === 'full' ? img.toDataURL() : `data:image/jpeg;base64,${img.resize({ width: 360, quality: 'good' }).toJPEG(72).toString('base64')}`;
-    } catch { return null; }
-  });
-  ipcMain.handle('computers:libraryOpen', async (_e, { id, item, reveal = false } = {}) => {
-    const it = libraryItem(item);
-    if (!mate(id) || !it) return { error: 'not a library item' };
-    try {
-      const file = await computers.libraryFile(id, it);
-      if (reveal) shell.showItemInFolder(file);
-      else {
-        const err = await shell.openPath(file);
-        if (err) return { error: err };
-      }
-      return { ok: true };
-    } catch (e) { return failed(e); }
-  });
-  ipcMain.handle('computers:libraryDelete', async (_e, { id, item } = {}) => {
-    const it = libraryItem(item);
-    if (!mate(id) || !it) return { error: 'not a library item' };
-    try { await computers.deleteItem(id, it); send('computers:library', { id }); return { ok: true }; } catch (e) { return failed(e); }
-  });
-
-  // Settings' Computer section: every computer with a home, the image, the
-  // mode, and what can be done to them.
-  ipcMain.handle('computers:inventory', async () => {
-    try { return await computers.inventory(); } catch (e) { return failed(e); }
-  });
-  // Switching between one shared computer and one each: what is up goes to
-  // sleep so the next start is the new kind. The window asked first. No
-  // home is deleted.
-  ipcMain.handle('computers:setMode', async (_e, { mode } = {}) => {
-    if (!COMPUTER_MODES.includes(mode)) return { error: 'not a computer mode' };
-    if (computerSettings().mode === mode) return { mode, stopped: [] };
-    const up = computers.all().filter((st) => ['running', 'starting', 'building'].includes(st.state)).map((st) => st.computer);
-    computerMode = mode;
-    send('settings:changed', settings.patch({ computers: { mode } }));
-    await computers.switchMode().catch(() => []);
-    return { mode, stopped: up };
-  });
-  // Update computer: the image built again, the homes kept. Computers that
-  // are up keep running the old one until they next start.
-  ipcMain.handle('computers:update', async () => {
-    try { return { tag: await computers.update() }; } catch (e) { return failed(e); }
-  });
-  ipcMain.handle('computers:restartKey', async (_e, { key } = {}) => {
-    if (typeof key !== 'string' || !COMPUTER_KEY.test(key)) return { error: 'not a computer' };
-    try { return await computers.restartKey(key); } catch (e) { return failed(e); }
-  });
-  ipcMain.handle('computers:removeKey', async (_e, { key, volume = false } = {}) => {
-    if (typeof key !== 'string' || !COMPUTER_KEY.test(key)) return { error: 'not a computer' };
-    try { return await computers.removeKey(key, { volume: volume === true }); } catch (e) { return failed(e); }
-  });
   // The folder a teammate works in, picked without opening it: the window
   // opens it once there is a chat to run there.
   // First-run setup's folder step: recent git work under home, offered in a click.
@@ -6150,10 +5886,6 @@ app.whenReady().then(async () => {
   for (const row of registry.all()) chosenModels[row.id] = settings.get('agent')[row.modelKey] || null;
   if (chosenModels.claude === 'default') chosenModels.claude = null;
   shellEnv.ready().then(() => applyBinaries()).catch(() => {});
-  // Containers a Conn that was killed left running, found by this Conn's own
-  // owner label: nothing is in use yet, so every one of them is a leftover.
-  // A moment after start, so it costs the window nothing.
-  setTimeout(() => { computers.sweepOrphans().catch(() => {}); }, 5000).unref?.();
   for (const row of registry.all()) {
     row.catalog?.on?.('changed', (dir, listing) => {
       if (row.id === provider && dir === focusedCwd()) send('agent:catalog', listing);
@@ -6329,22 +6061,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-/* Quitting stops every computer this run started, and any build or start
-   still under way. Nothing is waited out: stopAll ends the build and every
-   docker call in flight, and removes the containers with rm --force, inside
-   a cap of a few seconds, so a desktop is not left running with nobody to
-   look at it and a password nobody knows. What a SIGKILL leaves behind is
-   swept at the next start (sweepOrphans). */
-let computersStopped = false;
-app.on('before-quit', (e) => {
-  if (!computersStopped && computers.busy()) {
-    e.preventDefault();
-    computersStopped = true;
-    const cap = new Promise((r) => setTimeout(r, 8000));
-    Promise.race([computers.stopAll(), cap]).catch(() => {}).finally(() => app.quit());
-    return;
-  }
-  computersStopped = true;
+app.on('before-quit', () => {
   // Quitting for real: a close from here on closes, and another window can
   // take the scheduler. A run going now is marked failed by whichever
   // process reads the ledger next (its pid is gone).

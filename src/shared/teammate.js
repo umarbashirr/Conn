@@ -232,10 +232,6 @@ function normalize(raw) {
     effort: clean(raw.effort, 40),
     dir,
     instructions: typeof raw.instructions === 'string' ? clip(raw.instructions, INSTRUCTIONS_MAX) : '',
-    // A Linux desktop of its own in a local container (main/computers.js).
-    // Only a teammate that was given one has one: a file from before the
-    // switch existed says nothing, and nothing means off.
-    computer: raw.computer === true,
     // Plans the work and hands it out (phase 3). A file from before the
     // switch says nothing, and nothing means not the lead. teammates.js keeps
     // it to one teammate at a time.

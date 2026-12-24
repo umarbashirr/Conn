@@ -19,7 +19,7 @@
    means percent, so "18" is 18% of the window. */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
-import { CheckIcon, CircleUserRoundIcon, CopyIcon, FolderTreeIcon, GitCompareIcon, GitForkIcon, GlobeIcon, LayersIcon, Maximize2Icon, Minimize2Icon, MinusIcon, MonitorIcon, PaletteIcon, PanelRightCloseIcon, PlusIcon, SquareIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
+import { CheckIcon, CircleUserRoundIcon, CopyIcon, FolderTreeIcon, GitCompareIcon, GitForkIcon, GlobeIcon, LayersIcon, Maximize2Icon, Minimize2Icon, MinusIcon, PaletteIcon, PanelRightCloseIcon, PlusIcon, SquareIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -49,8 +49,6 @@ import WorktreesView from './WorktreesView';
 import BrowserView from './BrowserView';
 import CanvasView from './CanvasView';
 import ChangesView from './ChangesView';
-import ComputerView from './ComputerView';
-import ComputerViewer from './ComputerViewer';
 import TeammatePanel from './TeammatePanel';
 import FilesView from './FilesView';
 import Palette from './Palette';
@@ -125,12 +123,9 @@ const sheetWidth = () => document.getElementById('sheet')?.clientWidth ?? innerW
    still do the work and this only says which one. `bind` is the shortcut the
    menu names, which is the one the keyboard page can change. */
 export const VIEW_KINDS = {
-  // Whose chat this is: the teammate, its computer at a glance, and what it
-  // made. Only offered in a teammate's chat; see useKinds.
+  // Whose chat this is: the teammate, what it is doing and what it knows.
+  // Only offered in a teammate's chat; see useKinds.
   teammate: { icon: CircleUserRoundIcon, label: 'Profile', command: 'teammate', title: "Teammate's profile" },
-  // A teammate's own desktop. Only offered where the chat on screen is with a
-  // teammate whose Computer is on; see useKinds.
-  computer: { icon: MonitorIcon, label: 'Computer', command: 'screen', title: "Teammate's computer" },
   // `adds` is what the strip's plus runs when the kind can be opened more than
   // once. Only a preview can.
   browser: { icon: GlobeIcon, label: 'Browser', command: 'preview', adds: 'newPreview', bind: 'preview', title: 'Preview browser' },
@@ -145,13 +140,12 @@ export const VIEW_KINDS = {
 };
 
 /* The kinds a chat can open: every one, less the teammate panel in a plain
-   chat and the Computer where the chat on screen is not with a teammate that
-   has a computer. The strip's plus and the toolbar both read this, so neither
-   offers a view with nothing behind it. */
+   chat. The strip's plus and the toolbar both read this, so neither offers a
+   view with nothing behind it. */
 export function useKinds() {
   useSyncExternalStore(subscribeTeammates, getTeammatesVersion, getTeammatesVersion);
   const mate = teammateById(teammatesState().active);
-  return KINDS.filter((k) => (k === 'teammate' ? !!mate : k === 'computer' ? !!mate?.computer : true));
+  return KINDS.filter((k) => k !== 'teammate' || !!mate);
 }
 
 // A preview whose page has not said what it is yet, or has not loaded anything
@@ -169,8 +163,8 @@ const MENU_ORDER = ['browser', 'terminal', 'files', 'changes', 'worktrees', 'age
    Agents and Canvas may already be open in this folder, in which case the
    store hands back the one that is there, so every kind is offered every time
    rather than the menu guessing which are spent; a tick says which are open.
-   In a teammate's chat its Profile and Computer lead, under its name, since
-   the column is the teammate's first; the views follow. */
+   In a teammate's chat its Profile leads, under its name, since the column is
+   the teammate's first; the views follow. */
 function AddTab({ dir, teammate }) {
   const [open, setOpen] = useState(false);
   usePaneCover(open);
@@ -180,7 +174,7 @@ function AddTab({ dir, teammate }) {
   const { changesCount } = useLayout();
   const opened = new Set(tabsOf(dir).map((t) => t.kind));
   const views = MENU_ORDER.filter((k) => kinds.includes(k));
-  const theirs = kinds.filter((k) => k === 'teammate' || k === 'computer');
+  const theirs = kinds.filter((k) => k === 'teammate');
 
   // The commands behind these toggle, so picking a view that is already open
   // would put the whole column away. From this menu it means "show me it".
@@ -247,7 +241,7 @@ function Launcher() {
   const kinds = useKinds();
   const { settings } = useSettings();
   if (tabsOf(dir).length) return null;
-  const order = [...kinds.filter((k) => k === 'teammate' || k === 'computer'), ...MENU_ORDER.filter((k) => kinds.includes(k))];
+  const order = [...kinds.filter((k) => k === 'teammate'), ...MENU_ORDER.filter((k) => kinds.includes(k))];
   return (
     <div data-launcher className="grid min-h-0 flex-1 place-items-center p-6">
       <div className="flex w-full max-w-64 flex-col gap-0.5">
@@ -321,9 +315,9 @@ function TabStrip() {
             says the same with its face and name, so this steps aside while
             that tab is in the strip. */}
         {teammate && !tabs.some((t) => t.kind === 'teammate') && (
-          <span data-slot="teammate-computer" className="flex h-7 flex-none items-center gap-1.5 pr-1.5 pl-1 text-xs font-medium text-foreground/80">
+          <span data-slot="teammate-tabs" className="flex h-7 flex-none items-center gap-1.5 pr-1.5 pl-1 text-xs font-medium text-foreground/80">
             <TeammateAvatar teammate={teammate} size={18} />
-            <span className="max-w-[18ch] truncate">{teammate.name}'s {teammate.computer ? 'computer' : 'tabs'}</span>
+            <span className="max-w-[18ch] truncate">{teammate.name}'s tabs</span>
           </span>
         )}
         {/* Tabs shrink, then scroll, inside their own box, so the strip's
@@ -585,7 +579,6 @@ export default function Shell() {
                 <TeammatePanel />
                 <BrowserView />
                 <FilesView />
-                <ComputerView />
                 <ChangesView />
                 <AgentsView />
                 <CanvasView />
@@ -600,10 +593,6 @@ export default function Shell() {
       <WindowControls />
       </div>
       </div>
-
-      {/* A teammate's computer, large, over the whole window. Mounted once,
-          opened from the Profile's Computer card or the Computer tab. */}
-      <ComputerViewer />
 
       {/* Nothing until it is asked for, and asked for from anywhere: it listens
           for its own chord rather than hanging off a button, so where it sits

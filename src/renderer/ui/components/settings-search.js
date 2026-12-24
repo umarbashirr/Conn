@@ -6,7 +6,6 @@ export const SETTINGS_ROWS = {
   keyboard: ['Shortcuts', 'Command palette', 'Send the message', 'New line', 'Stop the turn'],
   notifications: ['Notify when a chat finishes or needs you', 'Sound', 'Tell me when a routine finishes'],
   terminal: ['Font size', 'Font family'],
-  computer: ['Docker', 'One computer for all teammates', 'A computer for each teammate', 'Sleep after', 'Update computer', 'Disk used'],
   vault: ['Credentials', 'Secrets', 'API keys'],
   startup: ['Reopen the last folder', 'First-run setup', 'Run setup again', 'Keep running in the background', 'Start with your computer', 'Tray'],
   updates: ['Check automatically', 'Release notes', 'Version', 'Agent CLIs'],

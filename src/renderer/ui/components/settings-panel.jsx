@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   BellIcon, CheckIcon, ChevronRightIcon, CircleAlertIcon, DownloadIcon, ExternalLinkIcon, FolderOpenIcon,
-  AppWindowIcon, InfoIcon, KeyboardIcon, LockKeyholeIcon, MessageSquareIcon, MonitorIcon, MonitorCogIcon, MoonIcon, PaletteIcon, PowerIcon,
+  AppWindowIcon, InfoIcon, KeyboardIcon, LockKeyholeIcon, MessageSquareIcon, MonitorIcon, MoonIcon, PaletteIcon, PowerIcon,
   RefreshCwIcon, ShieldCheckIcon, SmartphoneIcon, SparklesIcon, SquareTerminalIcon, SunIcon, UsersIcon,
 } from 'lucide-react';
 import { toQR } from 'toqr';
@@ -10,7 +10,6 @@ import { isAccelerator } from '../../../shared/accelerator.js';
 import { MessageResponse } from '@/components/ai-elements/message';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
@@ -18,8 +17,6 @@ import {
   Field, FieldContent, FieldDescription, FieldGroup, FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Progress } from '@/components/ui/progress';
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
@@ -39,10 +36,6 @@ import { VaultSettings } from '@/components/vault-settings';
 import { CHAT_SIZES, runCommand, toast, ZOOM_STEPS } from '../../app.js';
 import { resetTours } from '../tours/tour-store.js';
 import {
-  buildNow, checkDocker, dockerAvailable, getComputersVersion, inventoryNow, loadInventory, removeKey, restartKey, setMode, subscribeComputers, updateImage,
-} from '../shell/computers-store.js';
-import { DockerHelp, buildLine } from '../shell/computer-screen.jsx';
-import {
   bytesLabel as recallBytes, download as recallDownload, getRecallVersion, loadStatus as loadRecallStatus, pauseIndexing as recallPause, recallState,
   startRecall, subscribeRecall,
 } from '../shell/recall-store.js';
@@ -58,7 +51,6 @@ const YOU = [
 ];
 const THIS_COMPUTER = [
   ['terminal', 'Terminal', SquareTerminalIcon],
-  ['computer', 'Computer and Docker', MonitorCogIcon],
   ['vault', 'Vault', LockKeyholeIcon],
   ['desktop', 'Desktop', AppWindowIcon],
   ['startup', 'Startup', PowerIcon],
@@ -1472,231 +1464,6 @@ function Updates({ settings, set, updates }) {
   );
 }
 
-/* Teammates' computers: one for the whole team or one each, how soon an
-   unused one sleeps, rebuilding the image, and what their homes take on disk.
-
-   Main owns the mode: setMode writes the setting itself and puts to sleep the
-   computers that are up, so the next start is the new kind. Nothing here
-   deletes a home except Remove computer, which asks and defaults to keeping
-   it. */
-const MODES_COPY = {
-  shared: ['One computer for all teammates', 'They take turns at one desktop, each in its own folder under /workspace.'],
-  each: ['A computer for each teammate', 'Every teammate gets a desktop and a home of its own. Uses more memory and disk.'],
-};
-const UP = ['running', 'starting', 'building'];
-const STATE_WORD = {
-  running: 'Awake', sleeping: 'Asleep', starting: 'Starting', building: 'Building', unavailable: 'Unavailable', error: 'Stopped', absent: 'Off',
-};
-const bytesLabel = (n) => (n == null ? '' : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : sizeLabel(n));
-
-function ComputerPrefs({ settings, set }) {
-  useSyncExternalStore(subscribeComputers, getComputersVersion, getComputersVersion);
-  const inv = inventoryNow();
-  const build = buildNow();
-  const c = settings.computers || {};
-  const mode = inv?.mode || c.mode || 'shared';
-  const [asking, setAsking] = useState(null);      // the mode waiting on the restart question
-  const [switching, setSwitching] = useState(false);
-  const [removing, setRemoving] = useState(null);  // a computer row
-  const [dropHome, setDropHome] = useState(false);
-  const [busyKey, setBusyKey] = useState(null);
-  const [idle, setIdle] = useState(String(c.idleMinutes ?? 15));
-
-  useEffect(() => { loadInventory(); checkDocker(); }, []);
-  // Without Docker the page says so once, at the top, and Update computer
-  // waits for it rather than failing with Docker's own words.
-  const docker = dockerAvailable();
-  const noDocker = docker?.ok === false;
-  useEffect(() => { setIdle(String(c.idleMinutes ?? 15)); }, [c.idleMinutes]);
-
-  const computers = Array.isArray(inv?.computers) ? inv.computers : [];
-  const up = computers.filter((x) => UP.includes(x.state));
-
-  const switchTo = async (next) => {
-    setSwitching(true);
-    const res = await setMode(next);
-    setSwitching(false);
-    setAsking(null);
-    if (res?.error) toast('Could not switch computers', res.error);
-  };
-  const pick = (next) => {
-    if (next === mode) return;
-    if (up.length) setAsking(next);
-    else switchTo(next);
-  };
-
-  const commitIdle = () => {
-    const n = Math.min(24 * 60, Math.max(1, Math.round(Number(idle) || 15)));
-    setIdle(String(n));
-    if (n !== c.idleMinutes) set({ computers: { idleMinutes: n } });
-  };
-
-  // Main stops it and starts it again for a teammate it serves.
-  const restart = async (row) => {
-    setBusyKey(row.computer);
-    const res = await restartKey(row.computer);
-    setBusyKey(null);
-    if (res?.error) toast('Could not restart it', res.error);
-  };
-
-  const remove = async () => {
-    const row = removing;
-    setBusyKey(row.computer);
-    const res = await removeKey(row.computer, { volume: dropHome });
-    setBusyKey(null);
-    setRemoving(null);
-    if (res?.error) toast('Could not remove it', res.error);
-  };
-
-  const { line, step, total, pct } = buildLine(build);
-
-  return (
-    <>
-      <Section title="Teammates' computers" note="Teammates can have a Linux desktop of their own, run in Docker on this machine, that you can watch and take over.">
-        {noDocker && (
-          <div className="py-3">
-            <DockerHelp st={docker} align="start" className="max-w-none" onCheck={() => checkDocker().then(() => loadInventory())} />
-          </div>
-        )}
-        <Field className="gap-3 py-2.5">
-          <FieldContent>
-            <FieldLabel className="font-medium text-[14px]">Computers</FieldLabel>
-            <FieldDescription className="text-[13px] text-fg-2">Switching puts the computers that are up to sleep. No home is deleted.</FieldDescription>
-          </FieldContent>
-          <RadioGroup value={mode} onValueChange={pick} disabled={switching} data-slot="computer-mode" className="gap-2">
-            {Object.entries(MODES_COPY).map(([value, [label, hint]]) => (
-              <Label
-                key={value}
-                htmlFor={`computer-mode-${value}`}
-                className={cn('flex cursor-pointer items-start gap-3 rounded-[10px] border border-line px-3 py-2.5 font-normal transition-colors hover:bg-hover', mode === value && 'border-primary/50 bg-primary/5')}>
-                <RadioGroupItem id={`computer-mode-${value}`} value={value} className="mt-0.5" />
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-[13px] font-medium">{label}</span>
-                  <span className="text-muted-foreground text-xs">{hint}</span>
-                </span>
-              </Label>
-            ))}
-          </RadioGroup>
-        </Field>
-        <Row label="Sleep after" hint="A computer nobody is watching or using goes to sleep. Its files and browser are kept.">
-          <Input
-            type="number"
-            min={1}
-            max={1440}
-            value={idle}
-            data-slot="computer-idle"
-            onChange={(e) => setIdle(e.target.value)}
-            onBlur={commitIdle}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-            className="w-20 text-right tabular-nums" />
-          <span className="text-muted-foreground text-sm">minutes</span>
-        </Row>
-        <Field className="gap-2 py-2.5">
-          <div className="flex items-center gap-6">
-            <FieldContent className="min-w-0">
-              <FieldLabel className="font-medium text-[14px]">Update computer</FieldLabel>
-              <FieldDescription className="text-[13px] text-fg-2">
-                Builds the desktop again from what this Conn ships. Homes are kept; a computer that is up moves over the next time it starts.
-              </FieldDescription>
-            </FieldContent>
-            <Button
-              variant="outline"
-              className="shrink-0"
-              disabled={!!build || noDocker}
-              onClick={async () => {
-                const res = await updateImage();
-                if (res?.error) toast('Could not update the computer', res.error);
-                else if (res?.tag) toast('The computer is up to date', 'Computers pick it up the next time they start.');
-              }}>
-              <RefreshCwIcon className={cn(build && 'animate-spin motion-reduce:animate-none')} />
-              {build ? 'Updating…' : 'Update computer'}
-            </Button>
-          </div>
-          {build && (
-            <div data-slot="computer-build" className="flex flex-col gap-1.5">
-              <Progress value={total ? pct : 4} className="h-1" />
-              <p className="truncate font-mono text-[11px] text-muted-foreground" title={line}>
-                {total ? `Step ${step} of ${total} · ` : ''}{line || 'Starting the build'}
-              </p>
-            </div>
-          )}
-        </Field>
-      </Section>
-
-      <Section
-        title="Disk used"
-        note={inv?.image?.size ? `The desktop image takes ${bytesLabel(inv.image.size)}, shared by every computer.` : 'Each computer keeps a home: its browser profile, downloads and settings.'}>
-        {inv?.error && <p className="py-2.5 text-[13px] text-fg-2">{inv.error}</p>}
-        {!inv && <p className="py-2.5 text-[13px] text-fg-2">Asking Docker…</p>}
-        {inv && !inv.error && !computers.length && <p className="py-2.5 text-[13px] text-fg-2">No computers yet. One is made the first time a teammate needs it.</p>}
-        {computers.map((row) => (
-          <Field key={row.computer} orientation="horizontal" data-slot="computer-row" data-key={row.computer} className="gap-4 py-3">
-            <FieldContent className="min-w-0">
-              <FieldLabel className="truncate font-medium text-[14px]">{row.name}</FieldLabel>
-              <FieldDescription className="flex items-center gap-1.5 text-[13px] text-fg-2">
-                <span className={cn('size-1.5 rounded-full bg-muted-foreground/40', row.state === 'running' && 'bg-working', UP.includes(row.state) && row.state !== 'running' && 'bg-needs')} />
-                {STATE_WORD[row.state] || row.state}
-                {row.size != null && ` · ${bytesLabel(row.size)}`}
-                {row.computer !== 'shared' && mode === 'shared' && ' · not used while the team shares one'}
-                {row.computer === 'shared' && mode === 'each' && ' · not used while each has its own'}
-              </FieldDescription>
-            </FieldContent>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {row.state === 'running' && (
-                <Button size="sm" variant="ghost" disabled={busyKey === row.computer} onClick={() => restart(row)}>Restart</Button>
-              )}
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busyKey === row.computer || noDocker}
-                onClick={() => { setDropHome(false); setRemoving(row); }}>
-                Remove computer
-              </Button>
-            </div>
-          </Field>
-        ))}
-      </Section>
-
-      <Dialog open={!!asking} onOpenChange={(next) => { if (!next && !switching) setAsking(null); }}>
-        <DialogContent role="alertdialog" className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{asking && `Switch to ${MODES_COPY[asking][0].toLowerCase()}?`}</DialogTitle>
-            <DialogDescription>
-              {up.length === 1 ? '1 computer is up. It goes' : `${up.length} computers are up. They go`} to sleep now and start as the new kind the next time a teammate needs one. No home is deleted.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" disabled={switching} onClick={() => setAsking(null)}>Cancel</Button>
-            <Button disabled={switching} onClick={() => switchTo(asking)}>{switching ? 'Switching…' : 'Restart and switch'}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!removing} onOpenChange={(next) => { if (!next && !busyKey) setRemoving(null); }}>
-        <DialogContent role="alertdialog" className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Remove {removing?.name}?</DialogTitle>
-            <DialogDescription>
-              It stops and its container goes. A teammate that needs it again gets a fresh one.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex items-start gap-2.5 rounded-md border border-line px-3 py-2.5">
-            <Checkbox id="drop-home" checked={dropHome} onCheckedChange={(v) => setDropHome(v === true)} className="mt-0.5" />
-            <Label htmlFor="drop-home" className="flex flex-col items-start gap-0.5 font-normal">
-              <span className="text-[13px]">Also delete its home{removing?.size != null ? ` (${bytesLabel(removing.size)})` : ''}</span>
-              <span className="text-muted-foreground text-xs">The browser profile with its sign-ins, downloads and settings. Teammates' folders are not touched.</span>
-            </Label>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" disabled={!!busyKey} onClick={() => setRemoving(null)}>Cancel</Button>
-            <Button variant="destructive" disabled={!!busyKey} onClick={remove}>{dropHome ? 'Remove with its home' : 'Remove computer'}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
-
 /* The Conn bar and the teammate rail (src/main/overlays.js): small windows
    that stay on top of other apps, so teammates can be seen and answered with
    Conn's window minimised. Main says whether they can open here at all. */
@@ -2245,7 +2012,6 @@ export function SettingsPanel({ section, ...props }) {
       {section === 'chat' && <TourPrefs {...props} />}
       {section === 'notifications' && <Notifications {...props} />}
       {section === 'terminal' && <TerminalPrefs {...props} />}
-      {section === 'computer' && <ComputerPrefs {...props} />}
       {section === 'keyboard' && <KeyboardPage {...props} />}
       {section === 'updates' && <Updates {...props} />}
       {section === 'desktop' && <DesktopPrefs {...props} />}

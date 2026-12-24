@@ -632,7 +632,6 @@
 
   .tm-round > .tm-ring { border-radius: 50%; }
 
-  .tm-ring-computer { background: hsl(var(--working) / .4); }
   /* Resting, on Home's cards: the teammate's own colour, faint, so a face
      still reads as someone at rest rather than as nothing. */
   .tm-ring-own { background: color-mix(in oklab, var(--c) 42%, transparent); }

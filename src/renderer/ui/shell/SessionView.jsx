@@ -15,7 +15,7 @@
    ChangesView gives: the preview is a native view over this document. */
 import { Component, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  BookOpenIcon, BrainIcon, CheckIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, ChevronRightIcon, CodeXmlIcon, FileIcon, FilePenIcon, FolderIcon, GitBranchIcon, GitForkIcon, LaptopIcon, MonitorIcon,
+  BookOpenIcon, BrainIcon, CheckIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, ChevronRightIcon, CodeXmlIcon, FileIcon, FilePenIcon, FolderIcon, GitBranchIcon, GitForkIcon, LaptopIcon, 
 } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -159,8 +159,8 @@ function Environment({ agent, info, mine }) {
   const tree = dir && worktrees.find((w) => w.dir === dir);
   const instructions = useInstructions(dir);
 
-  const where = mate?.computer ? `${mate.name}'s computer` : tree && !tree.main ? 'Worktree' : 'Local';
-  const WhereIcon = mate?.computer ? MonitorIcon : tree && !tree.main ? GitForkIcon : LaptopIcon;
+  const where = tree && !tree.main ? 'Worktree' : 'Local';
+  const WhereIcon = tree && !tree.main ? GitForkIcon : LaptopIcon;
   // Files, the terminal and the editors act on the focused folder, so the
   // menus only offer them when this chat runs there.
   useSyncExternalStore(subscribeEditors, getEditorsVersion, getEditorsVersion);

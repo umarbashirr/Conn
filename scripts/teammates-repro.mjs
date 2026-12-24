@@ -5,7 +5,7 @@
    first in the rail with its face, last reply and time, and its chat kept out
    of the Projects list; the centred pill over the chat; the turn's working
    folded into one line that opens into the rows and shuts again; the box
-   addressed to the teammate; "<name>'s computer" over the right column with
+   addressed to the teammate; "<name>'s tabs" over the right column with
    the strip's height and the preview's box unchanged. Two more teammates are
    left working and waiting on a permission, so the rail shows all three
    states. A teammate on an ACP agent gets its instructions ahead of the first
@@ -29,17 +29,6 @@ import { drive, watchNet, providerAddresses, cleanupShims, STUB_LOG, SHIMS } fro
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/* This run is about the messenger, not the computer, and must never reach
-   Docker: a `docker` first on PATH answers every call the way a stopped
-   daemon does, so the editor's Computer switch comes up off and nothing is
-   built, started or left behind (specs/02-review-findings.md, finding 8).
-   Every docker call is logged, and the run fails if one ever got past this. */
-const DOCKER_LOG = path.join(SHIMS, 'docker-calls.log');
-fs.writeFileSync(path.join(SHIMS, 'docker'), `#!/bin/sh
-echo "$*" >> ${JSON.stringify(DOCKER_LOG)}
-echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2
-exit 1
-`, { mode: 0o755 });
 const OUT = process.env.CONN_TEAMMATES_SHOTS || path.join(os.tmpdir(), 'conn-teammates');
 const J = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -216,7 +205,7 @@ try {
   await snap('rail-three-teammates');
   await snap('rail-three-teammates-crop', { css: '[data-slot=sidebar]' });
 
-  // (e) The right column says whose computer it is, at the same height.
+  // (e) The right column says whose tabs they are, at the same height.
   const plainHeight = await (async () => {
     await inPage(`window.connChat.newChat()`);
     await key(s, 'Ctrl+Shift+B');
@@ -230,14 +219,14 @@ try {
   await until(() => inPage(`document.querySelector('[data-teammate-pill]')?.innerText.includes('Ada')`));
   // The tabs are each chat's own, so hers gets a preview of its own.
   if (!await inPage(`!!document.querySelector('section#right [role=tab]')`)) await key(s, 'Ctrl+Shift+B');
-  const label = await until(() => inPage(`document.querySelector('[data-slot=teammate-computer] .truncate')?.innerText || ''`));
-  check('the column is labelled as hers', label === "Ada's computer", J(label));
+  const label = await until(() => inPage(`document.querySelector('[data-slot=teammate-tabs] .truncate')?.innerText || ''`));
+  check('the column is labelled as hers', label === "Ada's tabs", J(label));
   await sleep(600);
   const teamHeight = await stripHeight();
   check('the label leaves the strip its height', teamHeight === plainHeight, `${plainHeight} then ${teamHeight}`);
   const b = await bounds(s).catch((e) => ({ match: false, error: e.message }));
   check('the preview is still placed in its box', b.match === true, J(b));
-  await snap('chat-with-computer-label');
+  await snap('chat-with-tabs-label');
 
   // (f) The editor refuses a name already taken, whatever its case.
   await click(s, 'css=[data-teammate-pill]');
@@ -337,8 +326,8 @@ try {
   await stop(s).catch((e) => console.log(`stop: ${e.message}`));
   for (const c of standIns) c.kill();
   fs.rmSync(side, { recursive: true, force: true });
-  const dockerCalls = fs.existsSync(DOCKER_LOG) ? fs.readFileSync(DOCKER_LOG, 'utf8').split('\n').filter(Boolean) : [];
-  check('nothing tried to build or start a computer', !dockerCalls.some((l) => /^(run|build|create|volume create|network create)\b/.test(l)), J(dockerCalls));
+
+
   cleanupShims();
 }
 console.log(failures.length ? `teammates-repro: ${failures.length} failed` : `teammates-repro: all passed, shots in ${OUT}`);

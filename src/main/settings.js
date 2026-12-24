@@ -92,13 +92,6 @@ const DEFAULTS = {
     reopenProject: true,
     checkUpdates: true,
   },
-  // Teammates' computers (computers.js). `mode` is one computer the whole
-  // team shares (with an input lock) or one each. One nobody is watching and
-  // no agent has used for idleMinutes goes to sleep; its files stay.
-  computers: {
-    mode: 'shared',
-    idleMinutes: 15,
-  },
   // Teammates messaging each other (team-messages.js). Off turns the tool
   // away on every path; perHour is the team's budget of teammate-to-teammate
   // turns in any rolling hour, replies included.

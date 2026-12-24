@@ -74,7 +74,7 @@ function createHire({ teammates, agents, models, labelOf, ownFolder, now = Date.
     let teammate;
     try {
       // No folder named: a folder of its own, never the lead's, so what it
-      // saves on its computer does not land in the lead's project.
+      // saves does not land in the lead's project.
       const dir = typeof a.folder === 'string' && a.folder.trim() ? a.folder.trim() : String(a.name || '').trim() ? ownFolder(a.name.trim()) : '';
       teammate = teammates.create({
         name: a.name,

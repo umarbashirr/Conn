@@ -135,8 +135,6 @@ export function TeammateStep({ settings, set, guide, Footer }) {
         review: true,
         history: true,
         projects: [],
-        // A computer of its own is set up later, on its Profile, where Docker is checked.
-        computer: false,
       }).catch((e) => ({ error: e.message }));
     if (res?.fields) { setRefused(res.fields); return false; }
     if (res?.error) { setRefused({ form: res.error }); return false; }
