@@ -9,7 +9,8 @@ const path = require('path');
 const net = require('net');
 const { app } = require('electron');
 
-// Granted without asking: what ordinary sites need and cannot misuse.
+// Granted without asking: what ordinary sites need and cannot misuse. Not
+// clipboard-read: a page gets what the person pastes into it and no more.
 const ALLOWED = new Set(['clipboard-sanitized-write', 'fullscreen']);
 
 const owners = new WeakMap(); // webContents -> BrowserPane
@@ -18,13 +19,6 @@ const configured = new WeakSet();
 function own(wc, pane) { owners.set(wc, pane); }
 function paneOf(wc) { return (wc && owners.get(wc)) || null; }
 
-// Reading the clipboard only for the page you are looking at, and only its
-// own top frame: a background tab or an ad iframe has no business with it.
-function permitted(pane, permission, isMainFrame) {
-  if (ALLOWED.has(permission)) return true;
-  if (permission === 'clipboard-read') return !!(pane && pane.visible && isMainFrame);
-  return false;
-}
 
 const WHAT = {
   media: 'camera/microphone', geolocation: 'location', notifications: 'notifications',
@@ -121,16 +115,14 @@ function guardSession(ses) {
 
   ses.setPermissionRequestHandler((wc, permission, callback, details = {}) => {
     const pane = paneOf(wc);
-    const ok = permitted(pane, permission, details.isMainFrame !== false);
+    const ok = ALLOWED.has(permission);
     if (!ok && pane) {
       const what = WHAT[permission] || permission;
       pane.note('warning', `Conn blocked ${what} for ${originOf(details.requestingUrl || wc?.getURL?.())}`);
     }
     callback(ok);
   });
-  ses.setPermissionCheckHandler((wc, permission, _origin, details = {}) => (
-    permitted(paneOf(wc), permission, details.isMainFrame !== false)
-  ));
+  ses.setPermissionCheckHandler((_wc, permission) => ALLOWED.has(permission));
 
   ses.on('will-download', (_e, item, wc) => {
     const pane = paneOf(wc);
