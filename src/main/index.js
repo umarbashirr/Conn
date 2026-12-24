@@ -197,6 +197,7 @@ const redact = createRedactor(() => [...(vault?.values() || []), ...fetchedSecre
 const rowOf = (p) => registry?.get(p) || registry?.get('claude');
 const cat = () => rowOf(provider)?.catalog;
 const claudeCatalog = () => rowOf(provider)?.catalogKind === 'claude';
+projects.keepPrivate();
 const settings = new Settings();
 const oauth = marketplaceOAuth.load(app.isPackaged ? process.resourcesPath : undefined);
 const connServer = createConnServer({ settings: () => settings.get('server'), fallback: oauth.server?.url });

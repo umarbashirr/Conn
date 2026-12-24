@@ -46,7 +46,7 @@ function dropLast(pid) {
 
 // Publish the window's whole set: one file per project, then the pointer.
 function write(entry) {
-  fs.mkdirSync(PROJECTS, { recursive: true });
+  fs.mkdirSync(PROJECTS, { recursive: true, mode: 0o700 });
   const cwds = projects(entry);
   for (const cwd of cwds) {
     fs.writeFileSync(projectFile(cwd), JSON.stringify({ ...entry, cwds, cwd }, null, 2), { mode: 0o600 });

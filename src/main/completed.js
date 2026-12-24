@@ -42,7 +42,7 @@ function read() {
 
 function write() {
   try {
-    fs.mkdirSync(projects.DIR, { recursive: true });
+    fs.mkdirSync(projects.DIR, { recursive: true, mode: 0o700 });
     fs.writeFileSync(FILE, JSON.stringify(cache, null, 2));
   } catch {}
 }
