@@ -39,7 +39,9 @@ function browserTool(tool) {
 const SDK_MODE = {
   plan: 'plan',                    // the SDK stops every write itself
   ask: 'default',
-  auto: 'acceptEdits',             // edits pass, shell is filtered below
+  // Not acceptEdits: with it the CLI also runs rm, mv, cp and sed in the
+  // project by itself, a forced rm included, and never asks here.
+  auto: 'default',
   bypass: 'bypassPermissions',
 };
 

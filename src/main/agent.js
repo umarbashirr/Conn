@@ -64,7 +64,7 @@ class AgentSession extends EventEmitter {
     this.closed = false;
     this.busy = false;
     this.pending = new Map();          // permission id -> resolve
-    this.grants = new Set();           // browser tools the human chose Always for
+    this.grants = new Set();           // browser tools and edits the human chose Always for
     // Aborted by interrupt() and stop(). A running batch checks it between
     // steps, because the CLI does not abort a tool call it stops the turn on.
     this.halt = new AbortController();
@@ -596,12 +596,11 @@ class AgentSession extends EventEmitter {
   // `agentID` is the subagent's id, the same value task_started calls task_id,
   // so a permission card can say which agent is asking. `title` and
   // `displayName` are the CLI's own wording for the prompt.
-  /* The SDK's mode for a composer mode. Auto and Full bypass let the CLI
-     pass edits without asking canUseTool, so a guarded chat runs them as
-     Ask: every edit comes here, the guard sees it, and decide() lets through
-     what the mode would have. */
+  /* The SDK's mode for a composer mode. Full bypass lets the CLI pass edits
+     without asking canUseTool, so a guarded chat runs it as Ask: every edit
+     comes here, the guard sees it, and decide() lets through the rest. */
   #sdkMode(mode) {
-    return this.guard.length && (mode === 'auto' || mode === 'bypass') ? SDK_MODE.ask : SDK_MODE[mode];
+    return this.guard.length && mode === 'bypass' ? SDK_MODE.ask : SDK_MODE[mode];
   }
 
   canUse(name, input, { suggestions, agentID, title, displayName, toolUseID } = {}) {
@@ -610,7 +609,9 @@ class AgentSession extends EventEmitter {
     if (guarded) return Promise.resolve({ behavior: 'deny', message: guarded });
     const reach = this.reach.of(name, input, this.cwd);
     const verdict = decide(this.mode, name, input, reach);
-    if (verdict.action === 'allow') {
+    // What Always on an edit covers: the chat's folders, or that one file outside.
+    const edit = /^(Edit|MultiEdit|Write|NotebookEdit)$/.test(name) ? `edit:${reach.outside || ''}` : null;
+    if (verdict.action === 'allow' || (verdict.action === 'ask' && this.grants.has(edit))) {
       return Promise.resolve({ behavior: 'allow', updatedInput: input });
     }
     if (verdict.action === 'deny') {
@@ -620,7 +621,7 @@ class AgentSession extends EventEmitter {
       });
     }
     return this.#ask(name, input, {
-      suggestions, reason: verdict.reason, title, displayName, toolUseID, host: reach.host,
+      suggestions, reason: verdict.reason, title, displayName, toolUseID, host: reach.host, edit,
       from: agentID ? this.#actor(agentID) : null,
     });
   }
@@ -628,10 +629,10 @@ class AgentSession extends EventEmitter {
   // A card for the human, answered through decide(). One a stopped batch was
   // waiting on is denied, as interrupt() denies the rest. A batch step's card
   // says which step of which batch, so the transcript marks the batch's row.
-  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal, host }) {
+  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal, host, edit }) {
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve) => {
-      this.pending.set(id, { resolve, input, suggestions, tool: name, host });
+      this.pending.set(id, { resolve, input, suggestions, tool: name, host, edit });
       signal?.addEventListener('abort', () => {
         // Withdrawn rather than answered, so the card on screen is told.
         if (this.decide(id, 'deny')) this.emit('decided', { id, decision: 'deny' });
@@ -698,7 +699,10 @@ class AgentSession extends EventEmitter {
     if (decision === 'always' && entry.tool?.startsWith('mcp__preview__browser_')) this.grants.add(entry.tool);
     if (decision === 'allow') entry.resolve({ behavior: 'allow', updatedInput });
     else if (decision === 'always') {
-      entry.resolve({ behavior: 'allow', updatedInput, updatedPermissions: entry.suggestions });
+      // For an edit the CLI suggests acceptEdits, in which it would also run a
+      // forced rm by itself, so Conn keeps that answer.
+      if (entry.edit) this.grants.add(entry.edit);
+      entry.resolve({ behavior: 'allow', updatedInput, updatedPermissions: entry.suggestions?.filter((s) => s.type !== 'setMode') });
     } else entry.resolve({ behavior: 'deny', message: 'The human declined this action.' });
 
     // Once per website: the other cards waiting on this one are answered too.

@@ -159,6 +159,27 @@ if (process.argv[2] === '--agent') {
     for (const file_path of [secret, 'src/a.js']) for (const tool of ['Read', 'Write']) assert.equal(await claude('bypass').call(tool, { file_path }), 'allow');
   });
 
+  await check('Claude\'s own CLI is left nothing to allow by itself in Auto, or after Always on an edit', async () => {
+    assert.equal(claude('auto').permissionMode, 'default', 'acceptEdits runs rm -rf in the project unasked');
+    const s = claude('ask');
+    const always = async (file_path) => {
+      const said = s.canUse('Write', { file_path }, { suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }, { type: 'addRules', rules: [] }] });
+      s.decide(s.cards.at(-1).id, 'always');
+      return (await said).updatedPermissions.map((p) => p.type);
+    };
+    assert.deepEqual(await always('src/a.js'), ['addRules']);
+    assert.equal(await s.call('Edit', { file_path: 'src/b.js' }), 'allow');
+    assert.equal(await s.call('Bash', { command: 'rm -rf src' }), 'card');
+    assert.equal(await s.call('Write', { file_path: '~/.bashrc' }), 'card', 'not a file outside');
+    await always('~/.bashrc');
+    assert.equal(await s.call('Write', { file_path: '~/.bashrc' }), 'allow');
+    assert.equal(await s.call('Write', { file_path: '~/.zshrc' }), 'card', 'only the one allowed');
+    await s.setMode('plan');
+    assert.equal(await s.call('Write', { file_path: 'src/a.js' }), 'deny');
+    await s.setMode('ask');
+    assert.equal(await s.call('Write', { file_path: 'src/a.js' }), 'card', 'another mode ends it');
+  });
+
   await check('a chat in a worktree may read its main checkout, and a made-up .git file opens nothing', () => {
     const main = path.join(home, 'code', 'main');
     fs.mkdirSync(main);
