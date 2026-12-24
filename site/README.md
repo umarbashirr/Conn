@@ -11,7 +11,7 @@ Static site, served as it is. The home page is a small 3D game played by scrolli
 - `page.js` reads the repo's star count from the GitHub API and shows it in each `[data-stars]` badge. A badge stays hidden if the request fails or the count is zero.
 - `pricing.html`, `privacy.html`, `terms.html` and `contact.html` are the footer pages. Cloudflare serves each at its path without `.html`. They share the header, footer, `styles.css` and `page.js`, so a change to the header or footer goes in all of them.
 - `robots.txt`, `sitemap.xml` and `llms.txt` are for crawlers and AI agents. Add a new page to `sitemap.xml` and `llms.txt`.
-- `_headers` sets cache and security headers on Cloudflare, including a report-only Content-Security-Policy. `vercel.json` and `.htaccess` set cache headers on Vercel and Hostinger.
+- `_headers` sets cache and security headers on Cloudflare, including a Content-Security-Policy that lets only this folder's own files run as scripts. `node scripts/site-csp-check.mjs` opens every page under it; run it after a change to what a page loads. `vercel.json` and `.htaccess` set cache headers on Vercel and Hostinger.
 - `mark.webp` is the logo in the header and footer, drawn by `scripts/mascots/mark.mjs`. `favicon.png` is the tab icon, drawn by `scripts/make-icon.js`.
 
 Edit visitor copy in `index.html`. Change an install command in `code#cmd-linux` or `code#cmd-windows`. Every copy button reads its command from the element named in `data-copy`. There is no macOS install command; Mac users download the .dmg.
