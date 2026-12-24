@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, dialog, webContents, Tray, nativeImage, Menu, Notification, nativeTheme, powerMonitor, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain: anyIpc, shell, dialog, webContents, Tray, nativeImage, Menu, Notification, nativeTheme, powerMonitor, safeStorage } = require('electron');
 const path = require('path');
 
 const { pathToFileURL } = require('url');
@@ -36,6 +36,7 @@ const { createVaultAsk } = require('./vault-ask');
 const vaultTool = require('../shared/vault-tool');
 const vaultKinds = require('../shared/vault-kinds');
 const vaultRules = require('./vault-rules');
+const { guardIpc } = require('./ipc-guard');
 const { createGmailApp, registerGmailIpc, DENIED: GMAIL_DENIED } = require('./gmail-app');
 const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
@@ -144,6 +145,11 @@ const fs = require('fs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const RENDERER_FILE = path.join(ROOT, 'build', 'renderer', 'index.html');
+const RENDERER_URL = pathToFileURL(RENDERER_FILE).href;
+// The Conn window's own page, or for these two the pill over a driven preview.
+const ipcMain = guardIpc(anyIpc, (event, channel) => (channel === 'overlay:take' || channel === 'overlay:handBack'
+  ? Object.values(overlays).some((o) => o.owns(event.sender))
+  : localRenderer(event, win?.webContents, RENDERER_URL)));
 const HOME_URL = 'about:blank';
 const isDev = process.argv.includes('--dev');
 
@@ -4721,7 +4727,7 @@ function registerIpc() {
   ipcMain.handle('settings:get', () => settings.all());
   vault = createVault(path.join(app.getPath('userData'), 'vault'), safeStorage);
   const contents = () => win?.webContents;
-  const rendererUrl = pathToFileURL(RENDERER_FILE).href;
+  const rendererUrl = RENDERER_URL;
   registerVaultIpc(ipcMain, vault, contents, rendererUrl);
   // Items saved before their names and usernames were encrypted are now.
   vault.sealDetails();
