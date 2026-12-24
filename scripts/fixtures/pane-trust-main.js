@@ -27,6 +27,11 @@ const FORM = `<h1>Sign in</h1><form onsubmit="return false"><label>User <input i
   <input id=pw type=password aria-label=Password><button id=go type=button onclick="this.textContent='Clicked'">Go</button>
   <select id=size aria-label=Size><option value=s>Small</option><option value=l>Large</option></select>
   <div id=rich contenteditable=true aria-label=Note></div></form>`;
+// Asked for an address by a message, a worker of any kind answers with what it read there.
+const WORKER = `const read = (u) => fetch(u, { referrerPolicy: 'no-referrer' }).then((r) => r.text(), () => 'refused');
+  onmessage = async (e) => { const t = await read(e.data); (e.ports[0] || self).postMessage(t); };
+  onconnect = (e) => { const [port] = e.ports; port.onmessage = async (m) => port.postMessage(await read(m.data)); };
+  oninstall = () => skipWaiting(); onactivate = (e) => e.waitUntil(clients.claim());`;
 const PAGES = {
   '/plain': FORM,
   '/before': `<script>Object.defineProperty(window, '__conn', { value: ${FORGED}, writable: false, configurable: false });</script>${FORM}`,
@@ -48,8 +53,15 @@ const PAGES = {
 };
 
 app.whenReady().then(async () => {
+  const hits = [];
   const server = http.createServer((req, res) => {
-    const html = PAGES[req.url.split('?')[0]];
+    // A proxied request names the whole address.
+    const page = req.url.replace(/^http:\/\/[^/]+/, '').split('?')[0];
+    hits.push(`${req.headers.host}${page}`);
+    if (page === '/sandboxed') { res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "default-src 'none'; sandbox" }); return res.end(FORM); }
+    if (page === '/worker.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(WORKER); }
+    if (page === '/data') { res.writeHead(200, { 'access-control-allow-origin': '*' }); return res.end('data'); }
+    const html = PAGES[page];
     res.writeHead(html ? 200 : 404, { 'content-type': 'text/html', 'cache-control': 'no-store' });
     res.end(html ? `<!doctype html><title>${req.url}</title>${html.replaceAll('PORT', server.address().port)}` : '');
   });
@@ -292,18 +304,70 @@ app.whenReady().then(async () => {
     linked.dispose();
   });
 
+  // evil.example goes through a proxy, so it counts as outside this network;
+  // everything else named .example answers with this machine's own address.
+  await part('private addresses', async () => {
+    const reads = async (pane, url) => inPage(pane, `fetch(${JSON.stringify(url)}).then((r) => r.text(), () => 'refused')`);
+    const blank = await open(null);
+    const pac = `function FindProxyForURL(u, h) { return h === 'evil.example' || h === 'cdn.example' || h.indexOf('2001:db8') >= 0 ? 'PROXY 127.0.0.1:${server.address().port}' : 'DIRECT'; }`;
+    await blank.wc.session.setProxy({ mode: 'pac_script', pacScript: `data:application/x-ns-proxy-autoconfig;base64,${Buffer.from(pac).toString('base64')}` });
+    const evil = await open('http://evil.example/plain');
+    check('a page from outside loads', /Sign in/.test(await evil.text()));
+    check('it reaches other sites', await reads(evil, 'http://cdn.example/data') === 'data');
+    check('it does not reach localhost by name', await reads(evil, at('localhost', '/data')) === 'refused');
+    check('nor by an address written as IPv6', await reads(evil, at('[::ffff:127.0.0.1]', '/data')) === 'refused');
+    const quiet = hits.length;
+    check('nor by a public name that answers with a private address', await reads(evil, at('api.inside.example', '/data')) === 'refused');
+    check('and the private server never heard of it', hits.length === quiet, hits.slice(quiet));
+    check('nor from a blank frame it makes', await inPage(evil, `(() => { const i = document.createElement('iframe'); document.body.append(i); return i.contentWindow.fetch(${JSON.stringify(at('localhost', '/data'))}).then((r) => r.text(), () => 'refused'); })()`) === 'refused');
+    check('nor from a sandboxed one', await inPage(evil, `new Promise((r) => { addEventListener('message', (e) => r(e.data), { once: true }); const i = document.createElement('iframe'); i.sandbox = 'allow-scripts'; i.srcdoc = '<script>fetch(${JSON.stringify(at('localhost', '/data')).replaceAll('"', '&quot;')}).then((r) => r.text(), () => "refused").then((t) => parent.postMessage(t, "*"))<\\/script>'.replaceAll('&quot;', '"'); document.body.append(i); })`) === 'refused');
+    check('nor in a frame', !await inPage(evil, `new Promise((r) => { const i = document.createElement('iframe'); i.src = ${JSON.stringify(at('frame.inside.example', '/plain'))}; i.onload = i.onerror = () => r(1); document.body.append(i); setTimeout(r, 1500); })`).then(() => hits.slice(quiet).some((h) => /frame/.test(h))));
+    check('and the console says so', evil.consoleLog({}).some((c) => /Conn blocked http:\/\/evil\.example from reaching private/.test(c.message)));
+
+    const { session } = evil.wc;
+    const real = session.resolveHost;
+    session.resolveHost = async () => ({ endpoints: [{ address: '203.0.113.7', family: 'ipv4' }] });
+    check('nor by a name that changes its answer after Conn asked', await reads(evil, at('rebind.inside.example', '/data')) === 'refused');
+    session.resolveHost = real;
+    const sockets = hits.length;
+    await inPage(evil, `new Promise((r) => { const s = new WebSocket(${JSON.stringify(at('localhost', '/data').replace('http', 'ws'))}); s.onclose = s.onerror = () => r(1); })`);
+    check('nor over a WebSocket', hits.length === sockets);
+
+    const ask = JSON.stringify(at('localhost', '/data'));
+    const own = JSON.stringify('http://evil.example/data');
+    const workers = {
+      worker: (u) => `new Promise((r) => { const w = new Worker('/worker.js'); w.onmessage = (e) => r(e.data); w.postMessage(${u}); })`,
+      'shared worker': (u) => `new Promise((r) => { const w = new SharedWorker('/worker.js'); w.port.onmessage = (e) => r(e.data); w.port.postMessage(${u}); })`,
+      'service worker': (u) => `navigator.serviceWorker.register('/worker.js').then(() => navigator.serviceWorker.ready).then((reg) => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = (e) => r(e.data); reg.active.postMessage(${u}, [c.port2]); }))`,
+    };
+    for (const [kind, asks] of Object.entries(workers)) {
+      const got = [await Promise.race([inPage(evil, asks(own)), wait(5000)]), await Promise.race([inPage(evil, asks(ask)), wait(5000)])];
+      check(`nor from a ${kind} that hides who sent it, which still reads its own site`, got[0] === 'data' && got[1] === 'refused', got);
+    }
+
+    const six = await open('http://[2001:db8::1]/plain');
+    check('nor from a public IPv6 address', /Sign in/.test(await six.text()) && await reads(six, at('localhost', '/data')) === 'refused');
+    six.dispose();
+
+    const local = await open(at('localhost', '/plain'));
+    check('a local page still reaches local servers', await reads(local, at('localhost', '/data')) === 'data' && await reads(local, at('api.inside.example', '/data')) === 'data');
+    const company = await open(at('app.inside.example', '/plain'));
+    check('and so does a page the local network served by a public name', await reads(company, at('api.inside.example', '/data')) === 'data');
+    for (const pane of [blank, evil, local, company]) pane.dispose();
+  });
+
   await part('pages without a document of their own', async () => {
     const pane = await open(at('shop.test', '/plain'));
     const r = await Promise.race([pane.navigate('http://shop.test:1/'), wait(8000)]);
     check('a page that failed to load comes back with its error', /ERR_/.test(r?.error || ''), r || 'nothing');
     const s = await Promise.race([pane.snapshot().catch((err) => err.message), wait(5000)]);
     check('and a snapshot of it answers', typeof s === 'string', s || 'nothing');
+    await pane.navigate(at('shop.test', '/sandboxed'));
+    check('a page whose own policy stops scripts is read', /button "Go"/.test(await pane.snapshot()));
     await pane.navigate(at('shop.test', '/plain'));
     check('and the next page works', /button "Go"/.test(await pane.snapshot()));
     pane.dispose();
   });
-
-  // --- more parts
 
   server.closeAllConnections();
   console.log(bad ? `${bad} failed` : 'all passed');

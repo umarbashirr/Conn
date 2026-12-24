@@ -1,7 +1,8 @@
 /* Pages that try to steal from Conn's browser pane, in a real Electron: ones
    that forge the helper the browser tools use, before or after it, at the top
-   and in a frame from another site. Each refusal has the same thing working
-   beside it. Hidden, on a throwaway HOME, localhost only. */
+   and in a frame from another site; an agent script lying in wait for a vault
+   fill; clipboard reads, windows nobody clicked for, and requests to this
+   machine. Each refusal has the same thing working beside it. Hidden, on a throwaway HOME, localhost only. */
 // Run for a change to 'src/main/browser.js', 'src/main/page-script.js' or 'src/main/pane-session.js' (check.mjs).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,7 +19,9 @@ delete env.WAYLAND_DISPLAY;
 delete env.ELECTRON_RUN_AS_NODE;
 const electron = createRequire(path.join(ROOT, 'package.json'))('electron');
 const child = spawn('xvfb-run', ['-a', '-s', '-screen 0 1280x900x24', electron, '--no-sandbox', `--user-data-dir=${path.join(home, 'data')}`,
-  '--host-resolver-rules=MAP *.test 127.0.0.1', MAIN], { env, detached: true, stdio: ['ignore', 'inherit', 'pipe'] });
+  '--host-resolver-rules=MAP *.test 127.0.0.1, MAP *.inside.example 127.0.0.1',
+  // A service worker needs a secure page.
+  '--unsafely-treat-insecure-origin-as-secure=http://evil.example', MAIN], { env, detached: true, stdio: ['ignore', 'inherit', 'pipe'] });
 let said = '';
 child.stderr.on('data', (d) => { said = (said + d).slice(-2000); });
 const end = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } };
