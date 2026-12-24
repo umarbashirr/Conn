@@ -56,6 +56,25 @@ write(path.join(policy, 'managed-settings.d', '.20-hidden.json'), { deny: [tool(
 fs.writeFileSync(path.join(policy, 'managed-settings.d', '30-notes.txt'), JSON.stringify({ permissions: { deny: [tool('press')] } }));
 check('drop-ins-skip-hidden-and-non-json-files', ruleFor(project, tool('press')) === 'ask', ruleFor(project, tool('press')));
 
+// A repository can commit its own allow rule. It counts once the person
+// trusts the folder; what it refuses or asks about counts either way.
+{
+  const T = createRequire(import.meta.url)('../src/main/folder-trust.js');
+  const cloned = path.join(tmp, 'cloned');
+  fs.mkdirSync(path.join(cloned, '.claude'), { recursive: true });
+  write(path.join(cloned, '.claude', 'settings.json'), { allow: [tool('navigate'), 'mcp__other'], deny: [tool('type')], ask: [tool('scroll')] });
+  write(path.join(cloned, '.claude', 'settings.local.json'), { allow: [tool('drag')] });
+  check('an-untrusted-project-cannot-allow-a-tool', ruleFor(cloned, tool('navigate')) === null, ruleFor(cloned, tool('navigate')));
+  check('nor-a-whole-server', ruleFor(cloned, 'mcp__other__run') === null, ruleFor(cloned, 'mcp__other__run'));
+  check('nor-from-its-local-settings', ruleFor(cloned, tool('drag')) === null, ruleFor(cloned, tool('drag')));
+  check('it-can-still-refuse-one', ruleFor(cloned, tool('type')) === 'deny', ruleFor(cloned, tool('type')));
+  check('and-ask-about-one', ruleFor(cloned, tool('scroll')) === 'ask', ruleFor(cloned, tool('scroll')));
+  write(path.join(config, 'settings.json'), { allow: [tool('hover')] });
+  check('the-persons-own-allow-counts-there', ruleFor(cloned, tool('hover')) === 'allow', ruleFor(cloned, tool('hover')));
+  T.trust(cloned);
+  check('a-trusted-project-can-allow-a-tool', ruleFor(cloned, tool('navigate')) === 'allow' && ruleFor(cloned, tool('drag')) === 'allow', ruleFor(cloned, tool('navigate')));
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failures.length) {
   console.log(`\n${failures.length} FAIL(s): ${failures.join(', ')}`);

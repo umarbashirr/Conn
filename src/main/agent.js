@@ -438,8 +438,10 @@ class AgentSession extends EventEmitter {
   async #batch({ actions }, extra, actor, z, halt) {
     let steps;
     try {
-      const watch = hookWatch(this.cwd);
-      const lists = toolLists(this.cwd, (agent) => agent === actor.type);
+      // The project's own hooks and lists are not running in a session that left them out.
+      const project = this.trusted ? this.cwd : null;
+      const watch = hookWatch(project);
+      const lists = toolLists(project, (agent) => agent === actor.type);
       steps = planBatch(actions, z, (name) => watch(`mcp__preview__${name}`), (name) => lists(`mcp__preview__${name}`));
     } catch (e) {
       return { content: [{ type: 'text', text: e.message }], isError: true };

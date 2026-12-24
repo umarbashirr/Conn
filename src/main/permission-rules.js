@@ -105,16 +105,19 @@ function settings(project) {
  * in. A rule can name the tool, or its whole server (`mcp__preview` or
  * `mcp__preview__*`). This is for the steps of a browser batch, which the CLI
  * only ever sees as the batch: without it a step would slip past a rule that
- * names its tool.
+ * names its tool. A project's own allow counts only once the person trusts
+ * the folder; what it asks about or refuses always does.
  */
 function ruleFor(project, tool) {
   const server = tool.split('__').slice(0, 2).join('__');
   const names = new Set([tool, server, `${server}__*`]);
   const found = new Set();
-  for (const { file } of settings(project)) {
+  const trusted = !!project && isTrusted(project);
+  for (const { scope, file } of settings(project)) {
     const perms = read(file).json?.permissions;
     if (!perms || typeof perms !== 'object') continue;
     for (const kind of KINDS) {
+      if (kind === 'allow' && !trusted && (scope === 'project' || scope === 'local')) continue;
       if ((Array.isArray(perms[kind]) ? perms[kind] : []).some((r) => names.has(r))) found.add(kind);
     }
   }
