@@ -287,7 +287,7 @@ Keys: `op`, `chat`, `text`, `project`, `session`, `nonce`, `provider`, `images`,
 | `provider` | string | Default `claude`; with `teammate`, the teammate's own. |
 | `images` | `{media, data}[]` | 1 to 4, base64. |
 | `teammate` | string | New. Start (or carry on) a conversation with this teammate. |
-| `mode` | `plan` \| `ask` \| `auto` | New. Only when the send starts a new chat. `bypass` is refused from the phone. With `teammate`, defaults to the teammate's mode. |
+| `mode` | `plan` \| `ask` \| `auto` | New. Only when the send starts a new chat. `bypass` is refused from the phone. With `teammate`, defaults to the teammate's mode; otherwise to the one chosen in Settings. A default of `bypass` becomes `auto`. |
 | `model` | string | New. Only when the send starts a new chat; `""` is the agent's own default. With `teammate`, defaults to the teammate's model. Values from `models`. |
 
 New conversation with a teammate:
@@ -307,6 +307,8 @@ Plain chat in a project, on Sonnet in plan mode:
 ```
 
 `sessionId` may be null until the agent starts; it then arrives on `live` `agent:ready`. New: `teammate` (when sent to one) and `project` (the folder it runs in). The chat is filed under the teammate on the desktop once its first session starts. Error: `{ "op": "ack", "of": "send", "chat": "phone-k1", "nonce": "n1", "error": "That teammate is no longer on your team." }`; also `"That folder is not open in Conn."`, `"bad send"`, `"blank text"`, `"chat matches session"`.
+
+No turn from the phone runs in Full bypass. A send to a chat that is in it moves the chat to `auto`, says so with an assistant message on `agent:message`, and then runs. If that chat is in the middle of a turn the send comes back with an `error` that says so, and nothing changes.
 
 ### `decide`
 

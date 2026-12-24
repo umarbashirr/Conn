@@ -653,6 +653,7 @@ const allowed = new Map([
   ['scripts/conn-server-live-repro.mjs', ['decodeTicket']],
   ['scripts/phone-seal-check.mjs', ['decodeTicket']],
   ['scripts/phone-link-live.mjs', ['decodeTicket']],
+  ['scripts/phone-limits-live.mjs', ['decodeTicket']],
   ['scripts/phone-old-app-live.mjs', ['decodeTicket']],
   ['scripts/phone-words-check.mjs', ['decodeTicket']],
 ]);
