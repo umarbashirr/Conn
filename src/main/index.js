@@ -45,6 +45,7 @@ const { applyMenu } = require('./menu');
 const git = require('./git');
 const diff = require('./diff');
 const permissionRules = require('./permission-rules');
+const folderTrust = require('./folder-trust');
 const editors = require('./editors');
 const files = require('./files');
 const canvas = require('./canvas');
@@ -1187,6 +1188,7 @@ function isOwnFolder(dir) {
   return teammates.list().some((t) => t.dir && path.resolve(t.dir) === full);
 }
 projects.setOwnFolders(isOwnFolder);
+folderTrust.adopt(teammates.list().map((t) => t.dir).filter(isOwnFolder));
 // The folders the person has open, the ones the cap and the lists are about.
 const listedDirs = () => [...open.keys()].filter((d) => !isOwnFolder(d));
 
@@ -1995,7 +1997,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
       if (sessions.get(chat) === agent) sessionSize.turnEnded({ chat, failed });
     }
     // The mode moved mid-turn to one this session was not launched for.
-    if (m?.type === 'result' && agent.stale && sessions.get(chat) === agent) stopChat(chat);
+    if (m?.type === 'result' && (agent.stale || agent.outdated) && sessions.get(chat) === agent) stopChat(chat);
   });
   agent.on('ready', (r) => {
     // A session on a CLI the chat has since left says nothing about the
@@ -4245,6 +4247,8 @@ function registerIpc() {
     if (full?.error) return { ok: false, error: full.error };
     const res = await git.addWorktree(root, name);
     if (!res.ok) return res;
+    // The same repository, wherever git keeps its main checkout.
+    if (fs.existsSync(path.join(root, '.git')) && folderTrust.isTrusted(root)) folderTrust.trust(res.dir);
     const opened = addProject(res.dir);
     if (opened?.error) return { ok: false, error: opened.error };
     return res;
@@ -4315,6 +4319,31 @@ function registerIpc() {
     // with it. A user rule spans every project, so every chat forgets.
     if (res.ok) for (const live of liveSessions()) live.grants?.clear();
     return res;
+  });
+
+  // Whether to trust a folder is asked in this window and answered here only:
+  // no agent, terminal or phone can reach it.
+  const chatFolder = (dir) => (dir ? (known(dir) ? dir : null) : focusedCwd());
+  ipcMain.handle('trust:notice', (_e, { project, provider: on } = {}) => {
+    const dir = chatFolder(project);
+    return dir ? folderTrust.notice(dir, isProviderId(on) ? on : provider).catch(() => null) : null;
+  });
+  ipcMain.handle('trust:grant', (_e, { project } = {}) => {
+    const dir = chatFolder(project);
+    if (!dir) return { error: 'That folder is not open.' };
+    try { folderTrust.trust(dir); } catch (e) { return { error: e.message }; }
+    // What a session loads is settled when it starts, so one that started
+    // without the folder's own setup ends here, or with the turn it is in, and
+    // the next message resumes the chat in a new one.
+    for (const [chat, a] of [...sessions]) {
+      if (a.trusted !== false || !folderTrust.isTrusted(a.cwd)) continue;
+      if (a.working ?? a.busy) a.outdated = true;
+      else stopChat(chat);
+    }
+    for (const row of registry.all()) row.catalog?.invalidate?.(dir);
+    if (dir === focusedCwd()) send('agent:catalog', cat().current(dir));
+    send('trust:changed', { project: dir });
+    return { ok: true };
   });
 
   // --- terminal ---

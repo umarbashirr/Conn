@@ -26,8 +26,10 @@ const { claudeBinary, takesThinkingDisplay, mcpServersDelivery, settingsDelivery
 const { claudeNotice } = require('../shared/cli-notice');
 const { formOf } = require('../shared/mcp-form');
 const { SDK_MODE, isMode, normalizeMode, decide } = require('./modes');
-const { ruleFor, hookWatch, toolLists } = require('./permission-rules');
+const { ruleFor, refusalsOf, hookWatch, toolLists } = require('./permission-rules');
 const shellEnv = require('./shell-env');
+const { isTrusted, gitEnv } = require('./folder-trust');
+const { ownLocalServers } = require('./catalog');
 
 // How long a browser tool waits to learn which agent called it. The CLI
 // announces the tool_use a beat after it starts running the tool, so the first
@@ -54,6 +56,8 @@ class AgentSession extends EventEmitter {
   constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, env, vault, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
     super();
     this.cwd = cwd;
+    // Settled when the session starts, as the settings it loads are.
+    this.trusted = isTrusted(cwd);
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
     this.env = env || {};              // vault secrets for this chat
     this.resume = resume || null;      // session id to continue, from history.js
@@ -177,7 +181,15 @@ class AgentSession extends EventEmitter {
 
     this.abort = new AbortController();
     const bot = this.bot ? botMode.claudeOptions(this.plugins.flatMap(viewSkills)) : {};
-    const settings = this.settings || bot.settings ? { ...this.settings, ...bot.settings } : null;
+    // In a folder nobody has said yes to, only the person's own settings load:
+    // no hooks, servers, plugins, helpers or allow rules of the project's. What
+    // it refuses still counts, its CLAUDE.md is still read, and so are the
+    // servers the person added for this folder in ~/.claude.json.
+    const guarded = !this.trusted && !this.light && !this.bot;
+    const refusals = guarded ? refusalsOf(this.cwd) : null;
+    const gitOff = await gitEnv(this.cwd);
+    if (guarded) this.dynamic = { ...ownLocalServers(this.cwd), ...this.dynamic };
+    const settings = this.settings || bot.settings || refusals ? { ...this.settings, ...bot.settings, ...(refusals && { permissions: refusals }) } : null;
     this.query = sdk.query({
       prompt: this.#input(),
       options: {
@@ -187,7 +199,8 @@ class AgentSession extends EventEmitter {
         // Without this a subagent is a black box: only its tool calls come
         // through, never what it was thinking or what it concluded.
         forwardSubagentText: true,
-        settingSources: bot.settingSources || (this.light ? [] : ['user', 'project', 'local']),
+        settingSources: bot.settingSources || (this.light ? [] : guarded ? ['user'] : ['user', 'project', 'local']),
+        ...(guarded ? { additionalDirectories: [this.cwd] } : {}),
         ...(bot.strictMcpConfig ? { strictMcpConfig: true, skills: bot.skills } : {}),
         // Claude's built-in tools are about 17k tokens of every prompt; a light
         // teammate keeps the ones for reading and asking. Conn's own tools
@@ -198,7 +211,7 @@ class AgentSession extends EventEmitter {
         // key exported in an rc file is nowhere to be found. See shell-env.js.
         // CLAUDE_CODE_ENABLE_TASKS=0 makes the plan tool TodoWrite rather than
         // TaskCreate and the rest, since TodoWrite is what Conn's plan list reads.
-        env: { ...shellEnv.env(), ...this.env, CLAUDE_CODE_ENABLE_TASKS: '0', ...bot.env },
+        env: { ...shellEnv.env(), ...this.env, ...gitOff, CLAUDE_CODE_ENABLE_TASKS: '0', ...(guarded && { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' }), ...bot.env },
         mcpServers: this.#servers(),
         mcpServersDelivery: mcpServersDelivery(this.cliVersion),
         systemPrompt: { type: 'preset', preset: 'claude_code', ...(this.#appended() ? { append: this.#appended() } : {}) },

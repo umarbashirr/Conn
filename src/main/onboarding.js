@@ -8,6 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { trust } = require('./folder-trust');
 
 const SKIP = new Set(['node_modules', 'Library', 'Applications (Parallels)', 'snap', 'go', 'vendor', 'venv', 'target', 'build', 'dist']);
 const DAY = 24 * 60 * 60 * 1000;
@@ -53,7 +54,8 @@ const ownRoot = ({ home = os.homedir() } = {}) => path.join(home, 'Conn');
 function ownFolder(name, { home = os.homedir() } = {}) {
   const safe = String(name || '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 64) || 'Teammate';
   const dir = path.join(ownRoot({ home }), safe);
-  fs.mkdirSync(dir, { recursive: true });
+  // Made here and empty, so nothing in it can be someone else's.
+  if (fs.mkdirSync(dir, { recursive: true }) && home === os.homedir()) { try { trust(dir); } catch { /* it is asked about later instead */ } }
   return dir;
 }
 

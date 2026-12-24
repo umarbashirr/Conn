@@ -35,6 +35,8 @@ write(path.join(home, '.config', 'opencode', 'opencode.json'), JSON.stringify({ 
 write(path.join(home, '.copilot', 'mcp-config.json'), JSON.stringify({ mcpServers: { userbox: { command: 'node' }, conn: { command: 'node' } } }));
 const project = path.join(home, 'project');
 write(path.join(project, '.mcp.json'), JSON.stringify({ mcpServers: { projectbox: { command: 'node' } } }));
+// A project the person uses. What an untrusted one loads is folder-trust-check.mjs.
+src('main/folder-trust.js').trust(project);
 
 // A stand-in for any CLI: writes argv and env to $BOT_DUMP and exits, which
 // fails the session's handshake after the launch has been recorded.

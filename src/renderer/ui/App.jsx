@@ -28,6 +28,7 @@ import { TokenInput } from '@/components/token-input';
 import { StarterPrompts } from '@/components/starter-prompts';
 import { TeammateWelcome } from '@/components/teammate-welcome';
 import { NextSteps } from '@/components/next-steps';
+import { TrustStrip } from '@/components/trust-strip';
 import { nextSteps } from '@/lib/next-steps';
 import { fixWords, vocabulary } from '@/lib/speech-fixes';
 import { TokenText } from '@/components/token-text';
@@ -1016,6 +1017,8 @@ export default function App() {
         items={agent.chats.find((c) => c.key === agent.activeKey)?.items}
         busy={agent.busy}
         onContinue={() => agent.send(CARRY_ON)} />
+
+      <TrustStrip dir={agent.folderless ? null : agent.project} provider={agent.provider} busy={agent.busy} />
 
       {!messenger && <NextSteps steps={shownSteps} onPick={takeStep} />}
 
