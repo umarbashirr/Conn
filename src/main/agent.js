@@ -26,6 +26,7 @@ const { claudeBinary, takesThinkingDisplay, mcpServersDelivery, settingsDelivery
 const { claudeNotice } = require('../shared/cli-notice');
 const { formOf } = require('../shared/mcp-form');
 const { SDK_MODE, isMode, normalizeMode, decide } = require('./modes');
+const { createReach } = require('./reach');
 const { ruleFor, hookWatch, toolLists } = require('./permission-rules');
 const shellEnv = require('./shell-env');
 
@@ -51,7 +52,7 @@ const FULL_TOOLS = [
 ];
 
 class AgentSession extends EventEmitter {
-  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, env, vault, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
+  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, env, vault, guard, reach, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
     super();
     this.cwd = cwd;
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
@@ -73,6 +74,8 @@ class AgentSession extends EventEmitter {
     this.mode = normalizeMode(mode);
     // A teammate's projects' folders, where it may not write (project-guard.js).
     this.guard = Array.isArray(guard) ? guard : [];
+    // The chat's folders and the websites it was let onto (reach.js).
+    this.reach = createReach(reach);
     this.permissionMode = this.#sdkMode(this.mode);
     this.preface = null;
     // Chosen from the cached catalogue before any session existed, so the first
@@ -602,7 +605,8 @@ class AgentSession extends EventEmitter {
     if (agentID && toolUseID) this.#setOwner(toolUseID, agentID);
     const guarded = guardRefusal(this.guard, name, input, this.cwd);
     if (guarded) return Promise.resolve({ behavior: 'deny', message: guarded });
-    const verdict = decide(this.mode, name, input);
+    const reach = this.reach.of(name, input, this.cwd);
+    const verdict = decide(this.mode, name, input, reach);
     if (verdict.action === 'allow') {
       return Promise.resolve({ behavior: 'allow', updatedInput: input });
     }
@@ -613,7 +617,7 @@ class AgentSession extends EventEmitter {
       });
     }
     return this.#ask(name, input, {
-      suggestions, reason: verdict.reason, title, displayName, toolUseID,
+      suggestions, reason: verdict.reason, title, displayName, toolUseID, host: reach.host,
       from: agentID ? this.#actor(agentID) : null,
     });
   }
@@ -621,10 +625,10 @@ class AgentSession extends EventEmitter {
   // A card for the human, answered through decide(). One a stopped batch was
   // waiting on is denied, as interrupt() denies the rest. A batch step's card
   // says which step of which batch, so the transcript marks the batch's row.
-  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal }) {
+  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal, host }) {
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve) => {
-      this.pending.set(id, { resolve, input, suggestions, tool: name });
+      this.pending.set(id, { resolve, input, suggestions, tool: name, host });
       signal?.addEventListener('abort', () => {
         // Withdrawn rather than answered, so the card on screen is told.
         if (this.decide(id, 'deny')) this.emit('decided', { id, decision: 'deny' });
@@ -693,6 +697,14 @@ class AgentSession extends EventEmitter {
     else if (decision === 'always') {
       entry.resolve({ behavior: 'allow', updatedInput, updatedPermissions: entry.suggestions });
     } else entry.resolve({ behavior: 'deny', message: 'The human declined this action.' });
+
+    // Once per website: the other cards waiting on this one are answered too.
+    if (entry.host && decision !== 'deny') {
+      this.reach.letOnto(entry.host);
+      for (const [other, e] of [...this.pending]) {
+        if (e.host === entry.host && this.decide(other, 'allow')) this.emit('decided', { id: other, decision: 'allow' });
+      }
+    }
 
     // Approving the plan is how the SDK leaves plan mode. It does not tell us,
     // so the composer would go on claiming Plan while writes sailed through.

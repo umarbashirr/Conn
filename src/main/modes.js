@@ -88,7 +88,8 @@ function normalizeMode(m) {
 // Tools that only read. Every mode lets these through.
 const READ_ONLY = new Set(['Read', 'Glob', 'Grep', 'NotebookRead', 'TodoWrite', 'WebFetch', 'WebSearch']);
 
-// File writes. Auto runs these. Plan refuses them. Ask waits for a card.
+// File writes. Auto runs these in the chat's folders and shows a card for any
+// other. Plan refuses them. Ask waits for a card.
 const WRITES = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 
 const ALLOW = { action: 'allow' };
@@ -101,7 +102,8 @@ const deny = (reason) => ({ action: 'deny', reason });
  * before they arrive (plan refuses a write, bypass never asks), so the callers
  * that do not have that layer, Codex and the ACP CLIs, rely on this entirely.
  *
- * `reach` is what the caller found out about the call before asking:
+ * `reach` is what the caller found out about the call before asking (reach.js):
+ * `outside`, the file outside the chat's folders it would touch, and
  * `leavesSandbox`, that Codex wants to run it outside its own sandbox.
  */
 function decide(mode, tool, input, reach = {}) {
@@ -179,14 +181,14 @@ function decide(mode, tool, input, reach = {}) {
 
   if (mode === 'auto') {
     if (browser) return ALLOW;
-    if (WRITES.has(tool)) return ALLOW;
+    if (WRITES.has(tool) && !reach.outside) return ALLOW;
     if (tool === 'Bash') {
       const why = riskOf(input?.command);
       return why ? ask(why) : ALLOW;
     }
   }
 
-  return ask();
+  return ask(WRITES.has(tool) && reach.outside ? `writes outside this chat's folders: ${reach.outside}` : undefined);
 }
 
 // Codex has no SDK layer in front of this, so it uses the same decision.

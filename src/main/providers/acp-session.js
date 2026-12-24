@@ -5,6 +5,7 @@ const path = require('path');
 const { EventEmitter } = require('events');
 const { AcpRpc, HANDSHAKE_MS } = require('./acp-rpc');
 const { isMode, normalizeMode, decideCodex, browserTool } = require('../modes');
+const { createReach, filesOf, landsOn } = require('../reach');
 const { READS } = require('../pane-lease');
 const { INSTRUCTIONS, BROWSER_BY_TITLE } = require('../../shared/browser-tools');
 const { refusal: guardRefusal } = require('../../shared/project-guard');
@@ -158,8 +159,10 @@ function ownTool(call) {
 
 /* How a permission request is answered: 'allow' or 'deny' at once, or
    'card' for the person. `ownCalls` is the session's map of call ids whose
-   row named a conn tool (Copilot asks under the title alone). */
-function permissionOf(mode, call, ownCalls = new Map()) {
+   row named a conn tool (Copilot asks under the title alone), `reachOf` finds
+   out what the call reaches (reach.js), and `row` is the input the call's row
+   came with, which some agents leave out of the request. */
+function permissionOf(mode, call, ownCalls = new Map(), reachOf = () => ({}), row = {}) {
   // Ours only by a name the agent cannot choose (see ownTool). Anything else
   // that merely looks like ours by its title is judged as what it is, an
   // unknown tool: refused in Plan, asked about in Ask and Auto.
@@ -169,7 +172,11 @@ function permissionOf(mode, call, ownCalls = new Map()) {
   const looksOurs = browserTool(shown) || BROWSER_NAME.test(shown) || threadTool(shown) || teamTool(shown) || routineTool(shown) || hireTool(shown) || memoryTool(shown) || skillTool(shown) || githubTool(shown) || gmailTool(shown);
   const tool = own || (looksOurs ? ((kind && kind !== 'other' && KIND_TOOL[kind]) || 'Tool') : shown);
   const input = callInput(call);
-  const verdict = decideCodex(mode, tool, input);
+  const known = { ...row, ...input };
+  if (tool === 'Bash') known.command = [known.command, known.cmd, known.script, /^`([\s\S]+)`$/.exec(call?.title || '')?.[1]].find(Boolean);
+  // Thinking is shown as a read, of nothing.
+  const reach = kind === 'think' ? {} : reachOf(tool, known);
+  const verdict = decideCodex(mode, tool, known, reach);
   const browser = own && browserTool(tool);
   // A page change is asked once, on the preview bridge, so Grok, Cursor and
   // OpenCode get the same card a Claude chat gets. Approving here as well
@@ -185,7 +192,7 @@ function permissionOf(mode, call, ownCalls = new Map()) {
   if (verdict.action === 'allow') answer = 'allow';
   else if (verdict.action === 'deny') answer = 'deny';
   const bridgePass = answer === 'card' && pageChange ? tool : null;
-  return { tool, input, verdict, answer, bridgePass };
+  return { tool, input, verdict, answer, bridgePass, host: reach.host };
 }
 
 function toolOf(call) {
@@ -255,7 +262,7 @@ function optionFor(options, decision) {
 }
 
 class AcpSession extends EventEmitter {
-  constructor({ spec, cwd, resume, model, mode, effort, bridgeEnv, env, mcp, shared, guard, bot }) {
+  constructor({ spec, cwd, resume, model, mode, effort, bridgeEnv, env, mcp, shared, guard, reach, bot }) {
     super();
     this.spec = spec;
     this.cwd = cwd;
@@ -269,6 +276,8 @@ class AcpSession extends EventEmitter {
     this.mcp = mcp || null;
     // A teammate's projects' folders, where it may not write (project-guard.js).
     this.guard = Array.isArray(guard) ? guard : [];
+    // The chat's folders and the websites it was let onto (reach.js).
+    this.reach = createReach(reach);
     this.shared = shared || [];
     // Bot mode (spec 17): the agent's own setup off where it has a switch.
     this.bot = bot === true;
@@ -278,6 +287,10 @@ class AcpSession extends EventEmitter {
     this.pending = new Map();
     this.openCalls = new Set();
     this.ownCalls = new Map();         // tool call id -> the conn tool its row named
+    this.rows = new Map();             // tool call id -> the input its row came with
+    // Edits the person allowed this turn, by file, and whether they chose
+    // Always: an agent then writes the file through #writeFile, unasked.
+    this.edits = { files: new Set(), all: false };
     this.planSeq = 0;
     this.sessionId = null;
     this.rpc = null;
@@ -434,6 +447,8 @@ class AcpSession extends EventEmitter {
   #promptDone(res) {
     this.#close();
     this.openCalls.clear();
+    this.rows.clear();
+    this.edits.files.clear();
     this.busy = false;
     this.prompting = null;
     const stop = res?.stopReason || 'end_turn';
@@ -493,6 +508,7 @@ class AcpSession extends EventEmitter {
   async setMode(mode) {
     if (!isMode(mode)) return this.mode;
     this.mode = mode;
+    this.edits = { files: new Set(), all: false };
     if (this.sessionId) await this.#selectMode();
     this.emit('mode', { mode });
     return this.mode;
@@ -516,6 +532,20 @@ class AcpSession extends EventEmitter {
     const entry = this.pending.get(id);
     if (!entry) return false;
     this.pending.delete(id);
+    if (entry.host && decision !== 'deny') {
+      this.reach.letOnto(entry.host);
+      for (const [other, e] of [...this.pending]) {
+        if (e.host === entry.host && this.decide(other, 'allow')) this.emit('decided', { id: other, decision: 'allow' });
+      }
+    }
+    if (entry.settle) {
+      entry.settle(decision !== 'deny');
+      return true;
+    }
+    if (entry.tool === 'Edit' && decision !== 'deny') {
+      for (const f of filesOf(entry.tool, entry.input, this.cwd)) this.edits.files.add(landsOn(f));
+      if (decision === 'always') this.edits.all = true;
+    }
     const opt = optionFor(entry.options, decision);
     if (!opt || decision === 'deny' && !String(opt.kind || '').startsWith('reject') && opt.kind !== 'reject_once') {
       entry.respond.result({ outcome: { outcome: 'cancelled' } });
@@ -624,6 +654,7 @@ class AcpSession extends EventEmitter {
       const own = ownTool(update);
       if (own && id) this.ownCalls.set(id, own);
       const input = callInput(update);
+      this.rows.set(id, input);
       this.#emit({
         type: 'assistant',
         message: { role: 'assistant', content: [{ type: 'tool_use', id, name, input }] },
@@ -646,6 +677,7 @@ class AcpSession extends EventEmitter {
     }
     if (kind === 'tool_call_update') {
       const extra = callInput(update);
+      if (this.rows.has(update.toolCallId)) this.rows.set(update.toolCallId, { ...this.rows.get(update.toolCallId), ...extra });
       if (update.toolCallId && Object.keys(extra).length) {
         this.#emit({ type: 'tool_input', tool_use_id: update.toolCallId, input: extra });
       }
@@ -693,7 +725,8 @@ class AcpSession extends EventEmitter {
 
   #permission(params, respond) {
     const call = params.toolCall || {};
-    const { tool, input, verdict, answer, bridgePass } = permissionOf(this.mode, call, this.ownCalls);
+    const { tool, input, verdict, answer, bridgePass, host } = permissionOf(this.mode, call, this.ownCalls,
+      (name, known) => this.reach.of(name, known, this.cwd), this.rows.get(call.toolCallId));
     // A write into one of a teammate's projects is refused whatever the mode.
     if (guardRefusal(this.guard, KIND_TOOL[call?.kind] === 'Edit' ? 'Edit' : tool, input, this.cwd)) {
       const opt = optionFor(params.options || [], 'deny');
@@ -710,43 +743,51 @@ class AcpSession extends EventEmitter {
       const opt = optionFor(options, answer);
       return respond.result({ outcome: opt ? { outcome: 'selected', optionId: opt.optionId } : { outcome: 'cancelled' } });
     }
+    this.#card({ tool, input, reason: verdict.reason, forId: call.toolCallId || null }, { respond, options, bridgePass, host });
+  }
+
+  #card(shown, entry) {
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-    this.pending.set(id, { respond, options, tool, input, bridgePass });
-    this.emit('permission', { id, tool, input, reason: verdict.reason, agent: null, forId: call.toolCallId || null });
+    this.pending.set(id, { tool: shown.tool, input: shown.input, ...entry });
+    this.emit('permission', { id, agent: null, forId: null, ...shown });
   }
 
   #readFile(params, respond) {
-    try {
-      const file = this.#within(params.path);
+    this.#file('Read', params, respond, (file) => {
       const raw = fs.readFileSync(file, 'utf8');
       const lines = raw.split('\n');
       const start = Math.max(0, (params.line || 1) - 1);
       const slice = params.limit ? lines.slice(start, start + params.limit) : lines.slice(start);
-      respond.result({ content: slice.join('\n') });
-    } catch (e) {
-      respond.error({ message: e.message });
-    }
+      return { content: slice.join('\n') };
+    });
   }
 
   #writeFile(params, respond) {
-    try {
-      const file = this.#within(params.path);
-      const guarded = guardRefusal(this.guard, 'write', { path: file }, this.cwd);
-      if (guarded) throw new Error(guarded);
+    this.#file('Edit', params, respond, (file) => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, params.content ?? '');
-      respond.result({});
-    } catch (e) {
-      respond.error({ message: e.message });
-    }
+      return {};
+    });
   }
 
-  #within(rel) {
-    const root = path.resolve(this.cwd);
-    const abs = path.resolve(root, rel || '');
-    const relTo = path.relative(root, abs);
-    if (relTo.startsWith('..') || path.isAbsolute(relTo)) throw new Error('that path is outside the project folder');
-    return abs;
+  /* A file the agent has Conn read or write for it. Conn does it, so it is
+     Conn that asks: by the mode, as for any call, unless the person has just
+     allowed this very edit on the agent's own card. */
+  #file(tool, params, respond, act) {
+    const refuse = (why) => respond.error({ message: why });
+    const named = path.resolve(this.cwd, String(params.path || ''));
+    const file = landsOn(named);
+    if (!file) return refuse('that path is a link that leads nowhere');
+    const input = { file_path: file };
+    const guarded = guardRefusal(this.guard, tool, { file_path: named }, this.cwd) || guardRefusal(this.guard, tool, input, this.cwd);
+    if (guarded) return refuse(guarded);
+    const go = () => { try { respond.result(act(file)); } catch (e) { refuse(e.message); } };
+    const reach = this.reach.of(tool, input, this.cwd);
+    const verdict = decideCodex(this.mode, tool, input, reach);
+    if (verdict.action === 'deny') return refuse(verdict.reason);
+    const allowed = tool === 'Edit' && (this.edits.files.has(file) || (this.edits.all && !reach.outside));
+    if (verdict.action === 'allow' || allowed) return go();
+    this.#card({ tool, input, reason: verdict.reason }, { settle: (yes) => (yes ? go() : refuse('The human declined this action.')) });
   }
 }
 

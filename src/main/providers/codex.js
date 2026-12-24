@@ -31,6 +31,7 @@ function create({ cacheDir, settings }) {
       env: opts.env,
       previews: opts.mcp || null,
       guard: opts.guard,
+      reach: opts.reach,
       shared: opts.shared,
       instructions: opts.instructions,
       bot: opts.bot,
