@@ -88,10 +88,16 @@ check('the other modes are as they were', () => {
   assert.equal(decide('ask', 'Bash', { command: 'ls' }).action, 'ask');
   assert.equal(decide('plan', 'Bash', { command: 'ls' }).action, 'deny');
 });
-check('a long command is read at once', () => {
-  const at = Date.now();
-  auto(`echo ${'a"b" $(x) '.repeat(20000)}`);
-  assert.ok(Date.now() - at < 1500, `${Date.now() - at} ms`);
+check('reading a command takes time in step with its length', () => {
+  // Its own time on the processor, since a busy computer stretches the clock.
+  const spent = (n) => {
+    const from = process.cpuUsage().user;
+    auto(`echo ${'a"b" $(x) '.repeat(n)}`);
+    return (process.cpuUsage().user - from) / 1000;
+  };
+  spent(5000);
+  const [half, whole] = [spent(20000), spent(40000)];
+  assert.ok(whole < half * 3.2, `twice the length took ${Math.round(half)} then ${Math.round(whole)} ms`);
 });
 
 // Codex asks about a command only when it would leave Codex's own sandbox.
