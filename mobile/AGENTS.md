@@ -21,6 +21,7 @@ npx expo start              # start the dev server
 npx tsc --noEmit            # typecheck
 npm run chat-check          # domain store smoke check
 npm run link-check          # streaming, drops, dead links, leaving the app
+npm run pair-link-check     # a conn:// link asks before it pairs
 npx expo-doctor             # diagnose dependency and config issues
 ```
 
@@ -29,7 +30,7 @@ npx expo-doctor             # diagnose dependency and config issues
 - Entry: `App.tsx` → `SafeAreaProvider` → `Shell` → sessions or chat.
 - Domain: one store in `src/chat.tsx` (`useScreen`, `chat` intents, `ChatItemView`).
 - The session list comes from the desktop's focused folder. Opening a row loads that transcript, and a later send continues on that chat's provider. A new chat sends as Claude on the current folder.
-- `App.tsx` passes an incoming `conn://` URL to `adoptTicket`. `Shell` stays the navigator.
+- An incoming `conn://` URL goes through `src/pair-link.ts`, which asks before it pairs. Only the pairing screen calls `adoptTicket` directly. `Shell` stays the navigator.
 
 ## When adding screens
 

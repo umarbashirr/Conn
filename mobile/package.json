@@ -13,7 +13,8 @@
     "markdown-check": "node scripts/markdown-check.mjs",
     "link-check": "node scripts/link-check.mjs",
     "fold-check": "node scripts/fold-check.mjs",
-    "ticket-check": "node scripts/ticket-check.mjs"
+    "ticket-check": "node scripts/ticket-check.mjs",
+    "pair-link-check": "node scripts/pair-link-check.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",

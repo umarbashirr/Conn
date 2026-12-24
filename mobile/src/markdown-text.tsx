@@ -134,6 +134,10 @@ function fenceBody(content: string): string {
   return content.endsWith('\n') ? content.slice(0, -1) : content;
 }
 
+// What an agent wrote may come from a page it read. A link in it opens a web
+// page, never another app or a pairing code.
+const isWeb = (url: string): boolean => /^https?:\/\//i.test(url);
+
 const rules: RenderRules = {
   textgroup: (node, children, _parent, styles) => (
     <Text key={node.key} selectable style={styles.textgroup}>
@@ -155,7 +159,7 @@ const rules: RenderRules = {
 export function MarkdownText({ text, tone = 'prose' }: { text: string; tone?: Tone }): ReactElement {
   const scheme = currentScheme();
   return (
-    <Markdown markdownit={markdownIt} style={styleFor(tone, scheme)} rules={rules}>
+    <Markdown markdownit={markdownIt} style={styleFor(tone, scheme)} rules={rules} onLinkPress={isWeb}>
       {text}
     </Markdown>
   );

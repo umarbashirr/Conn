@@ -642,6 +642,7 @@ assert.match(preloadSrc, /onCard: on\('phone:card'\)/);
 const skip = new Set([
   'node_modules', '.git', 'dist', 'out',
   '.chat-check-out', '.fold-check-out', '.link-check-out', '.ticket-check-out', '.markdown-check-out',
+  '.pair-link-check-out',
 ]);
 const allowed = new Map([
   ['src/main/mobile-gate.js', ['encodeTicket']],

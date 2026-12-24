@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { AppState, Linking, Platform, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { adoptTicket, connectLive, pauseLive, resumeLive } from './src/conn-live';
+import { connectLive, pauseLive, resumeLive } from './src/conn-live';
 import { startLinkExtras } from './src/link-extras';
+import { listenForPairLinks } from './src/pair-link';
 import { Shell } from './src/screens/Shell';
 import { useScheme, zinc } from './src/theme/zinc';
 
@@ -27,18 +28,13 @@ export default function App() {
   useEffect(() => {
     if (FIXTURES) return undefined;
     connectLive();
-    void Linking.getInitialURL().then((url) => {
-      if (url) void adoptTicket(url);
-    });
-    const links = Linking.addEventListener('url', ({ url }) => {
-      void adoptTicket(url);
-    });
+    const unlisten = listenForPairLinks();
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active') resumeLive();
       else if (next === 'background') pauseLive();
     });
     return () => {
-      links.remove();
+      unlisten();
       sub.remove();
     };
   }, []);

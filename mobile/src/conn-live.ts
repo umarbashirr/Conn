@@ -1591,6 +1591,17 @@ function adopt(raw: string, source: TicketSource): Promise<boolean> {
   });
 }
 
+// Where a pairing code leads, to show the person before it is taken: the
+// computer's address, and the server's when it names one. Null when it is no
+// pairing code.
+export function ticketPlaces(raw: string): { readonly computer: string; readonly server: string | null } | null {
+  const ticket = decodeTicket(raw);
+  if (!ticket) return null;
+  return { computer: new URL(ticket.url).host, server: ticket.relay ? new URL(ticket.relay).host : null };
+}
+
+// Takes the code at once, so only the pairing screen calls it directly. A
+// link from outside the app goes through pair-link.ts, which asks first.
 export function adoptTicket(raw: string): Promise<boolean> {
   return adopt(raw, 'scan');
 }
