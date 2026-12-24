@@ -16,7 +16,29 @@ It does not run agents, store chats, or keep accounts. The computer must be on w
 
 The server writes none of this to disk or to its log. It holds network addresses in memory to limit how often each one may connect.
 
-## Run it
+## Run it on Cloudflare
+
+This is how `https://api.useconn.dev` runs. It needs a Cloudflare account and no machine. The free plan is enough for a small group: each computer has a room of its own that sleeps while nobody talks.
+
+1. In `wrangler.jsonc`, change `api.useconn.dev` to a name on a domain in your account. Without a domain, delete the `routes` line and set `workers_dev` to `true`.
+2. In this folder, sign in and publish:
+
+	```sh
+	npx wrangler login
+	npx wrangler deploy
+	```
+
+3. Check it. The answer is `{"ok":true}`.
+
+	```sh
+	curl https://conn.example.com/health
+	```
+
+The settings that go in `.env` below are secrets here. Set each with `npx wrangler secret put <NAME>`, which asks for the value: `CONN_SERVER_KEY`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. A change takes effect at once.
+
+`worker.mjs` is this version of the server, and `index.js` is the one that runs on a machine. Both follow `wire.js`.
+
+## Run it on your own machine
 
 You need a machine with a public address, Docker with Compose, and a domain name that points at the machine. Ports 80 and 443 must be open and free.
 
@@ -61,7 +83,7 @@ Without an access key, any Conn can use the server. To keep it to people you cho
 openssl rand -hex 24
 ```
 
-Set it as `CONN_SERVER_KEY` in `.env`, run `docker compose up -d` again, and give the key to those people. Conn on the computer sends the key. The phone does not need it.
+On Cloudflare, set it with `npx wrangler secret put CONN_SERVER_KEY`. On your own machine, set it as `CONN_SERVER_KEY` in `.env` and run `docker compose up -d` again. Then give the key to those people. Conn on the computer sends the key. The phone does not need it.
 
 ## Set up Google sign-in
 
@@ -73,12 +95,14 @@ Skip this section if you only want the phone link.
 	- `drive.googleapis.com`, `calendar-json.googleapis.com`, `docs.googleapis.com`, `sheets.googleapis.com`, and `slides.googleapis.com`
 3. Set up the OAuth consent screen. Add the scopes listed for the Google apps in [`src/shared/mcp-gallery.js`](../src/shared/mcp-gallery.js).
 4. Create an OAuth client of type **Desktop app**. Select **Use this client for an AI-powered agent**.
-5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` to the client's ID and secret.
-6. Run `docker compose up -d` again. `docker compose logs conn` then says `Sign-ins: google`.
+5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the client's ID and secret, as secrets on Cloudflare or in `.env` on your own machine.
+6. On your own machine, run `docker compose up -d` again. Either way, `https://conn.example.com/v1/connect` then lists `google`.
 
 If the consent screen's audience is **External**, only the test users you list can sign in until Google verifies the app. Restricted scopes also need Google's review.
 
 ## Update it
+
+On Cloudflare, `git pull` and `npx wrangler deploy`. On your own machine:
 
 ```sh
 git pull
@@ -89,6 +113,6 @@ Computers reconnect by themselves after the restart.
 
 ## Limits
 
-- The server is one process and keeps its connections in memory. Do not run two copies behind one address.
+- On your own machine, the server is one process and keeps its connections in memory. Do not run two copies behind one address.
 - One phone is linked to a computer at a time.
 - The computer must be on, awake, and running Conn.

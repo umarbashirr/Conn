@@ -19,3 +19,10 @@ dist-win/
 
 # The Conn server's own secrets (server/.env.example).
 server/.env
+
+# Python bytecode, from the Blender scripts.
+__pycache__/
+
+# Cloudflare's deploy tool, its scratch folder.
+.wrangler/
+.dev.vars

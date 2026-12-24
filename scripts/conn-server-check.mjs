@@ -2,6 +2,7 @@
 // through the relay with the same seal, the server sees nothing it could
 // read, a pairing outlives a restart, and a provider's secret never leaves.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -162,9 +163,10 @@ try {
     ws.on('open', () => { if (say !== undefined) ws.send(say); });
     ws.on('close', resolve);
   });
-  assert.equal(await closeOf('/v1/host', 'junk'), 4400);
-  assert.equal(await closeOf('/v1/host', '{"op":"host","secret":"short"}'), 4400);
-  assert.equal(await closeOf('/v1/accept', JSON.stringify({ op: 'accept', secret, id: 'x' })), 4404);
+  assert.equal(await closeOf(`/v1/host/${room}`, 'junk'), 4400);
+  assert.equal(await closeOf(`/v1/host/${room}`, '{"op":"host","secret":"short"}'), 4400);
+  assert.equal(await closeOf(`/v1/host/${room}`, JSON.stringify({ op: 'host', secret: 'b'.repeat(64), key: 'k-right' })), 4400, 'a secret opens only its own room');
+  assert.equal(await closeOf(`/v1/accept/${createHash('sha256').update(secret).digest('hex')}`, JSON.stringify({ op: 'accept', secret, id: 'x' })), 4404);
   assert.equal(await closeOf('/nowhere'), 1006);
   const raw = (line) => new Promise((resolve) => {
     const req = http.request({ port: serverPort, host: '127.0.0.1', path: line }, (res) => { res.resume(); resolve(res.statusCode); });

@@ -71,8 +71,9 @@ function createConnect({ clients, providers = PROVIDERS }) {
       form.set('client_secret', clients[name].clientSecret);
       try {
         const res = await fetch(providers[name].token, {
-          method: 'POST', body: form, redirect: 'error', signal: AbortSignal.timeout(15_000),
+          method: 'POST', body: form, redirect: 'manual', signal: AbortSignal.timeout(15_000),
         });
+        if (res.status < 200 || (res.status >= 300 && res.status < 400)) throw new Error('moved');
         const text = await res.text();
         if (text.length > MAX_ANSWER) throw new Error('too long');
         return { status: res.status, body: JSON.parse(text) };

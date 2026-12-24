@@ -2,16 +2,10 @@
 
 const http = require('http');
 const { WebSocketServer } = require('ws');
-const { createRelay, same } = require('./relay');
+const { createRelay } = require('./relay');
 const { createConnect, fromEnv } = require('./connect');
 const { perMinute } = require('./limits');
-
-// A full-size sealed frame of the phone link, with room to spare
-// (MAX_SEALED_BYTES in src/shared/phone-seal.js).
-const MAX_FRAME = 1_500_000;
-const MAX_BODY = 16_000;
-const PHONE = /^\/v1\/phone\/([0-9a-f]{64})$/;
-const TOKEN = /^\/v1\/connect\/([a-z]{1,20})\/token$/;
+const { MAX_FRAME, MAX_BODY, SOCKET, TOKEN, same } = require('./wire');
 
 // Matched as written: nothing here needs a path resolved or decoded.
 const pathOf = (req) => String(req.url).split('?')[0];
@@ -78,14 +72,10 @@ function startServer({
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
     const refuse = (line) => socket.end(`HTTP/1.1 ${line}\r\nConnection: close\r\n\r\n`);
-    const pathname = pathOf(req);
-    const phone = pathname.match(PHONE);
-    const take = phone ? (ws) => relay.phone(ws, phone[1])
-      : pathname === '/v1/host' ? relay.host
-        : pathname === '/v1/accept' ? relay.accept : null;
-    if (!take) return refuse('404 Not Found');
-    // Neither end is a web page, and a browser always names the page's origin.
-    if (/^https?:/i.test(req.headers.origin || '') && !phone) return refuse('403 Forbidden');
+    const [, end, room] = pathOf(req).match(SOCKET) || [];
+    if (!end) return refuse('404 Not Found');
+    // The computer is not a web page, and a browser always names the page's origin.
+    if (/^https?:/i.test(req.headers.origin || '') && end !== 'phone') return refuse('403 Forbidden');
     const who = addressOf(req);
     if (!dials.take(who) || (open.get(who) || 0) >= socketsPerAddress) return refuse('429 Too Many Requests');
     open.set(who, (open.get(who) || 0) + 1);
@@ -94,7 +84,7 @@ function startServer({
       if (left > 0) open.set(who, left);
       else open.delete(who);
     });
-    return wss.handleUpgrade(req, socket, head, take);
+    return wss.handleUpgrade(req, socket, head, (ws) => relay[end](ws, room));
   });
 
   return new Promise((resolve, reject) => {

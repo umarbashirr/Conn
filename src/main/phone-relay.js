@@ -15,7 +15,9 @@ const LONGEST_WAIT = 30_000;
 // The server said no, and will until something is changed there or here.
 const REFUSED_WAIT = 60_000;
 const DIAL_MS = 10_000;
-// The server pings every 30 seconds. One silent for twice that is gone.
+// A server silent through two of these pings is gone. The ping comes from here,
+// not from the server, so that a server can sleep while nobody talks.
+const BEAT_MS = 30_000;
 const SILENT_MS = 70_000;
 
 const roomOf = (secret) => crypto.createHash('sha256').update(secret).digest('hex');
@@ -39,18 +41,21 @@ function startPhoneRelay({ origin, key, secret, onPhone, onState }) {
 
   function open() {
     retry = null;
-    const socket = new WebSocket(`${base}/v1/host`, options);
+    const socket = new WebSocket(`${base}/v1/host/${roomOf(secret)}`, options);
     control = socket;
     let silent = null;
+    let beat = null;
     const alive = () => {
       clearTimeout(silent);
       silent = setTimeout(() => socket.terminate(), SILENT_MS);
     };
     socket.on('open', () => {
       alive();
+      beat = setInterval(() => socket.ping(), BEAT_MS);
       socket.send(JSON.stringify({ op: 'host', secret, ...(key && { key }) }));
     });
     socket.on('ping', alive);
+    socket.on('pong', alive);
     socket.on('error', () => {});
     socket.on('message', (data) => {
       alive();
@@ -63,6 +68,7 @@ function startPhoneRelay({ origin, key, secret, onPhone, onState }) {
     });
     socket.on('close', (code) => {
       clearTimeout(silent);
+      clearInterval(beat);
       if (stopped || control !== socket) return;
       control = null;
       const refused = code === 4401;
@@ -75,7 +81,7 @@ function startPhoneRelay({ origin, key, secret, onPhone, onState }) {
   }
 
   function accept(id) {
-    const socket = new WebSocket(`${base}/v1/accept`, options);
+    const socket = new WebSocket(`${base}/v1/accept/${roomOf(secret)}`, options);
     socket.on('error', () => {});
     socket.on('open', () => socket.send(JSON.stringify({ op: 'accept', secret, id })));
     // The server's one word of its own. From the next frame on it is the phone.

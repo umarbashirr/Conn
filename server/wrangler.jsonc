@@ -1,0 +1,20 @@
+{
+  // The Conn server on Cloudflare. See README.md, "Run it on Cloudflare".
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "conn-server",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Your own domain, or delete this line and set workers_dev to true.
+  "routes": [{ "pattern": "api.useconn.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Nothing about who connects is kept.
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "ratelimits": [
+    { "name": "DIALS", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } },
+    { "name": "TOKENS", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }
+  ]
+}

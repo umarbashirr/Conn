@@ -13,38 +13,11 @@
 
 const crypto = require('crypto');
 const { WebSocket } = require('ws');
+const { FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, CLOSE, roomOf, same, sendable, firstFrame } = require('./wire');
 
-const SECRET = /^[0-9a-f]{64}$/;
-const ROOM = /^[0-9a-f]{64}$/;
-const FIRST_FRAME_MS = 5_000;
-const ACCEPT_MS = 10_000;
 const BEAT_MS = 30_000;
-// One phone is linked at a time. The rest is room for one that is moving
-// between networks while its old socket has yet to die.
-const PHONES_PER_ROOM = 4;
 const FULL_BYTES = 4_000_000;
 const DRAINED_BYTES = 1_000_000;
-
-const CLOSE = {
-  replaced: [4000, 'replaced'],
-  key: [4401, 'key'],
-  away: [4404, 'away'],
-  bad: [4400, 'bad frame'],
-  busy: [4429, 'busy'],
-};
-
-const roomOf = (secret) => crypto.createHash('sha256').update(secret).digest('hex');
-
-function same(a, b) {
-  const digest = (v) => crypto.createHash('sha256').update(String(v ?? '')).digest();
-  return crypto.timingSafeEqual(digest(a), digest(b));
-}
-
-// A code a socket may close with. The reserved ones only ever describe a
-// close that had no code, and `ws` refuses to send them.
-function sendable(code) {
-  return (code >= 3000 && code <= 4999) || (code >= 1000 && code <= 1014 && ![1004, 1005, 1006].includes(code));
-}
 
 function shut(socket, [code, reason]) {
   if (socket.readyState === WebSocket.OPEN) socket.close(code, reason);
@@ -75,16 +48,16 @@ function createRelay({ key = '', maxRooms = 10_000 } = {}) {
     socket.on('close', () => sockets.delete(socket));
   }
 
-  // The computer's sockets each say who they are in their first frame, never
+  // The computer's sockets each prove who they are in their first frame, never
   // in the address, where a proxy in front would log it.
-  function first(socket, done) {
+  function first(socket, id, done) {
     const timer = setTimeout(() => shut(socket, CLOSE.bad), FIRST_FRAME_MS);
     socket.once('close', () => clearTimeout(timer));
     socket.once('message', (data, isBinary) => {
       clearTimeout(timer);
-      let frame = null;
-      try { frame = isBinary ? null : JSON.parse(data.toString()); } catch { /* refused below */ }
-      if (!frame || typeof frame !== 'object' || typeof frame.secret !== 'string' || !SECRET.test(frame.secret)) {
+      const frame = isBinary ? null : firstFrame(data.toString());
+      // The room in the address is the one the secret owns.
+      if (!frame || roomOf(frame.secret) !== id) {
         shut(socket, CLOSE.bad);
         return;
       }
@@ -92,12 +65,11 @@ function createRelay({ key = '', maxRooms = 10_000 } = {}) {
     });
   }
 
-  function host(socket) {
+  function host(socket, id) {
     watch(socket);
-    first(socket, (frame) => {
+    first(socket, id, (frame) => {
       if (frame.op !== 'host') return shut(socket, CLOSE.bad);
       if (key && !same(frame.key, key)) return shut(socket, CLOSE.key);
-      const id = roomOf(frame.secret);
       let room = rooms.get(id);
       if (!room && rooms.size >= maxRooms) return shut(socket, CLOSE.busy);
       // A computer that slept comes back before its old socket is known dead.
@@ -119,7 +91,7 @@ function createRelay({ key = '', maxRooms = 10_000 } = {}) {
 
   function phone(socket, id) {
     watch(socket);
-    const room = ROOM.test(id) ? rooms.get(id) : null;
+    const room = rooms.get(id);
     if (!room) return shut(socket, CLOSE.away);
     if (room.waiting.size + room.linked >= PHONES_PER_ROOM) return shut(socket, CLOSE.busy);
     const ticket = crypto.randomBytes(16).toString('hex');
@@ -149,10 +121,10 @@ function createRelay({ key = '', maxRooms = 10_000 } = {}) {
     return undefined;
   }
 
-  function accept(socket) {
+  function accept(socket, id) {
     watch(socket);
-    first(socket, (frame) => {
-      const room = frame.op === 'accept' && rooms.get(roomOf(frame.secret));
+    first(socket, id, (frame) => {
+      const room = frame.op === 'accept' && rooms.get(id);
       const wait = room && typeof frame.id === 'string' && room.waiting.get(frame.id);
       if (!wait) return shut(socket, CLOSE.away);
       const other = wait.take();
@@ -194,4 +166,4 @@ function createRelay({ key = '', maxRooms = 10_000 } = {}) {
   };
 }
 
-module.exports = { createRelay, same };
+module.exports = { createRelay };
