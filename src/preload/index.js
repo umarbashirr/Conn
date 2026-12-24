@@ -645,7 +645,7 @@ contextBridge.exposeInMainWorld('conn', {
     check: () => ipcRenderer.invoke('updates:check'),
     whatsNew: () => ipcRenderer.invoke('updates:whatsNew'),
     download: () => ipcRenderer.invoke('updates:download'),
-    install: (path) => ipcRenderer.invoke('updates:install', { path }),
+    install: () => ipcRenderer.invoke('updates:install'),
     openPage: () => ipcRenderer.invoke('updates:openPage'),
     relaunch: () => ipcRenderer.invoke('updates:relaunch'),
     onProgress: on('updates:progress'),

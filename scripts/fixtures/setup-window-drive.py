@@ -48,7 +48,7 @@ exit 0
 DEB = b'deb' * 1_000_000
 FILES = {'conn-9.9.9-amd64.deb': DEB, 'conn-9.9.9-x86_64.AppImage': APPIMAGE,
          'conn-9.9.9-x64.exe': b'x', 'conn-setup.exe': b'x'}
-server = {'pace': 0.0, 'cut': 0, 'down': False, 'damage': False, 'ranges': []}
+server = {'pace': 0.0, 'cut': 0, 'down': False, 'damage': False, 'bare': False, 'ranges': []}
 
 
 class Release(http.server.BaseHTTPRequestHandler):
@@ -61,7 +61,7 @@ class Release(http.server.BaseHTTPRequestHandler):
         if self.path == '/latest':
             body = json.dumps({'tag_name': 'v9.9.9', 'assets': [
                 {'name': n, 'size': len(b), 'browser_download_url': f'{URL}/{n}',
-                 'digest': 'sha256:' + ('0' * 64 if server['damage'] else hashlib.sha256(b).hexdigest())}
+                 'digest': None if server['bare'] else 'sha256:' + ('0' * 64 if server['damage'] else hashlib.sha256(b).hexdigest())}
                 for n, b in FILES.items()]}).encode()
             self.send_response(200)
             self.end_headers()
@@ -188,7 +188,8 @@ wait(win, 'Conn is ready')
 ok('resume: carries on from there', server['ranges'][-1] == f'bytes={kept}-', server['ranges'])
 asked = text_of(f'{SCRATCH}/pkexec.log')
 ok('everyone: root runs install.sh on the .deb',
-   asked == f'sh {REPO}/install.sh --file {SCRATCH}/cache/conn-setup/conn-9.9.9-amd64.deb', asked)
+   asked == f'/bin/sh {REPO}/install.sh --file {SCRATCH}/cache/conn-setup/conn-9.9.9-amd64.deb'
+            f' --sha256 {hashlib.sha256(DEB).hexdigest()}', asked)
 ok('done: the download is cleaned up', not os.path.exists(f'{SCRATCH}/cache/conn-setup'))
 shot(win, '4-ready')
 win.close()
@@ -220,7 +221,7 @@ ok('just me: menu entry and command', os.path.exists(f'{HOME}/.local/share/appli
    and os.stat(f'{HOME}/.local/bin/conn').st_mode & stat.S_IXUSR)
 win.main.emit('clicked')
 spin(0.5)
-ok('open: starts the copy it installed', text_of(f'{HOME}/opened') == '--no-sandbox', text_of(f'{HOME}/opened'))
+ok('open: starts the copy it installed', os.path.exists(f'{HOME}/opened') and text_of(f'{HOME}/opened') == '', text_of(f'{HOME}/opened'))
 
 # The same version, then an older one.
 win = opened()
@@ -253,8 +254,17 @@ wait(win, "That didn't work")
 ok('damaged: refused and thrown away', 'damaged' in win.sub.get_label() and not os.listdir(f'{SCRATCH}/cache/conn-setup'))
 win.close()
 
+# A release GitHub gives no checksum for.
+server.update(damage=False, bare=True)
+win = opened()
+wait(win, 'Conn is up to date')
+win.other.emit('clicked')
+wait(win, "That didn't work")
+ok('no checksum: refused', 'no checksum' in win.sub.get_label(), win.sub.get_label())
+win.close()
+
 # No network, and closing the window in the middle of a download.
-server.update(damage=False, down=True)
+server.update(bare=False, down=True)
 win = opened()
 wait(win, "That didn't work")
 ok('offline: says so', 'Could not reach GitHub' in win.sub.get_label())

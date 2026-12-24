@@ -37,7 +37,7 @@ function read() {
 }
 
 function write(servers) {
-  fs.mkdirSync(DIR, { recursive: true });
+  fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
   const tmp = `${FILE}.${process.pid}`;
   // Only this user can read it, since a server's headers can hold a token. The
   // rename carries the mode over a file an older version left readable.
@@ -236,8 +236,7 @@ function proxyLaunch(name) {
 // Every server as a stdio process, the one shape every CLI accepts at session
 // start. A remote server runs behind mcp-remote, which is what lets them share
 // one token cache instead of each CLI signing in on its own. Its launch line
-// names the server and nothing more: claude and codex put the whole line, env
-// included, on their own command lines.
+// names the server and nothing more, since any account can read one.
 //
 // A server that signs in with OAuth is left out until it has a token. Without
 // one its proxy opens the browser the moment a chat starts, and codex gives a

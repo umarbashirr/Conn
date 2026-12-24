@@ -328,14 +328,16 @@ class AcpSession extends EventEmitter {
     const viaArgv = this.spec.mcpArgv?.(servers);
     this.rpc = new AcpRpc({
       bin,
-      argv: [...(launch.argv || []), ...(this.spec.argv || ['acp']), ...(viaArgv || [])],
+      argv: [...(launch.argv || []), ...(this.spec.argv || ['acp']), ...(viaArgv?.argv || [])],
       cwd: this.cwd,
       env: launch.env,
     });
     this.rpc.on('stderr', (d) => this.emit('stderr', d));
     this.rpc.on('notification', (m, p) => this.#note(m, p));
     this.rpc.on('request', (m, p, respond) => this.#ask(m, p, respond));
+    this.dropHandover = viaArgv?.done;
     this.rpc.on('closed', (why) => {
+      this.dropHandover?.();
       if (!this.closed) this.emit('error', why);
       this.closed = true;
       this.busy = false;
@@ -582,6 +584,7 @@ class AcpSession extends EventEmitter {
     for (const [id] of this.pending) this.decide(id, 'deny');
     try { this.rpc?.request('session/close', { sessionId: this.sessionId }).catch(() => {}); } catch {}
     this.rpc?.close();
+    this.dropHandover?.();
   }
 
   #emit(msg) {

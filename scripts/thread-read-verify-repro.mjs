@@ -20,6 +20,7 @@
       the stub really was given the conn server for that chat.
    SHOT_DIR names the screenshot folder (default /tmp/handoff-verify/pr2). */
 import { drive, safeBoot, watchNet, cleanupShims, providerAddresses, requireRoot, assertSafeEnv, STUB_LOG } from './handoff-harness.mjs';
+import { connServerOf } from './lib/conn-server-of.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -185,19 +186,8 @@ try {
   await shot(s, path.join(SHOTS, 'X-codex-rows.png'), { preview: false });
 
   // ---- U: the server with another CONN_CHAT, or none ----------------------------
-  const launch = (() => {
-    for (const pid of fs.readdirSync('/proc').filter((p) => /^\d+$/.test(p)).sort((a, b) => b - a)) {
-      try {
-        const env = `\0${fs.readFileSync(`/proc/${pid}/environ`, 'utf8')}`;
-        if (!env.includes(`\0HOME=${s.home}\0`)) continue;
-        const argv = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean);
-        if (argv.includes('app-server') && argv.some((x) => x.startsWith('mcp_servers.conn.'))) return argv;
-      } catch {}
-    }
-    return null;
-  })();
-  const conf = Object.fromEntries((launch || []).filter((a) => a.startsWith('mcp_servers.conn.')).map((a) => { const at = a.indexOf('='); return [a.slice('mcp_servers.conn.'.length, at), JSON.parse(a.slice(at + 1))]; }));
-  const env = Object.fromEntries(Object.entries(conf).filter(([k]) => k.startsWith('env.')).map(([k, v]) => [k.slice(4), v]));
+  const conf = connServerOf(s.home) || { env: {} };
+  const { env } = conf;
   note('the live codex session\'s conn server', { command: conf.command, chat: env.CONN_CHAT });
   const callWith = async (envOver) => {
     const e = { PATH: process.env.PATH, HOME: s.home, ...env, ...envOver };
@@ -294,7 +284,7 @@ try {
   await idle();
   const stub = fs.existsSync(STUB_LOG) ? fs.readFileSync(STUB_LOG, 'utf8').trim().split('\n').map(JSON.parse) : [];
   const prompt = stub.filter((e) => e.method === 'session/prompt').at(-1)?.params?.text || '';
-  // Copilot takes Conn's servers on its command line (--additional-mcp-config).
+  // Copilot takes Conn's servers from a file its command line names (--additional-mcp-config).
   const copilotArgs = fs.readdirSync('/proc').filter((p) => /^\d+$/.test(p)).map((p) => {
     try {
       const env = `\0${fs.readFileSync(`/proc/${p}/environ`, 'utf8')}`;
@@ -303,7 +293,7 @@ try {
     } catch { return null; }
   }).filter((a) => a && a.includes('--additional-mcp-config')).at(-1) || [];
   const extra = copilotArgs[copilotArgs.indexOf('--additional-mcp-config') + 1];
-  const conn = extra ? JSON.parse(extra).mcpServers?.conn : null;
+  const conn = extra ? JSON.parse(fs.readFileSync(extra.slice(1), 'utf8')).mcpServers?.conn : null;
   const connChat = conn?.env?.CONN_CHAT || null;
   note('F: the stub Copilot\'s conn server', { command: conn?.command, chat: connChat });
   check('F: the stub Copilot is handed a header naming the tool', /Read any of them with conn_thread_read/.test(prompt) || !/Left out/.test(prompt), prompt.slice(0, 300));

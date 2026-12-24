@@ -12,7 +12,9 @@
   FileOpen $9 "$PLUGINSDIR\conn-path.ps1" w
   FileWrite $9 "${Script}"
   FileClose $9
-  nsExec::ExecToLog 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\conn-path.ps1"'
+  ; By full path: a bare name is looked for beside the installer first, which is
+  ; the Downloads folder.
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\conn-path.ps1"'
   Pop $9
 !macroend
 

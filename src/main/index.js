@@ -200,6 +200,7 @@ const redact = createRedactor(() => [...(vault?.values() || []), ...fetchedSecre
 const rowOf = (p) => registry?.get(p) || registry?.get('claude');
 const cat = () => rowOf(provider)?.catalog;
 const claudeCatalog = () => rowOf(provider)?.catalogKind === 'claude';
+projects.keepPrivate();
 const settings = new Settings();
 const oauth = marketplaceOAuth.load(app.isPackaged ? process.resourcesPath : undefined);
 const connServer = createConnServer({ settings: () => settings.get('server'), fallback: oauth.server?.url });
@@ -4929,6 +4930,7 @@ function registerIpc() {
     settings: settings.file,
     userData: app.getPath('userData'),
     downloads: app.getPath('downloads'),
+    sandbox: !app.commandLine.hasSwitch('no-sandbox'),
     ...Object.fromEntries(registry.all().map((row) => [row.id, row.binary?.() || null])),
   }));
   ipcMain.handle('settings:reveal', () => {
@@ -4989,10 +4991,7 @@ function registerIpc() {
       return { error: e.message };
     }
   });
-  ipcMain.handle('updates:install', (_e, { path: file } = {}) => {
-    if (!file) return { error: 'nothing downloaded yet' };
-    return updates.install(file);
-  });
+  ipcMain.handle('updates:install', () => updates.install());
   ipcMain.handle('updates:openPage', () => {
     const page = updates.snapshot().app?.page;
     if (page) shell.openExternal(page);

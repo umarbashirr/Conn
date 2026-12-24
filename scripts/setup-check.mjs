@@ -5,6 +5,7 @@
    GTK 4. The Windows one needs Windows: build it with npm run dist:setup. */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -63,13 +64,14 @@ fs.mkdirSync(bin);
 const tool = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
 const APPIMAGE = path.join(scratch, 'app');
 fs.writeFileSync(APPIMAGE, '#!/bin/sh\nmkdir -p squashfs-root\nprintf "#!/bin/sh\\n" > squashfs-root/conn\nchmod 755 squashfs-root/conn\n');
+const DIGEST = createHash('sha256').update(fs.readFileSync(APPIMAGE)).digest('hex');
 tool('curl', `out= url=
 while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done
 case $url in
-  */releases/latest|*/releases/tags/*) printf '{\\n"tag_name": "v9.9.9",\\n"browser_download_url": "https://x/conn-9.9.9-x86_64.AppImage"\\n}\\n' ;;
+  */releases/latest|*/releases/tags/*) printf '{\\n"tag_name": "v9.9.9",\\n"digest": "sha256:${DIGEST}",\\n"browser_download_url": "https://x/conn-9.9.9-x86_64.AppImage"\\n}\\n' ;;
   */install.sh) if [ -n "$PINNED" ]; then printf '#!/bin/sh\necho "got: $*"\n'; else cat '${INSTALL}'; fi ;;
   */setup/linux/conn-setup.py) echo window ;;
-  *.AppImage) cp '${APPIMAGE}' "$out" ;;
+  *.AppImage) cat '${APPIMAGE}' ;;
   *) exit 22 ;;
 esac`);
 tool('sudo', `echo "$@" >> '${scratch}/sudo.log'; exit 1`);

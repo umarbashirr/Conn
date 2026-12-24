@@ -75,6 +75,8 @@ namespace ConnSetup
         /// </summary>
         public string Fetch(Action<long> progress, CancellationToken cancel)
         {
+            if (Installer.Sha256 == null)
+                throw new Problem("GitHub lists no checksum for this file, so it was not installed. Try again later.");
             Directory.CreateDirectory(Cache);
             var path = Path.Combine(Cache, Installer.Name);
             var part = path + ".part";
@@ -116,18 +118,15 @@ namespace ConnSetup
                 if (have != Installer.Size) throw new Problem(Stopped);
             }
 
-            if (Installer.Sha256 != null)
+            progress(-1);
+            string sum;
+            using (var sha = SHA256.Create())
+            using (var file = File.OpenRead(part))
+                sum = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
+            if (!sum.Equals(Installer.Sha256, StringComparison.OrdinalIgnoreCase))
             {
-                progress(-1);
-                string sum;
-                using (var sha = SHA256.Create())
-                using (var file = File.OpenRead(part))
-                    sum = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
-                if (!sum.Equals(Installer.Sha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    File.Delete(part);
-                    throw new Problem("The download arrived damaged, so it was thrown away. Try again.");
-                }
+                File.Delete(part);
+                throw new Problem("The download arrived damaged, so it was thrown away. Try again.");
             }
             File.Delete(path);
             File.Move(part, path);

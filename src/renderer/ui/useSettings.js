@@ -118,11 +118,12 @@ export function useUpdates() {
 
   // apt unpacking a quarter of a gigabyte takes long enough that a button which
   // does nothing visible reads as a button that did nothing.
-  const install = useCallback(async (target) => {
+  const install = useCallback(async () => {
     setUpdateState({ error: null, installing: true });
     try {
-      const res = await conn().updates.install(target || updateState.file);
-      if (res?.error) setUpdateState({ error: res.error });
+      const res = await conn().updates.install();
+      // The file did not pass, so the way on is to download it again.
+      if (res?.error) setUpdateState({ error: res.error, ...(res.again && { file: null }) });
       else if (res?.action === 'installed') setUpdateState({ installed: true });
       return res;
     } finally {

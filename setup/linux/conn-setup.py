@@ -86,7 +86,10 @@ def pick(assets, ext):
 
 def fetch(asset, progress, cancelled):
     """Download to the cache, carrying on from where an earlier try stopped."""
-    os.makedirs(CACHE, exist_ok=True)
+    want = asset.get('digest') or ''
+    if not want.startswith('sha256:'):
+        raise Problem('GitHub lists no checksum for this file, so it was not installed. Try again later.')
+    os.makedirs(CACHE, mode=0o700, exist_ok=True)
     path = os.path.join(CACHE, os.path.basename(asset['name']))
     part = path + '.part'
     size = asset['size']
@@ -114,16 +117,14 @@ def fetch(asset, progress, cancelled):
         if have != size:
             raise Problem('The download stopped. Try again and it carries on from here.')
 
-    digest = asset.get('digest') or ''
-    if digest.startswith('sha256:'):
-        progress(None, None)
-        sha = hashlib.sha256()
-        with open(part, 'rb') as f:
-            while chunk := f.read(1024 * 1024):
-                sha.update(chunk)
-        if sha.hexdigest() != digest[7:]:
-            os.remove(part)
-            raise Problem('The download arrived damaged, so it was thrown away. Try again.')
+    progress(None, None)
+    sha = hashlib.sha256()
+    with open(part, 'rb') as f:
+        while chunk := f.read(1024 * 1024):
+            sha.update(chunk)
+    if sha.hexdigest() != want[7:]:
+        os.remove(part)
+        raise Problem('The download arrived damaged, so it was thrown away. Try again.')
     os.replace(part, path)
     return path
 
@@ -161,16 +162,16 @@ def system_ext():
     return '.deb' if shutil.which('apt-get') and shutil.which('dpkg') else '.appimage'
 
 
-def install_command(scope, file):
+def install_command(scope, file, digest):
+    # install.sh checks again, on a copy nobody can change after that.
+    given = ['--file', file, '--sha256', digest[7:]]
     if scope == 'user':
-        return ['sh', SCRIPT, '--user', '--file', file]
-    return ['pkexec', 'sh', os.path.abspath(SCRIPT), '--file', file]
+        return ['/bin/sh', SCRIPT, '--user', *given]
+    return ['pkexec', '/bin/sh', os.path.abspath(SCRIPT), *given]
 
 
 def open_command(scope):
-    # Without root there is no setuid sandbox helper, and Chromium will not
-    # start unless it is told. install.sh writes the same into the menu entry.
-    return [f'{USER_DIR}/conn', '--no-sandbox'] if scope == 'user' else [f'{SYSTEM_DIR}/conn']
+    return [f'{USER_DIR}/conn'] if scope == 'user' else [f'{SYSTEM_DIR}/conn']
 
 
 # ------------------------------------------------------------------ the bot
@@ -421,7 +422,7 @@ class Window(Gtk.ApplicationWindow):
         self.scopes = {}
         for scope, name, what in (
             ('system', 'Everyone on this computer', 'Asks for your password. Best for most people.'),
-            ('user', 'Just me', 'No password, but Chromium runs without its sandbox.'),
+            ('user', 'Just me', 'No password, but the browser may run without its sandbox.'),
         ):
             inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             inner.append(label(name, 'name'))
@@ -575,7 +576,7 @@ class Window(Gtk.ApplicationWindow):
 
     def run_install(self, file):
         """install.sh's exit code and the last thing it said was wrong."""
-        proc = subprocess.Popen(install_command(self.scope, file), stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen(install_command(self.scope, file, self.asset(self.scope)['digest']), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         said, last = '', ''
         for line in proc.stdout:

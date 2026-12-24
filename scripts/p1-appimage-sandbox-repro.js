@@ -62,11 +62,8 @@ function checkTreeSetuidIntact() {
   const install = fs.readFileSync(path.join(ROOT, 'install.sh'), 'utf8');
   if (/chmod 4755 "\$PREFIX\/chrome-sandbox"/.test(install)) pass('install-sh-setuid-helper');
   else fail('install-sh-setuid-helper', 'install.sh no longer setuids chrome-sandbox for root tree installs');
-  if (/ROOT" = no \]; then EXEC="\$PREFIX\/conn --no-sandbox/.test(install)) {
-    pass('install-sh-user-desktop-flag');
-  } else {
-    fail('install-sh-user-desktop-flag', 'user tree desktop Exec must keep --no-sandbox');
-  }
+  if (!/--no-sandbox/.test(install)) pass('install-sh-leaves-it-to-the-wrapper');
+  else fail('install-sh-leaves-it-to-the-wrapper', 'the menu entry must not decide about the sandbox itself');
 
   const deb = fs.readFileSync(path.join(ROOT, 'build/deb-postinstall.sh'), 'utf8');
   if (/chmod 4755 "\$INSTALL_DIR\/chrome-sandbox"/.test(deb)) pass('deb-postinstall-setuid-helper');
@@ -76,10 +73,10 @@ function checkTreeSetuidIntact() {
 function checkDevCliPolicyIntact() {
   const launch = fs.readFileSync(path.join(ROOT, 'scripts/launch.js'), 'utf8');
   const cli = fs.readFileSync(path.join(ROOT, 'cli/conn.js'), 'utf8');
-  if (/st\.uid === 0 && \(st\.mode & 0o4000\) !== 0/.test(launch)) pass('launch-js-helper-check');
-  else fail('launch-js-helper-check', 'scripts/launch.js must test uid 0 and setuid on chrome-sandbox');
-  if (/st\.uid === 0 && \(st\.mode & 0o4000\) !== 0/.test(cli)) pass('cli-helper-check');
-  else fail('cli-helper-check', 'cli/conn.js sandboxArgs must test uid 0 and setuid on chrome-sandbox');
+  for (const [name, src] of [['launch-js', launch], ['cli', cli]]) {
+    if (/linux-sandbox-wrapper\.sh/.test(src) && /--sandbox-check/.test(src)) pass(`${name}-asks-the-shared-rule`);
+    else fail(`${name}-asks-the-shared-rule`, 'must ask linux-sandbox-wrapper.sh --sandbox-check');
+  }
 }
 
 function wrapperSrc() {
@@ -129,8 +126,14 @@ function stageAppDir() {
   return base;
 }
 
+// A system that keeps user namespaces from everyone, which is what the flag is for.
+const blocked = fs.mkdtempSync(path.join(os.tmpdir(), 'conn-no-userns-'));
+fs.writeFileSync(path.join(blocked, 'unshare'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+process.on('exit', () => fs.rmSync(blocked, { recursive: true, force: true }));
+
 function runWrapped(dir, extraEnv = {}, extraArgs = ['--user-data-dir=/tmp/x']) {
   const env = { ...process.env, ...extraEnv };
+  env.PATH = `${blocked}${path.delimiter}${env.PATH}`;
   if (!Object.prototype.hasOwnProperty.call(extraEnv, 'ELECTRON_RUN_AS_NODE')) {
     delete env.ELECTRON_RUN_AS_NODE;
   }

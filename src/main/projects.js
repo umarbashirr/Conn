@@ -13,6 +13,17 @@ const RECENT = path.join(DIR, 'recent-projects.json');
 const OPEN = path.join(DIR, 'open-projects.json');
 const MAX_RECENT = 12;
 
+// Conn's folder holds chats, notes and the bridge's token, and older versions
+// made it readable by everyone. Called once, before anything writes there.
+function keepPrivate() {
+  try {
+    fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
+    fs.chmodSync(DIR, 0o700);
+  } catch (e) {
+    console.error(`conn: could not make ${DIR} private (${e.message})`);
+  }
+}
+
 // A window holds a strip of projects, not a tab bar of files. Each one costs a
 // watcher and a live agent, and past a handful the strip is too small to read a
 // name in, so the set is capped. At the cap the oldest end falls off instead of
@@ -45,7 +56,7 @@ const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { retu
 
 function writeJson(file, value) {
   try {
-    fs.mkdirSync(DIR, { recursive: true });
+    fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
     fs.writeFileSync(file, JSON.stringify(value, null, 2));
   } catch {}
 }
@@ -243,6 +254,7 @@ function startProjects({ reopen = true } = {}) {
 }
 
 module.exports = {
+  keepPrivate,
   recents, remember, forget, clearRecents,
   openProjects, openProject, closeProject, setOpenProjects,
   startProject, startProjects,

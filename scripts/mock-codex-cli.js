@@ -142,6 +142,7 @@ function onMessage(msg) {
     });
   }
   if (msg.method === 'thread/start') {
+    if (process.env.MOCK_CODEX_THREAD_FILE) fs.writeFileSync(process.env.MOCK_CODEX_THREAD_FILE, JSON.stringify(msg.params));
     // MOCK_CODEX_MCP_MS: say the conn server is starting, and that it is ready
     // that many ms later, writing each moment to MOCK_CODEX_TIMELINE.
     const mcpMs = Number(process.env.MOCK_CODEX_MCP_MS || 0);

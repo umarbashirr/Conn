@@ -144,6 +144,15 @@ function Save-Stream {
   }
 }
 
+# True only for the file GitHub lists. A release with no checksum has nothing to
+# say so, and is refused like a wrong one.
+function Test-Download {
+  param([string] $File, $Asset)
+  if ([string]$Asset.digest -notmatch '^sha256:([0-9a-fA-F]{64})$') { return $false }
+  $want = $Matches[1]
+  return (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -eq $want
+}
+
 # The installer window asks, downloads and installs by itself, so this only has
 # to put it on screen. False when it could not, and the plain way goes on.
 function Open-Window {
@@ -153,7 +162,10 @@ function Open-Window {
   $file = Join-Path ([IO.Path]::GetTempPath()) $asset.name
   try {
     Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $file -UseBasicParsing
-    if ((Get-Item $file).Length -ne $asset.size) { return $false }
+    if (-not (Test-Download $file $asset)) {
+      Remove-Item $file -ErrorAction SilentlyContinue
+      return $false
+    }
     Start-Process -FilePath $file
   } catch {
     return $false
@@ -222,6 +234,10 @@ function Install-Conn {
   if ($asset.size -and $got -ne $asset.size) {
     Remove-Item $file -ErrorAction SilentlyContinue
     throw "the download stopped at $([math]::Round($got / 1MB)) of $([math]::Round($asset.size / 1MB)) MB. Run the command again."
+  }
+  if (-not (Test-Download $file $asset)) {
+    Remove-Item $file -ErrorAction SilentlyContinue
+    throw 'the download is not the file GitHub lists for this release, so nothing was installed'
   }
 
   Step 'Installing'

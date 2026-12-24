@@ -29,6 +29,7 @@ const { SDK_MODE, isMode, normalizeMode, decide } = require('./modes');
 const { createReach } = require('./reach');
 const { ruleFor, hookWatch, toolLists } = require('./permission-rules');
 const shellEnv = require('./shell-env');
+const { handOver } = require('./handover');
 
 // How long a browser tool waits to learn which agent called it. The CLI
 // announces the tool_use a beat after it starts running the tool, so the first
@@ -180,6 +181,18 @@ class AgentSession extends EventEmitter {
 
     this.abort = new AbortController();
     const bot = this.bot ? botMode.claudeOptions(this.plugins.flatMap(viewSkills)) : {};
+    // A CLI this old takes its servers on its command line, so those with an
+    // environment go by a file instead (handover.js).
+    const delivery = mcpServersDelivery(this.cliVersion);
+    const byFile = delivery === 'argv' && Object.keys(this.dynamic).length ? handOver({ mcpServers: this.dynamic }) : null;
+    this.dropHandover = byFile?.done;
+    const extraArgs = {
+      // Asks for thinking text, which an omitted display streams none of,
+      // and leaves thinking on or off to the person's settings. The SDK's
+      // `thinking` option sets the display only along with a mode.
+      ...(takesThinkingDisplay(this.cliVersion) && { 'thinking-display': 'summarized' }),
+      ...(byFile && { 'mcp-config': byFile.file }),
+    };
     // Left to itself the CLI hands Plan's calls to a classifier of its own, which
     // lets a read or a fetch through without ever asking canUseTool.
     const settings = { ...this.settings, ...bot.settings, useAutoModeDuringPlan: false };
@@ -204,8 +217,8 @@ class AgentSession extends EventEmitter {
         // CLAUDE_CODE_ENABLE_TASKS=0 makes the plan tool TodoWrite rather than
         // TaskCreate and the rest, since TodoWrite is what Conn's plan list reads.
         env: { ...shellEnv.env(), ...this.env, CLAUDE_CODE_ENABLE_TASKS: '0', ...bot.env },
-        mcpServers: this.#servers(),
-        mcpServersDelivery: mcpServersDelivery(this.cliVersion),
+        mcpServers: byFile ? (this.preview ? { preview: this.preview } : {}) : this.#servers(),
+        mcpServersDelivery: delivery,
         systemPrompt: { type: 'preset', preset: 'claude_code', ...(this.#appended() ? { append: this.#appended() } : {}) },
         permissionMode: this.permissionMode,
         settings,
@@ -218,10 +231,7 @@ class AgentSession extends EventEmitter {
         // No setter for this one, so it is settled when the session starts and
         // a change means the next session rather than this one.
         ...(this.effort ? { effort: this.effort } : {}),
-        // Asks for thinking text, which an omitted display streams none of,
-        // and leaves thinking on or off to the person's settings. The SDK's
-        // `thinking` option sets the display only along with a mode.
-        ...(takesThinkingDisplay(this.cliVersion) ? { extraArgs: { 'thinking-display': 'summarized' } } : {}),
+        ...(Object.keys(extraArgs).length ? { extraArgs } : {}),
         canUseTool: (name, input, opts) => this.canUse(name, input, opts),
         // Continue an earlier session in place. forkSession stays off so the
         // transcript keeps one id and one file on disk.
@@ -531,6 +541,7 @@ class AgentSession extends EventEmitter {
       // same corpse back on every later message, and the chat stays stuck on
       // whatever model it was holding when it fell over.
       this.closed = true;
+      this.dropHandover?.();
       if (this.waiting) { const w = this.waiting; this.waiting = null; w(); }
       this.emit('closed');
     }

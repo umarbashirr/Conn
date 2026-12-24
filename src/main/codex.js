@@ -291,6 +291,7 @@ class CodexSession extends EventEmitter {
       cwd: this.cwd,
       sandbox,
       approvalPolicy,
+      config: this.#servers(),
       // Additive, unlike baseInstructions, which would replace the whole prompt
       // codex builds for itself and take its own tools with it.
       // A teammate's instructions go the same way, after Conn's.
@@ -306,14 +307,9 @@ class CodexSession extends EventEmitter {
     this.model = res?.model || this.model;
   }
 
-  /* Everything codex cannot be told through the protocol: the preview tools and
-     the servers from mcp-registry.js. codex spawns the preview server itself,
-     so it needs the bridge's address and token in its own environment rather
-     than ours. */
+  /* What codex is told about itself on its command line. Never a secret: every
+     account on the computer can read that line. */
   #config() {
-    // Values are parsed as TOML. A JSON string and a TOML string are the same
-    // thing and so are the arrays, but a JSON object is not a TOML table, so
-    // the environment goes in one dotted key per variable rather than whole.
     const out = [
       /* The question tool. Off by default in codex 0.150.1, which is why a codex
          chat used to answer "ask me something" with a numbered list and a
@@ -322,36 +318,42 @@ class CodexSession extends EventEmitter {
          to run codex, not a change to how their codex runs. */
       'features.default_mode_request_user_input=true',
     ];
-    if (this.previews) {
-      /* The launch spec main builds for every agent: Electron run as node
-         through the shim, and the server's unpacked path. A bare `node` on a
-         path inside app.asar worked from a checkout and nowhere else. An
-         installed Conn launched from the desktop has no node on its PATH, and
-         a real node cannot read the archive, so the server never started and
-         codex saw no browser tools. */
-      // The chat this session belongs to rides in the server's environment, so
-      // its calls name it rather than the chat on screen; conn_thread_read
-      // reads only that chat.
-      const { command, args } = this.previews;
-      const env = { ...this.previews.env, ...this.bridgeEnv };
-      out.push(`mcp_servers.conn.command=${JSON.stringify(command)}`);
-      out.push(`mcp_servers.conn.args=${JSON.stringify(args)}`);
-      for (const [k, v] of Object.entries(env)) {
-        if (v != null) out.push(`mcp_servers.conn.env.${k}=${JSON.stringify(String(v))}`);
-      }
-    }
-    // A -c override merges into a table config.toml already has rather than
+    if (this.bot) out.push(...botMode.codexConfig([...this.#ownServers().keys()].filter((name) => name !== 'conn')));
+    return out;
+  }
+
+  #ownServers() {
+    return configuredServers(shellEnv.env().CODEX_HOME || path.join(os.homedir(), '.codex'));
+  }
+
+  /* The preview tools and the servers from mcp-registry.js, as config of the
+     thread, which travels over stdin. codex spawns them itself, so the bridge's
+     token and a server's passwords have to be told to it. */
+  #servers() {
+    const out = {};
+    const add = (name, { command, args, env }) => {
+      out[`mcp_servers.${name}`] = {
+        command,
+        args: args || [],
+        env: Object.fromEntries(Object.entries(env || {}).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])),
+      };
+    };
+    /* The launch spec main builds for every agent: Electron run as node
+       through the shim, and the server's unpacked path. A bare `node` on a
+       path inside app.asar worked from a checkout and nowhere else. An
+       installed Conn launched from the desktop has no node on its PATH, and
+       a real node cannot read the archive, so the server never started and
+       codex saw no browser tools. */
+    // The chat this session belongs to rides in the server's environment, so
+    // its calls name it rather than the chat on screen; conn_thread_read
+    // reads only that chat.
+    if (this.previews) add('conn', { ...this.previews, env: { ...this.previews.env, ...this.bridgeEnv } });
+    // This config merges into a table config.toml already has rather than
     // replacing it, so a Conn server named like one of codex's own would give
     // codex a url and a command at once, and it refuses to start. Codex's own
     // server keeps the name.
-    const home = shellEnv.env().CODEX_HOME || path.join(os.homedir(), '.codex');
-    const own = configuredServers(home);
-    for (const s of this.shared.filter((x) => !own.has(x.name))) {
-      out.push(`mcp_servers.${s.name}.command=${JSON.stringify(s.command)}`);
-      out.push(`mcp_servers.${s.name}.args=${JSON.stringify(s.args)}`);
-      for (const [k, v] of Object.entries(s.env)) out.push(`mcp_servers.${s.name}.env.${k}=${JSON.stringify(String(v))}`);
-    }
-    if (this.bot) out.push(...botMode.codexConfig([...own.keys()].filter((name) => name !== 'conn')));
+    const own = this.#ownServers();
+    for (const s of this.shared) if (!own.has(s.name)) add(s.name, s);
     return out;
   }
 
