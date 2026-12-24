@@ -259,8 +259,8 @@ export function TeammateStep({ settings, set, guide, Footer }) {
         continueLabel={made ? 'Continue' : form ? `Add ${form.name.trim() || 'teammate'}` : 'Continue'}
         canContinue={!!form}
         onContinue={save}
-        skippable={haveTeam}
-        skipLabel="Skip, I have a team" />
+        skippable={haveTeam || (!made && settings.startup.use === 'code')}
+        skipLabel={haveTeam ? 'Skip, I have a team' : 'Skip for now'} />
     </>
   );
 }

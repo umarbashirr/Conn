@@ -379,6 +379,8 @@ const TEMPLATES = RAW.map((t) => ({
 }));
 
 const STARTERS = TEMPLATES.filter((t) => t.starter);
+// The same six places for someone who does not write code (settings.startup.use).
+const EVERYDAY_STARTERS = ['researcher', 'writer', 'chief', 'inbox', 'planner', 'blank'].map((id) => TEMPLATES.find((t) => t.id === id));
 
 const templateById = (id) => TEMPLATES.find((t) => t.id === id) || null;
 
@@ -395,4 +397,4 @@ function freeName(template, taken = []) {
 // A task's or a prompt's words with `{folder}` as the folder's own name.
 const fill = (words, dir) => String(words || '').replace(/\{folder\}/g, String(dir || '').split(/[\\/]/).filter(Boolean).pop() || 'this folder');
 
-module.exports = { TEMPLATES, STARTERS, CATEGORIES, STANDARD, templateById, freeName, fill };
+module.exports = { TEMPLATES, STARTERS, EVERYDAY_STARTERS, CATEGORIES, STANDARD, templateById, freeName, fill };

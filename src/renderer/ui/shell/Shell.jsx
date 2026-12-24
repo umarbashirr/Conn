@@ -19,7 +19,7 @@
    means percent, so "18" is 18% of the window. */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
-import { CheckIcon, CircleUserRoundIcon, CopyIcon, FolderTreeIcon, GitCompareIcon, GitForkIcon, GlobeIcon, LayersIcon, Maximize2Icon, Minimize2Icon, MinusIcon, PaletteIcon, PanelRightCloseIcon, PlusIcon, SquareIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon, CircleUserRoundIcon, CodeXmlIcon, CopyIcon, FolderTreeIcon, GitCompareIcon, GitForkIcon, GlobeIcon, LayersIcon, Maximize2Icon, Minimize2Icon, MinusIcon, PaletteIcon, PanelRightCloseIcon, PlusIcon, SquareIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -28,9 +28,13 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { formatChord, keyOf } from '@/lib/keys';
+import { DEV_KINDS, isEveryday } from '@/lib/use-for';
 import { cn } from '@/lib/utils';
 import { useSettings } from '../useSettings';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -157,6 +161,7 @@ const labelOf = (tab, teammate) => {
   return VIEW_KINDS[tab.kind].label;
 };
 
+const NONE = new Set();
 const MENU_ORDER = ['browser', 'terminal', 'files', 'changes', 'worktrees', 'agents', 'canvas'];
 
 /* The side panel's "+": every view the column can show. Files, Changes,
@@ -175,6 +180,8 @@ function AddTab({ dir, teammate }) {
   const opened = new Set(tabsOf(dir).map((t) => t.kind));
   const views = MENU_ORDER.filter((k) => kinds.includes(k));
   const theirs = kinds.filter((k) => k === 'teammate');
+  // For everyday work the views for writing code are one menu further in.
+  const tucked = isEveryday(settings) ? DEV_KINDS : NONE;
 
   // The commands behind these toggle, so picking a view that is already open
   // would put the whole column away. From this menu it means "show me it".
@@ -226,7 +233,13 @@ function AddTab({ dir, teammate }) {
             <DropdownMenuSeparator />
           </>
         )}
-        {views.map(item)}
+        {views.filter((k) => !tucked.has(k)).map(item)}
+        {tucked.size > 0 && (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger data-slot="dev-tools"><CodeXmlIcon />Developer tools</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="min-w-52">{views.filter((k) => tucked.has(k)).map(item)}</DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -240,8 +253,10 @@ function Launcher() {
   const dir = useFocusedDir();
   const kinds = useKinds();
   const { settings } = useSettings();
+  const [dev, setDev] = useState(false);
   if (tabsOf(dir).length) return null;
-  const order = [...kinds.filter((k) => k === 'teammate'), ...MENU_ORDER.filter((k) => kinds.includes(k))];
+  const tucked = isEveryday(settings) && !dev ? DEV_KINDS : NONE;
+  const order = [...kinds.filter((k) => k === 'teammate'), ...MENU_ORDER.filter((k) => kinds.includes(k) && !tucked.has(k))];
   return (
     <div data-launcher className="grid min-h-0 flex-1 place-items-center p-6">
       <div className="flex w-full max-w-64 flex-col gap-0.5">
@@ -262,6 +277,17 @@ function Launcher() {
             </button>
           );
         })}
+        {tucked.size > 0 && (
+          <button
+            type="button"
+            data-launch="dev-tools"
+            onClick={() => setDev(true)}
+            className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-fg-3 outline-none hover:bg-hover hover:text-fg focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-4">
+            <CodeXmlIcon />
+            <span className="flex-1">Developer tools</span>
+            <ChevronDownIcon />
+          </button>
+        )}
       </div>
     </div>
   );

@@ -7,7 +7,7 @@ export const SETTINGS_ROWS = {
   notifications: ['Notify when a chat finishes or needs you', 'Sound', 'Tell me when a routine finishes'],
   terminal: ['Font size', 'Font family'],
   vault: ['Credentials', 'Secrets', 'API keys'],
-  startup: ['Reopen the last folder', 'First-run setup', 'Run setup again', 'Keep running in the background', 'Start with your computer', 'Tray'],
+  startup: ['What you use Conn for', 'Coding', 'Everyday work', 'Developer tools', 'Reopen the last folder', 'First-run setup', 'Run setup again', 'Keep running in the background', 'Start with your computer', 'Tray'],
   updates: ['Check automatically', 'Release notes', 'Version', 'Agent CLIs'],
   phone: ['Pair a phone', 'QR code', 'Unpair', 'Reach this computer from any network', 'Conn server', 'Server address', 'Access key'],
   agent: ['Agent', 'Model', 'Another model name', 'Permission mode'],

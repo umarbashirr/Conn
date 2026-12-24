@@ -90,6 +90,9 @@ const DEFAULTS = {
   },
   startup: {
     reopenProject: true,
+    // What Conn is mostly for here, asked in first-run setup: 'code',
+    // 'everyday', or '' when never asked. It sets what is shown first.
+    use: '',
     checkUpdates: true,
   },
   // Teammates messaging each other (team-messages.js). Off turns the tool
@@ -311,6 +314,7 @@ function normalize(raw) {
   const given = raw.keybindings;
   if (typeof given?.stop === 'string' && given.stop && given.stopTurn === undefined) out.keybindings.stopTurn = given.stop;
   if (!ACCENTS.some((a) => a.id === out.appearance.accent)) out.appearance.accent = DEFAULT_ACCENT;
+  if (!['', 'code', 'everyday'].includes(out.startup.use)) out.startup.use = DEFAULTS.startup.use;
   // The budget is a count, 0 to PER_HOUR_MAX, whatever a hand edit wrote.
   const perHour = Math.round(Number(out.team.perHour));
   out.team.perHour = Number.isFinite(perHour) ? Math.min(PER_HOUR_MAX, Math.max(0, perHour)) : DEFAULTS.team.perHour;

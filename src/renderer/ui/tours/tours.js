@@ -22,6 +22,7 @@ import { setLayout, layout } from '../shell/layout-store.js';
 import { setRailFilter } from '../shell/rail-store.js';
 import { teammatesState } from '../shell/teammates-store.js';
 import { openTeammate } from '../shell/Rail.jsx';
+import { isEveryday } from '../lib/use-for.js';
 import { runCommand } from '../../app.js';
 
 // The chat in the sheet, with the conversation list beside it.
@@ -128,6 +129,8 @@ export const TOURS = {
         title: 'That is the tour',
         body: 'Take it again, or another one, from Take a tour in this menu, in Help or in the palette.',
         advance: 'next',
+        // Ends where this person starts: Home, for everyday work.
+        prepare: () => { if (isEveryday(window.conn.settings.snapshot())) window.connChat?.teamHome?.(true); },
       },
     ],
   },

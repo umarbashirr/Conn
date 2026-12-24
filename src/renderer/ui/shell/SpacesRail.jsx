@@ -44,6 +44,7 @@ import {
 import { ConnMark } from '@/components/conn-mark';
 import { cn } from '@/lib/utils';
 import { formatChord, keyOf } from '@/lib/keys';
+import { isEveryday } from '@/lib/use-for';
 import { runCommand, userZoom } from '../../app.js';
 import { onProject, openFolder, openRecent, project, shortPath } from '../../project.js';
 import { useSettings, useUpdates } from '../useSettings';
@@ -122,6 +123,9 @@ const VIEW = [
   ['Console and network', command('drawer'), 'drawer'],
 ];
 
+// The views for writing code, under Developer tools for everyday work.
+const DEV_VIEWS = new Set(['terminal', 'changes', 'drawer']);
+
 function Items({ items, settings }) {
   const groups = [[]];
   for (const item of items) {
@@ -147,6 +151,7 @@ function AppMenu() {
   const [open, setOpen] = useState(false);
   const folder = useProject();
   const { settings } = useSettings();
+  const everyday = isEveryday(settings);
   const zoom = useZoom();
   useSyncExternalStore(subscribeEditors, getEditorsVersion, getEditorsVersion);
   useEffect(() => { loadEditors(); }, []);
@@ -180,10 +185,12 @@ function AppMenu() {
             New chat
             <Chord id="newChat" settings={settings} />
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={command('newTerminal')}>
-            New terminal
-            <Chord id="newTerminal" settings={settings} />
-          </DropdownMenuItem>
+          {!everyday && (
+            <DropdownMenuItem onSelect={command('newTerminal')}>
+              New terminal
+              <Chord id="newTerminal" settings={settings} />
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />
@@ -209,7 +216,7 @@ function AppMenu() {
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
-          {editors.list.length > 0 && folder.chosen && (
+          {!everyday && editors.list.length > 0 && folder.chosen && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>Open this folder in</DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-60">
@@ -236,9 +243,17 @@ function AppMenu() {
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>View</DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-60">
-              <Items items={VIEW} settings={settings} />
+              <Items items={everyday ? VIEW.filter((v) => !DEV_VIEWS.has(v?.[2])) : VIEW} settings={settings} />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+          {everyday && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger data-slot="dev-tools">Developer tools</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-60">
+                <Items items={[['New terminal', command('newTerminal'), 'newTerminal'], null, ...VIEW.filter((v) => DEV_VIEWS.has(v?.[2]))]} settings={settings} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />

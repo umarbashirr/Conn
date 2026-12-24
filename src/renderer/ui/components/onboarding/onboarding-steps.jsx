@@ -1,12 +1,12 @@
-/* The screens of first-run setup (specs/08-onboarding.md): Welcome, the
-   agent, the look, the folders, and Ready. Each says what it is for in one
+/* The screens of first-run setup (specs/08-onboarding.md): Welcome, what
+   it is for, the agent, the look, the folders, and Ready. Each says what it is for in one
    line and writes what it sets when you continue, so a setup left half way
    keeps what was done. The frame around them (onboarding.jsx) owns the
    progress, the guide bot and the keys; each step gives the guide its line
    and has it answer what you pick. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  CheckIcon, CopyIcon, ExternalLinkIcon, FolderIcon, FolderPlusIcon, GlobeIcon, LogInIcon, MonitorIcon,
+  CheckIcon, CodeXmlIcon, CoffeeIcon, CopyIcon, ExternalLinkIcon, FolderIcon, FolderPlusIcon, GlobeIcon, LogInIcon, MonitorIcon,
   MoonIcon, PlusIcon, RefreshCwIcon, RepeatIcon, SunIcon, UsersIcon, XIcon,
 } from 'lucide-react';
 
@@ -16,13 +16,14 @@ import { Spinner } from '@/components/ui/spinner';
 import { ProviderLogo } from '@/components/provider-logo';
 import { useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
+import { startIn } from '@/lib/use-for';
 import { SETUP_POPUP } from './setup-scale';
 import { LoginTerminal } from './login-terminal';
 import { ZOOM_STEPS } from '../../../app.js';
 import { ACCENTS, accentHex, accentOf } from '../../../../shared/accents.js';
 import { AGENT_SETUP, loginLine, setupOf } from '../../../../shared/agent-setup.js';
 import { closeProject, onProject, openFolder, project, shortPath } from '../../../project.js';
-import { getTeammatesVersion, subscribeTeammates, teammateById, teammatesState } from '../../shell/teammates-store.js';
+import { getTeammatesVersion, openEditor, subscribeTeammates, teammateById, teammatesState } from '../../shell/teammates-store.js';
 
 // What a step tells the guide to say for three dots, a teammate typing.
 export const TYPING = '…';
@@ -63,6 +64,61 @@ export function WelcomeStep({ guide, Footer }) {
         ))}
       </ul>
       <Footer continueLabel="Get started" first />
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------- Use */
+
+const USES = [
+  {
+    id: 'everyday', Icon: CoffeeIcon, title: 'Everyday work',
+    line: 'Research, writing, inbox, reports. Conn opens on Home, with your teammates.',
+    say: 'Lovely. I will keep the developer tools out of your way.',
+  },
+  {
+    id: 'code', Icon: CodeXmlIcon, title: 'Coding',
+    line: 'Building software. Conn opens on Projects, with the terminal, changes and worktrees at hand.',
+    say: 'Great. Your projects come first, and teammates can work in them too.',
+  },
+];
+
+/* What comes first, not what is there: lib/use-for.js says what it moves. */
+export function UseStep({ settings, set, guide, Footer }) {
+  const [use, setUse] = useState(settings.startup.use);
+  useEffect(() => { guide({ say: 'What brings you here? Pick the closest one.' }); }, [guide]);
+  const pick = (u) => {
+    setUse(u.id);
+    guide({ say: u.say, cue: `hop:${u.id}` });
+  };
+  return (
+    <>
+      <StepHead title="What will you use this for?">
+        This sets what you see first. Everything stays available, and you can switch in Settings.
+      </StepHead>
+      <div role="radiogroup" aria-label="What will you use this for?" className="grid grid-cols-2 gap-3">
+        {USES.map((u) => (
+          <button
+            key={u.id}
+            type="button"
+            role="radio"
+            aria-checked={use === u.id}
+            data-use-choice={u.id}
+            onClick={() => pick(u)}
+            className={cn(
+              'flex flex-col items-start gap-3 rounded-[12px] border bg-sheet p-4 text-left transition-colors hover:bg-hover/50',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+              use === u.id ? 'border-brand ring-2 ring-brand/30' : 'border-line',
+            )}>
+            <span className="grid size-9 place-items-center rounded-[10px] bg-brand/12 text-brand"><u.Icon className="size-[18px]" /></span>
+            <span className="flex flex-col gap-1">
+              <span className="font-medium text-[15px]">{u.title}</span>
+              <span className="text-[13px] leading-prose text-fg-3">{u.line}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <Footer canContinue={!!use} onContinue={() => set({ startup: { use } })} />
     </>
   );
 }
@@ -429,10 +485,28 @@ export function ReadyStep({ settings, guide, Footer }) {
     const t = setTimeout(() => guide({ cue: `twirl:${Date.now()}`, party: Date.now() }), 700);
     return () => clearTimeout(t);
   }, [guide]); // eslint-disable-line react-hooks/exhaustive-deps
+  const code = settings.startup.use === 'code';
+  // Where to go from here: first the one this use starts with.
+  const home = { label: 'Go to Home', run: () => startIn('everyday') };
+  const projectsList = { label: 'Open Projects', run: () => startIn('code') };
+  const add = { label: team ? 'Add a teammate' : 'Add your first teammate', run: () => { startIn('everyday'); openEditor(); } };
+  const chat = mate && {
+    label: `Open ${mate.name}'s chat`,
+    run: async () => {
+      startIn(code ? 'code' : 'everyday');
+      await window.connChat?.startTeammate?.(mate);
+      // The hello step's job waits in the composer, unsent.
+      if (task) setTimeout(() => window.connChat?.prefill?.(task), 150);
+    },
+  };
+  const [first, second] = code ? [projectsList, chat || home]
+    : !mate ? [add, home]
+      : task ? [chat, home] : [home, chat];
   const agent = setupOf(settings.agent.provider);
   const theme = THEMES.find(([v]) => v === settings.appearance.theme)?.[1] || 'System';
   const rows = [
     ['agent', agent ? `${agent.name} runs your teammates` : 'No agent yet: pick one in Settings › Agents', !!agent],
+    ...(settings.startup.use ? [['use', code ? 'Set for coding: opens on Projects' : 'Set for everyday work: opens on Home', true]] : []),
     ['look', `${theme} theme, ${accentOf(settings.appearance.accent).label.toLowerCase()} accent`, true],
     ['folders', projects.length ? `${projects.length} ${projects.length === 1 ? 'folder' : 'folders'} added` : 'No folders yet: add one from the list any time', projects.length > 0],
     ...(mate ? [['teammate', `${mate.name}${mate.role ? `, ${mate.role.toLowerCase()},` : ''} works in ${shortPath(mate.dir)}`, true]] : []),
@@ -446,6 +520,8 @@ export function ReadyStep({ settings, guide, Footer }) {
         </StepHead>
       ) : team ? (
         <StepHead title="You're set up">Your teammates are on Home, ready for work.</StepHead>
+      ) : code ? (
+        <StepHead title="You're set up">Your projects are ready. Add a teammate whenever you want one.</StepHead>
       ) : (
         <StepHead title="You're set up">Next, meet your first teammate: give it a name, a face and a job.</StepHead>
       )}
@@ -459,18 +535,7 @@ export function ReadyStep({ settings, guide, Footer }) {
           </li>
         ))}
       </ul>
-      {mate ? (
-        <Footer
-          last
-          doneLabel={`Open ${mate.name}'s chat`}
-          onDone={async () => {
-            await window.connChat?.startTeammate?.(mate);
-            // The hello step's job waits in the composer, unsent.
-            if (task) setTimeout(() => window.connChat?.prefill?.(task), 150);
-          }} />
-      ) : (
-        <Footer last doneLabel={team ? 'Add a teammate' : undefined} />
-      )}
+      <Footer last done={first} other={second} />
     </>
   );
 }

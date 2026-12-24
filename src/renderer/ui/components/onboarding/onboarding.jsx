@@ -23,9 +23,9 @@ import { TeammateBot } from '@/components/teammate-bot';
 import { TeammateAvatar } from '@/components/teammate-avatar';
 import { cn } from '@/lib/utils';
 import { useSettings } from '../../useSettings.js';
-import { getTeammatesVersion, openEditor, subscribeTeammates } from '../../shell/teammates-store.js';
-import { runCommand } from '../../../app.js';
-import { AgentStep, FoldersStep, LookStep, ReadyStep, TYPING, WelcomeStep } from './onboarding-steps';
+import { getTeammatesVersion, subscribeTeammates } from '../../shell/teammates-store.js';
+import { startIn } from '@/lib/use-for';
+import { AgentStep, FoldersStep, LookStep, ReadyStep, TYPING, UseStep, WelcomeStep } from './onboarding-steps';
 import { TeammateStep, setupTeammate } from './onboarding-teammate';
 import { HelloStep } from './onboarding-hello';
 import { useSetupScale } from './setup-scale';
@@ -36,7 +36,7 @@ const FooterCtx = createContext(null);
    step's save first. Continue is also what Enter presses. */
 function Footer({
   continueLabel = 'Continue', canContinue = true, onContinue, skippable = false, skipLabel = 'Skip', first = false, last = false,
-  doneLabel = 'Add your first teammate', onDone = () => openEditor(),
+  done, other,
 }) {
   const { step, go, finish, cont } = useContext(FooterCtx);
   // A step's save can refuse (a name already taken): it says why and stays.
@@ -45,7 +45,7 @@ function Footer({
     if ((await onContinue?.()) === false) return;
     go(step + 1);
   };
-  cont.current = last ? () => finish(onDone) : next;
+  cont.current = last ? () => finish(done.run) : next;
   return (
     <div className="mt-9 flex items-center gap-2">
       {!first && (
@@ -56,8 +56,8 @@ function Footer({
       <span className="flex-1" />
       {last ? (
         <>
-          <Button variant="ghost" data-slot="onboarding-home" className="text-fg-2" onClick={() => finish(() => runCommand('home'))}>Go to Home</Button>
-          <Button data-slot="onboarding-continue" onClick={() => finish(onDone)}>{doneLabel}</Button>
+          <Button variant="ghost" data-slot="onboarding-home" className="text-fg-2" onClick={() => finish(other.run)}>{other.label}</Button>
+          <Button data-slot="onboarding-continue" onClick={() => finish(done.run)}>{done.label}</Button>
         </>
       ) : (
         <>
@@ -104,6 +104,7 @@ function Confetti() {
 
 const STEPS = [
   { id: 'welcome', label: 'Welcome', View: WelcomeStep },
+  { id: 'use', label: 'Use', View: UseStep },
   { id: 'agent', label: 'Agent', View: AgentStep },
   { id: 'look', label: 'Look', View: LookStep },
   { id: 'folders', label: 'Folders', View: FoldersStep },
@@ -248,7 +249,7 @@ export default function Onboarding() {
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-        <div data-slot="onboarding-column" className="mx-auto flex w-full max-w-[560px] flex-col px-6 pt-[5vh] pb-12" style={{ zoom: scale }}>
+        <div data-slot="onboarding-column" className="mx-auto flex w-full max-w-[560px] flex-col px-6 pt-[max(5vh,60px)] pb-12" style={{ zoom: scale }}>
           <div className="mb-7 flex items-center justify-center gap-5">
             <div className="relative shrink-0">
               {face ? (
@@ -276,7 +277,7 @@ export default function Onboarding() {
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setSkipping(false)}>Keep going</Button>
-            <Button data-slot="onboarding-skip-confirm" onClick={() => { setSkipping(false); finish(() => runCommand('home')); }}>Skip setup</Button>
+            <Button data-slot="onboarding-skip-confirm" onClick={() => { setSkipping(false); finish(() => startIn(settings.startup.use || 'everyday')); }}>Skip setup</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

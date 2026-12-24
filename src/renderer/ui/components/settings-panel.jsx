@@ -35,6 +35,7 @@ import { PermissionRules } from '@/components/permission-rules';
 import { VaultSettings } from '@/components/vault-settings';
 import { CHAT_SIZES, runCommand, toast, ZOOM_STEPS } from '../../app.js';
 import { resetTours } from '../tours/tour-store.js';
+import { isEveryday, startIn } from '../lib/use-for.js';
 import {
   bytesLabel as recallBytes, download as recallDownload, getRecallVersion, loadStatus as loadRecallStatus, pauseIndexing as recallPause, recallState,
   startRecall, subscribeRecall,
@@ -1569,10 +1570,25 @@ function DesktopPrefs({ settings, set }) {
   );
 }
 
+const USES = [['everyday', 'Everyday work'], ['code', 'Coding']];
+
 function Startup({ settings, set }) {
   const s = settings.startup;
   return (
     <>
+    <Section title="What you use Conn for" note="This sets what comes first. Everything stays available either way.">
+      <Row
+        label="Mostly for"
+        hint={isEveryday(settings)
+          ? 'Conn opens on Home, and the terminal, changes and worktrees sit under Developer tools in the menus.'
+          : s.use === 'code'
+            ? 'Conn opens on Projects, with the terminal, changes and worktrees at hand.'
+            : 'Everyday work opens on Home and tucks the developer tools away. Coding opens on Projects.'}>
+        <span data-slot="use-for">
+          <Segmented value={s.use} options={USES} onChange={(use) => { set({ startup: { use } }); startIn(use); }} />
+        </span>
+      </Row>
+    </Section>
     <Section title="When Conn opens">
       <Row
         label="Reopen the last folder"
@@ -1581,7 +1597,7 @@ function Startup({ settings, set }) {
           checked={s.reopenProject}
           onCheckedChange={(reopenProject) => set({ startup: { reopenProject } })} />
       </Row>
-      <Row label="First-run setup" hint="Walk through the agent, the look and your folders again.">
+      <Row label="First-run setup" hint="Walk through what you use Conn for, the agent, the look and your folders again.">
         <Button variant="outline" size="sm" data-slot="run-setup" onClick={() => runCommand('setup')}>Run setup again</Button>
       </Row>
     </Section>

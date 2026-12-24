@@ -33,6 +33,7 @@ import { tokenFor } from '@/lib/tokens';
 import { mentionRows } from '@/lib/conn-mentions';
 import { cn } from '@/lib/utils';
 import { styleSize } from '@/lib/zoom';
+import { isEveryday } from '@/lib/use-for';
 import { branchNameError } from '../../../shared/branch-name';
 import { useProject, shortPath } from '../useProject';
 import { fromBlob, fromPaths, sizeLabel, toAttachments } from '@/lib/attachments';
@@ -1710,7 +1711,7 @@ export function Composer({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {project.branch && <BranchPicker dir={project.dir} branch={project.branch} />}
+          {project.branch && !isEveryday(settings) && <BranchPicker dir={project.dir} branch={project.branch} />}
 
           <Pill
             className="h-6 px-1.5 text-[11px]"

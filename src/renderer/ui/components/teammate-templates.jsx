@@ -13,16 +13,20 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { getTeammatesVersion, openEditor, subscribeTeammates, teammatesState } from '../shell/teammates-store';
+import { isEveryday } from '@/lib/use-for';
 import { cn } from '@/lib/utils';
-import { CATEGORIES, STARTERS, TEMPLATES, freeName } from '../../../shared/teammate-templates.js';
+import { useSettings } from '../useSettings';
+import { CATEGORIES, EVERYDAY_STARTERS, STARTERS, TEMPLATES, freeName } from '../../../shared/teammate-templates.js';
 import { normalizeSchedule, sentence } from '../../../shared/routine.js';
 import { hexOf } from '../../../shared/teammate.js';
 
 export function TemplateGallery({ picked = null, onPick, compact = false, className }) {
+  const { settings } = useSettings();
+  const starters = isEveryday(settings) ? EVERYDAY_STARTERS : STARTERS;
   if (compact) {
     return (
       <div role="radiogroup" aria-label="Start from" data-slot="template-gallery" data-compact="" className={cn('flex flex-wrap gap-1.5', className)}>
-        {STARTERS.map((t) => {
+        {starters.map((t) => {
           const on = picked === t.id;
           return (
             <button
@@ -51,7 +55,7 @@ export function TemplateGallery({ picked = null, onPick, compact = false, classN
   }
   return (
     <div role="radiogroup" aria-label="Start from" data-slot="template-gallery" className={cn('grid grid-cols-3 gap-2.5', className)}>
-      {STARTERS.map((t) => {
+      {starters.map((t) => {
         const on = picked === t.id;
         return (
           <button
