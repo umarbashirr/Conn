@@ -72,9 +72,9 @@ function StateMarks({ state, own = false, bot = false }) {
   );
 }
 
-/* `lead` puts a small crown on the top corner, opposite the failed dot: in
-   the list the Lead chip would take the room the name needs, so the face
-   carries it instead. `ring` draws a resting ring in the teammate's own
+/* `lead` puts a small crown at the left foot, clear of the ears and the
+   failed dot: in the list the Lead chip would take the room the name needs,
+   so the face carries it instead. `ring` draws a resting ring in the teammate's own
    colour while no state ring is up (Home's cards), round an initials tile
    only: a bot at rest already looks like someone. Round a bot big enough for
    its feet the rings are circles. `lively` lets the bot hop and walk; it
@@ -100,7 +100,7 @@ export function TeammateAvatar({ teammate, size = 32, state = 'idle', lead = fal
       {lead && (
         <span
           data-slot="lead-badge"
-          className="absolute -top-[4px] -right-[4px] grid place-items-center rounded-full bg-sheet text-fg-2 shadow-[0_1px_2px_rgb(0_0_0/.25)] ring-2 ring-sidebar"
+          className="absolute -bottom-[4px] -left-[4px] grid place-items-center rounded-full bg-sheet text-fg-2 shadow-[0_1px_2px_rgb(0_0_0/.25)] ring-2 ring-sidebar"
           style={{ width: Math.max(14, Math.round(size * 0.4)), height: Math.max(14, Math.round(size * 0.4)) }}>
           <CrownIcon className="size-[62%]" strokeWidth={2.2} />
         </span>

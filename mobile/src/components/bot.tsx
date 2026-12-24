@@ -1,49 +1,24 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, View } from 'react-native';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, Ellipse, G, Image, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useLoop, useReducedMotion } from '../motion';
+import { BODIES, RENDER, WORN, partsOf, type WornPart } from '../../../src/shared/bot-bodies.js';
 import { alpha, mix, zinc } from '../theme/zinc';
+import { LIGHT } from './bot-light';
 
-/* A teammate as a little bot, ported from the desktop's
-   src/renderer/ui/components/teammate-bot.jsx: a body in its colour shaped
-   by its mark (twelve marks, twelve bodies), two eyes and an antenna,
-   floating over its shadow, with no arms or legs. It may wear its props (a
-   tie, a beret), so a team reads as an office. What it is doing sets its
-   pose: swaying with its eyes up and a thought bubble while it works; a "?"
-   and a hop now and then while it waits on you; a grey droop and a bead of
-   sweat when its last run failed. A run that ends well, working back to
-   idle, is cheered once: happy eyes, a jump and confetti. Reduced motion
-   gets the pose without the movement. */
+/* A teammate as a little bot, the same characters as the desktop's
+   src/renderer/ui/components/teammate-bot.jsx: a soft 3D body in its colour
+   shaped by its mark (twelve marks, twelve characters), two eyes and an
+   antenna, on two small feet. The outlines come from src/shared, filled here
+   with the teammate's colour, and over them lies a picture of the light on
+   that shape. It may wear its props (a tie, a beret), so a team reads as an
+   office. What it is doing sets its pose: swaying with its eyes up and a
+   thought bubble while it works; a "?" and a hop now and then while it waits
+   on you; a grey droop and a bead of sweat when its last run failed. A run
+   that ends well, working back to idle, is cheered once: happy eyes, a jump
+   and confetti. Reduced motion gets the pose without the movement. */
 
-function scallop(cx: number, cy: number, r: number, bump: number, n: number): string {
-  const at = (a: number, rr: number) => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)].map((v) => v.toFixed(2)).join(' ');
-  const step = (Math.PI * 2) / n;
-  let d = `M${at(-Math.PI / 2, r)}`;
-  for (let i = 0; i < n; i++) {
-    const a = -Math.PI / 2 + i * step;
-    d += `Q${at(a + step / 2, r + bump)} ${at(a + step, r)}`;
-  }
-  return `${d}Z`;
-}
-
-type Body = { readonly d: string; readonly top: number; readonly rot?: number };
-
-const BODIES: Readonly<Record<string, Body>> = {
-  ring: { d: 'M32 7a26.5 26.5 0 1 1 0 53a26.5 26.5 0 1 1 0-53Z', top: 7 },
-  halfdisc: { d: 'M6 38C6 20 17 8 32 8s26 12 26 30v12c0 7-4 10-11 10H17c-7 0-11-3-11-10Z', top: 8 },
-  bars: { d: 'M13 26c0-12 8-20 19-20s19 8 19 20v14c0 12-8 20-19 20s-19-8-19-20Z', top: 6 },
-  dots: { d: 'M7 30C7 12 14 6 32 6s25 6 25 24v6c0 18-7 24-25 24S7 54 7 36Z', top: 6 },
-  wave: { d: 'M11 22C15 8 42 4 52 16c8 10 5 20 4 30-1 10-10 16-24 15C16 60 6 50 8 38c1-6 1-11 3-16Z', top: 9 },
-  chevron: { d: 'M5 27C5 13 17 7 32 7s27 6 27 20c0 17-12 33-27 33S5 44 5 27Z', top: 7 },
-  cross: { d: 'M32 6c8 0 13 6 13 12 7-1 13 5 13 13s-5 13-12 13c0 8-6 16-14 16s-14-7-14-14c-8 1-13-6-13-13s6-13 14-13c0-7 5-14 13-14Z', top: 6 },
-  diamond: { d: 'M27 7.5a7 7 0 0 1 10 0l19.5 19.5a7 7 0 0 1 0 10L37 56.5a7 7 0 0 1-10 0L7.5 37a7 7 0 0 1 0-10Z', top: 6 },
-  arcs: { d: 'M4 34c0-12 10-20 28-20s28 8 28 20v6c0 12-10 20-28 20S4 52 4 40Z', top: 14 },
-  slash: { d: 'M13 26c0-12 8-20 19-20s19 8 19 20v14c0 12-8 20-19 20s-19-8-19-20Z', top: 6, rot: 12 },
-  sun: { d: scallop(32, 33, 23, 6, 10), top: 5 },
-  stack: { d: 'M8 16c0-5 3-8 8-8h32c5 0 8 3 8 8v34c0 7-4 10-10 10H18c-6 0-10-3-10-10Z', top: 8 },
-};
-
-export const BOT_MARKS = Object.keys(BODIES);
+export const BOT_MARKS = Object.keys(BODIES).filter((m) => m !== 'guide');
 
 // The desktop's twelve colours (src/shared/teammate.js COLORS).
 export const BOT_COLORS: Readonly<Record<string, string>> = {
@@ -70,7 +45,7 @@ export type BotPose = 'idle' | 'working' | 'waiting' | 'failed';
 
 const MOUTHS: Readonly<Record<BotPose, string>> = {
   idle: 'M28 42.5q4 3.6 8 0',
-  working: 'M29.5 43.5q2.5-1.2 5 0',
+  working: 'M29.8 42.8q2.6 1.7 4.8-.5',
   waiting: 'M30.4 42.6a1.6 1.9 0 1 0 3.2 0a1.6 1.9 0 1 0-3.2 0',
   failed: 'M28.5 45q3.5-3 7 0',
 };
@@ -90,69 +65,37 @@ const TILE = { x: 0, y: 1, w: 64 };
 const HEAD = new Set(['headset', 'beret', 'hardhat', 'cap', 'crown']);
 const CONFETTI = ['#f2555a', '#f2b33d', '#34c779', '#4f8cff', '#f0629c', '#9b7bff', '#22b8b0', '#f2b33d'];
 
-// What it wears, in the 64 frame, over the face (shared/teammate.js PROPS).
-function Prop({ id, hex }: { id: string; hex: string }) {
-  switch (id) {
-    case 'tie':
-      return (
-        <G>
-          <Path d="M27 49l5 2.5 5-2.5-1.5 3.5h-7Z" fill="#fff" fillOpacity={0.9} />
-          <Path d="M30.4 51.5h3.2l1 2-1.2 6-1.4 1.6-1.4-1.6-1.2-6Z" fill={mix(hex, '#000000', 0.45)} />
-        </G>
-      );
-    case 'bowtie':
-      return (
-        <G>
-          <Path d="M32 52l-6-3v6Zm0 0l6-3v6Z" fill="#e8475a" />
-          <Circle cx="32" cy="52" r="1.6" fill="#b8293a" />
-        </G>
-      );
-    case 'glasses':
-      return (
-        <G fill="none" stroke={INK} strokeWidth={1.8}>
-          <Circle cx="24" cy="30" r="7.4" />
-          <Circle cx="40" cy="30" r="7.4" />
-          <Path d="M31.4 29.5q.6-1.4 1.2 0M16.6 29l-5-2M47.4 29l5-2" />
-        </G>
-      );
-    case 'headset':
-      return (
-        <G>
-          <Path d="M7 31C7 12 57 12 57 31" fill="none" stroke="#2c2c34" strokeWidth={3.2} />
-          <Rect x="2.5" y="25" width="8" height="13" rx="4" fill="#2c2c34" />
-          <Rect x="53.5" y="25" width="8" height="13" rx="4" fill="#2c2c34" />
-          <Path d="M8 37q2 9 14 8" fill="none" stroke="#2c2c34" strokeWidth={2} />
-          <Circle cx="23" cy="45" r="2.2" fill="#2c2c34" />
-        </G>
-      );
-    case 'beret':
-      return (
-        <G>
-          <Ellipse cx="27" cy="7" rx="17" ry="6.5" fill="#d64550" transform="rotate(-12 27 7)" />
-          <Circle cx="25" cy="0.5" r="2" fill="#d64550" />
-        </G>
-      );
-    case 'hardhat':
-      return (
-        <G>
-          <Path d="M13 14C13 1 51 1 51 14Z" fill="#f5c232" />
-          <Rect x="8" y="12" width="48" height="5" rx="2.5" fill="#e0a91c" />
-          <Rect x="30" y="0" width="4" height="13" rx="2" fill="#e0a91c" />
-        </G>
-      );
-    case 'cap':
-      return (
-        <G>
-          <Path d="M50 13h11q-1-5-11-5Z" fill={mix(hex, '#000000', 0.5)} stroke="rgba(255,255,255,0.28)" strokeWidth={1} />
-          <Path d="M12 13C12 -4 52 -4 52 13Z" fill={mix(hex, '#000000', 0.62)} stroke="rgba(255,255,255,0.28)" strokeWidth={1} />
-          <Circle cx="32" cy="-3.5" r="2" fill={mix(hex, '#000000', 0.5)} stroke="rgba(255,255,255,0.28)" strokeWidth={1} />
-        </G>
-      );
-    case 'crown':
-      return <Path d="M20 12l2-10 6 6 4-8 4 8 6-6 2 10Z" fill="#f2c23d" stroke="#d29a12" strokeWidth={1} />;
-    default:
-      return null;
-  }
+// The light on a body or a worn thing, over it.
+const Light = ({ of }: { of: string }) => (
+  <Image href={LIGHT[of]} x={RENDER.x} y={RENDER.y} width={RENDER.size} height={RENDER.size} />
+);
+
+// A worn part in the teammate's own colour: the desktop's index.css.
+function tinted(cls: string, hex: string): string {
+  if (cls.includes('knot')) return mix(hex, '#14141c', 0.54);
+  if (cls.includes('ink')) return mix(hex, '#14141c', 0.42);
+  if (cls.includes('brim')) return mix(hex, '#000000', 0.5);
+  if (cls.includes('cap')) return mix(hex, '#000000', 0.66);
+  return mix(hex, '#ffffff', 0.8);
+}
+
+// One worn thing: its parts in their colours, then the light on them.
+function Worn({ id, hex, fill }: { id: string; hex: string; fill?: string }) {
+  return (
+    <G>
+      {WORN[id].map((p: WornPart, i: number) => (
+        <Path
+          key={i}
+          d={p.d}
+          fill={p.stroke ? 'none' : fill ?? (p.cls ? tinted(p.cls, hex) : p.fill)}
+          stroke={p.stroke}
+          strokeWidth={p.width}
+          strokeLinecap="round"
+        />
+      ))}
+      <Light of={id} />
+    </G>
+  );
 }
 
 export function Bot({ mark, color, props, size = 40, pose = 'idle', still = false }: {
@@ -169,10 +112,12 @@ export function Bot({ mark, color, props, size = 40, pose = 'idle', still = fals
   const failed = pose === 'failed';
   // Failed is the same colour, greyed.
   const hex = failed ? mix(base, '#8a8a96', 0.55) : base;
-  const body = BODIES[mark] ?? BODIES.ring;
+  const shape = BODIES[mark] ? mark : 'ring';
+  const body = BODIES[shape];
+  const parts = useMemo(() => partsOf(BODIES[shape]), [shape]);
   const working = pose === 'working';
   const waiting = pose === 'waiting';
-  const worn = (props ?? []).filter((p) => p !== '');
+  const worn = (props ?? []).filter((p) => p !== 'bulb' && WORN[p]);
   const hat = worn.some((p) => HEAD.has(p));
 
   // Working back to idle cheers once.
@@ -196,10 +141,7 @@ export function Bot({ mark, color, props, size = 40, pose = 'idle', still = fals
   const sway = useLoop(2400, working && !still, 'bounce');
   const hopLoop = useLoop(2800, waiting && !still);
   const shade = useMemo(() => ({
-    light: mix(hex, '#ffffff', 0.66),
-    dark: mix(hex, '#000000', 0.8),
     stem: mix(hex, '#000000', 0.72),
-    bulb: mix(hex, '#ffffff', 0.8),
     dot: mix(hex, '#000000', 0.7),
   }), [hex]);
   const lean = body.rot ? `rotate(${body.rot} 32 34)` : undefined;
@@ -228,7 +170,7 @@ export function Bot({ mark, color, props, size = 40, pose = 'idle', still = fals
     >
       <Svg width={canvas.width} height={canvas.height} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`} style={canvas}>
         {/* Under a small face in a list the shadow reads as a stray line. */}
-        {size >= 56 ? <Ellipse cx="32" cy="66" rx="17" ry="2.4" fill={alpha(zinc.fg, 0.13)} /> : null}
+        {size >= 56 ? <Ellipse cx="32" cy="65.5" rx="19" ry="2.4" fill={alpha(zinc.fg, 0.13)} /> : null}
         {cheering ? CONFETTI.map((c, i) => (
           <Rect key={i} x={-6 + i * 10} y={-10 + (i % 3) * 14} width="3.5" height="5" rx="1" fill={c} transform={`rotate(${i * 40} ${-4 + i * 10} ${-8 + (i % 3) * 14})`} />
         )) : null}
@@ -236,33 +178,36 @@ export function Bot({ mark, color, props, size = 40, pose = 'idle', still = fals
       <Animated.View style={{ width: size, height: size, transform: [{ translateY: lift }, { rotate: working && !still ? rotate : '0deg' }] }}>
         <Svg width={canvas.width} height={canvas.height} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.w}`} style={canvas}>
           <Defs>
-            <LinearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={shade.light} />
-              <Stop offset="0.55" stopColor={hex} />
-              <Stop offset="1" stopColor={shade.dark} />
-            </LinearGradient>
+            <ClipPath id={`b${id}`}>{parts.map((d, i) => <Path key={i} d={d} transform={lean} />)}</ClipPath>
+            <RadialGradient id={`w${id}`} cx="0.4" cy="0.3" r="0.8">
+              <Stop offset="0.5" stopColor="#ffffff" />
+              <Stop offset="1" stopColor="#c3c8d8" />
+            </RadialGradient>
+            <RadialGradient id={`p${id}`} cx="0.5" cy="0.85" r="0.8">
+              <Stop offset="0" stopColor="#4c4c5e" />
+              <Stop offset="0.7" stopColor="#15151b" />
+            </RadialGradient>
           </Defs>
           <G transform={droop}>
             {hat ? null : (
               <G transform={failed ? 'rotate(34 32 12)' : undefined}>
                 <Path d={`M32 ${body.top + 4}V-4`} stroke={shade.stem} strokeWidth={2.6} strokeLinecap="round" fill="none" />
-                <Circle cx="32" cy="-6" r="3.8" fill={cheering ? '#ffe27a' : shade.bulb} />
+                <Worn id="bulb" hex={hex} fill={cheering ? '#ffe27a' : undefined} />
               </G>
             )}
-            <G transform={lean}>
-              <Path d={body.d} fill={`url(#g${id})`} />
-              <Path d={body.d} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth={1.2} />
-            </G>
+            {parts.map((d, i) => <Path key={i} d={d} transform={lean} fill={hex} />)}
+            <G clipPath={`url(#b${id})`}><Light of={shape} /></G>
             {cheering ? (
               <Path d="M19.5 31q4.5-5.5 9 0M35.5 31q4.5-5.5 9 0" stroke={INK} strokeWidth={2.6} strokeLinecap="round" fill="none" />
             ) : [24, 40].map((x) => (
               <G key={x} transform={`translate(${x} 30)`}>
-                <Ellipse rx="5.6" ry="6.6" fill="#fff" />
+                <Ellipse rx="6.2" ry="7.2" fill={`url(#w${id})`} />
                 <G transform={`translate(${px} ${py})`}>
-                  <Circle r="3.3" fill={INK} />
-                  <Circle cx={3.3 * 0.38} cy={-3.3 * 0.45} r={3.3 * 0.34} fill="#fff" />
+                  <Circle r="4.2" fill={`url(#p${id})`} />
+                  <Circle cx={1.5} cy={-1.95} r={1.45} fill="#fff" />
+                  <Circle cx={-1.6} cy={1.9} r={0.67} fill="#fff" fillOpacity={0.7} />
                 </G>
-                {failed ? <Path d="M-7 -4.4L7 -7.2V-9H-7Z" fill={mix(hex, '#ffffff', 0.88)} /> : null}
+                {failed ? <Path d="M-7.2 -3.6L7.2 -5.6V-9H-7.2Z" fill={mix(hex, '#ffffff', 0.88)} /> : null}
               </G>
             ))}
             <Ellipse cx="15.5" cy="40" rx="3.6" ry="2.2" fill="#ff7d9b" opacity={cheering ? 0.7 : 0.4} />
@@ -279,7 +224,12 @@ export function Bot({ mark, color, props, size = 40, pose = 'idle', still = fals
                 strokeLinejoin="round"
               />
             )}
-            {worn.map((p) => <Prop key={p} id={p} hex={hex} />)}
+            {worn.map((p) => (
+              // A hat sits lower on a body whose crown is lower.
+              <G key={p} transform={HEAD.has(p) && p !== 'headset' && body.top > 8 ? `translate(0 ${body.top - 8})` : undefined}>
+                <Worn id={p} hex={hex} />
+              </G>
+            ))}
           </G>
         </Svg>
       </Animated.View>

@@ -662,19 +662,19 @@
 .tm-bot-shadow { fill: hsl(var(--fg) / .13); transform-box: fill-box; transform-origin: center; }
 .tm-bot-body { transition: filter .3s; }
 .tm-bot-antenna { transform-origin: 32px 12px; transition: rotate .3s; }
-.tm-bot-antenna path { stroke: color-mix(in oklab, var(--c) 72%, black); stroke-width: 2.6; stroke-linecap: round; fill: none; }
+.tm-bot-antenna > path { stroke: color-mix(in oklab, var(--c) 72%, black); stroke-width: 2.6; stroke-linecap: round; fill: none; }
 .tm-bot-bulb { fill: color-mix(in oklab, var(--c) 80%, white); transform-box: fill-box; transform-origin: center; }
-.tm-bot-rim { fill: none; stroke: rgb(255 255 255 / .16); stroke-width: 1.2; }
 .tm-bot .tm-bot-eyes { transform-box: fill-box; transform-origin: center; }
 .tm-bot-pupil { transition: translate .25s ease; }
 .tm-bot-face { transition: translate .25s ease; }
 .tm-bot-cheek { fill: #ff7d9b; opacity: .4; }
 .tm-bot-mouth { fill: none; stroke: #1c1c22; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tm-bot-mouth-o { fill: #1c1c22; }
-.tm-bot-ink-dark { fill: color-mix(in oklab, var(--c) 45%, black); }
-/* The cap is the bot's own colour, darker, with a light rim so a dark
-   teammate's cap still shows on the dark theme. */
-.tm-bot-cap { fill: color-mix(in oklab, var(--c) 62%, black); stroke: rgb(255 255 255 / .28); stroke-width: 1; }
+/* The tie: the bot's own colour, far enough down to stand off its body. */
+.tm-bot-ink { fill: color-mix(in oklab, var(--c) 42%, #14141c); }
+.tm-bot-ink-knot { fill: color-mix(in oklab, var(--c) 54%, #14141c); }
+/* The cap is the bot's own colour, darker. */
+.tm-bot-cap { fill: color-mix(in oklab, var(--c) 66%, black); }
 .tm-bot-cap-brim { fill: color-mix(in oklab, var(--c) 50%, black); }
 .tm-bot-lid { fill: color-mix(in oklab, var(--c) 88%, white); opacity: 0; }
 .tm-bot-happy { fill: none; stroke: #1c1c22; stroke-width: 2.6; stroke-linecap: round; opacity: 0; }

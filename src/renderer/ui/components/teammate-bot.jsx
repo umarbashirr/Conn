@@ -1,9 +1,14 @@
 /* A teammate as a little bot: a body in its colour, shaped by its mark (the
-   twelve marks are twelve bodies), two eyes that look about and an antenna,
-   floating over its shadow. No arms or legs: the face, the way the body moves
-   and a few marks around it say everything. It may wear its props (a tie, a
-   beret: shared/teammate.js PROPS), so a team reads as an office. Conn's own
-   drawing.
+   twelve marks are twelve characters: a bear, a cat, a little screen), two
+   eyes that look about and an antenna, on two small feet. It has no arms: the
+   face, the way the body moves and a few marks around it say everything. It
+   may wear its props (a tie, a beret: shared/teammate.js PROPS), so a team
+   reads as an office. Conn's own design.
+
+   The bodies are soft 3D toys. Their outlines (shared/bot-bodies.js) are filled
+   here with the teammate's colour, and over them lies a picture of the light
+   on that shape, rendered in Blender by scripts/mascots with no colour of its
+   own, so any colour works. The face is drawn live on top, so it can move.
 
    `lively` faces (the Profile, an empty chat, Home's cards, the editor,
    onboarding) live a little: every few seconds, while the window is in
@@ -23,104 +28,36 @@
 import { useCallback, useEffect, useId, useRef } from 'react';
 
 import { cn } from '@/lib/utils';
+import { BODIES, RENDER, WORN, partsOf } from '../../../shared/bot-bodies.js';
 
-// The scalloped body, worked out once: bumps round a circle.
-function scallop(cx, cy, r, bump, n) {
-  const at = (a, rr) => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)].map((v) => v.toFixed(2)).join(' ');
-  const step = (Math.PI * 2) / n;
-  let d = `M${at(-Math.PI / 2, r)}`;
-  for (let i = 0; i < n; i++) {
-    const a = -Math.PI / 2 + i * step;
-    d += `Q${at(a + step / 2, r + bump)} ${at(a + step, r)}`;
-  }
-  return `${d}Z`;
-}
+// The light on each body and worn thing, by name. Asked for up front, so a
+// bot's first frame is not a flat one.
+const LIGHT = Object.fromEntries(Object.entries(import.meta.glob('../../../shared/bots/*.webp', { eager: true, query: '?url', import: 'default' }))
+  .map(([file, url]) => [file.replace(/^.*\/|\.webp$/g, ''), url]));
+if (typeof Image === 'function') for (const url of Object.values(LIGHT)) new Image().src = url;
+const Light = ({ of }) => <image href={LIGHT[of]} x={RENDER.x} y={RENDER.y} width={RENDER.size} height={RENDER.size} />;
 
-/* Bodies in a 64 by 64 frame, face centred near (32, 32). `top` is where the
-   antenna leaves the body; `rot` leans the whole body. */
-const BODIES = {
-  ring: { d: 'M32 7a26.5 26.5 0 1 1 0 53a26.5 26.5 0 1 1 0-53Z', top: 7 },
-  halfdisc: { d: 'M6 38C6 20 17 8 32 8s26 12 26 30v12c0 7-4 10-11 10H17c-7 0-11-3-11-10Z', top: 8 },
-  bars: { d: 'M13 26c0-12 8-20 19-20s19 8 19 20v14c0 12-8 20-19 20s-19-8-19-20Z', top: 6 },
-  dots: { d: 'M7 30C7 12 14 6 32 6s25 6 25 24v6c0 18-7 24-25 24S7 54 7 36Z', top: 6 },
-  wave: { d: 'M11 22C15 8 42 4 52 16c8 10 5 20 4 30-1 10-10 16-24 15C16 60 6 50 8 38c1-6 1-11 3-16Z', top: 9 },
-  chevron: { d: 'M5 27C5 13 17 7 32 7s27 6 27 20c0 17-12 33-27 33S5 44 5 27Z', top: 7 },
-  cross: { d: 'M32 6c8 0 13 6 13 12 7-1 13 5 13 13s-5 13-12 13c0 8-6 16-14 16s-14-7-14-14c-8 1-13-6-13-13s6-13 14-13c0-7 5-14 13-14Z', top: 6 },
-  diamond: { d: 'M27 7.5a7 7 0 0 1 10 0l19.5 19.5a7 7 0 0 1 0 10L37 56.5a7 7 0 0 1-10 0L7.5 37a7 7 0 0 1 0-10Z', top: 6 },
-  arcs: { d: 'M4 34c0-12 10-20 28-20s28 8 28 20v6c0 12-10 20-28 20S4 52 4 40Z', top: 14 },
-  slash: { d: 'M13 26c0-12 8-20 19-20s19 8 19 20v14c0 12-8 20-19 20s-19-8-19-20Z', top: 6, rot: 12 },
-  sun: { d: scallop(32, 33, 23, 6, 10), top: 5 },
-  stack: { d: 'M8 16c0-5 3-8 8-8h32c5 0 8 3 8 8v34c0 7-4 10-10 10H18c-6 0-10-3-10-10Z', top: 8 },
-  // Conn's own bot, first-run setup's guide: a chat bubble, tail and all. Not
-  // one of the marks, so no teammate wears it.
-  guide: { d: 'M16 8h32c6 0 10 4 10 10v26c0 6-4 10-10 10h-1c1 3 3 6 6 8-5 0-10-2-13-8H16c-6 0-10-4-10-10V18c0-6 4-10 10-10Z', top: 8 },
-};
 export const BOT_MARKS = Object.keys(BODIES).filter((m) => m !== 'guide');
 
 const MOUTHS = {
   idle: 'M28 42.5q4 3.6 8 0',
-  working: 'M29.5 43.5q2.5-1.2 5 0',
+  working: 'M29.8 42.8q2.6 1.7 4.8-.5',
   waiting: 'M30.4 42.6a1.6 1.9 0 1 0 3.2 0a1.6 1.9 0 1 0-3.2 0',
   failed: 'M28.5 45q3.5-3 7 0',
 };
 
-/* What it wears, in the 64 frame, drawn over the face. A head prop stands in
-   for the antenna. */
-const PROPS = {
-  tie: (
-    <g className="tm-bot-prop">
-      <path d="M27 49l5 2.5 5-2.5-1.5 3.5h-7Z" fill="#fff" fillOpacity=".9" />
-      <path d="M30.4 51.5h3.2l1 2-1.2 6-1.4 1.6-1.4-1.6-1.2-6Z" className="tm-bot-ink-dark" />
+// One worn thing: its parts in their colours, then the light on them.
+function Worn({ id, className }) {
+  return (
+    <g className={cn('tm-bot-prop', className)}>
+      {WORN[id].map((p, i) => (
+        <path key={i} d={p.d} className={p.cls} fill={p.stroke ? 'none' : p.fill} stroke={p.stroke} strokeWidth={p.width} strokeLinecap="round" />
+      ))}
+      <Light of={id} />
     </g>
-  ),
-  bowtie: (
-    <g className="tm-bot-prop">
-      <path d="M32 52l-6-3v6Zm0 0l6-3v6Z" fill="#e8475a" />
-      <circle cx="32" cy="52" r="1.6" fill="#b8293a" />
-    </g>
-  ),
-  glasses: (
-    <g className="tm-bot-prop" fill="none" stroke="#1c1c22" strokeWidth="1.8">
-      <circle cx="24" cy="30" r="7.4" />
-      <circle cx="40" cy="30" r="7.4" />
-      <path d="M31.4 29.5q.6-1.4 1.2 0M16.6 29l-5-2M47.4 29l5-2" />
-    </g>
-  ),
-  headset: (
-    <g className="tm-bot-prop">
-      <path d="M7 31C7 12 57 12 57 31" fill="none" stroke="#2c2c34" strokeWidth="3.2" />
-      <rect x="2.5" y="25" width="8" height="13" rx="4" fill="#2c2c34" />
-      <rect x="53.5" y="25" width="8" height="13" rx="4" fill="#2c2c34" />
-      <path d="M8 37q2 9 14 8" fill="none" stroke="#2c2c34" strokeWidth="2" />
-      <circle cx="23" cy="45" r="2.2" fill="#2c2c34" />
-    </g>
-  ),
-  beret: (
-    <g className="tm-bot-prop">
-      <ellipse cx="27" cy="7" rx="17" ry="6.5" fill="#d64550" transform="rotate(-12 27 7)" />
-      <circle cx="25" cy="0.5" r="2" fill="#d64550" />
-    </g>
-  ),
-  hardhat: (
-    <g className="tm-bot-prop">
-      <path d="M13 14C13 1 51 1 51 14Z" fill="#f5c232" />
-      <rect x="8" y="12" width="48" height="5" rx="2.5" fill="#e0a91c" />
-      <rect x="30" y="0" width="4" height="13" rx="2" fill="#e0a91c" />
-    </g>
-  ),
-  cap: (
-    <g className="tm-bot-prop">
-      <path d="M50 13h11q-1-5-11-5Z" className="tm-bot-cap tm-bot-cap-brim" />
-      <path d="M12 13C12 -4 52 -4 52 13Z" className="tm-bot-cap" />
-      <circle cx="32" cy="-3.5" r="2" className="tm-bot-cap tm-bot-cap-brim" />
-    </g>
-  ),
-  crown: (
-    <g className="tm-bot-prop">
-      <path d="M20 12l2-10 6 6 4-8 4 8 6-6 2 10Z" fill="#f2c23d" stroke="#d29a12" strokeWidth="1" />
-    </g>
-  ),
-};
+  );
+}
+// A head prop stands in for the antenna.
 const HEAD = new Set(['headset', 'beret', 'hardhat', 'cap', 'crown']);
 const CONFETTI = ['#f2555a', '#f2b33d', '#34c779', '#4f8cff', '#f0629c', '#9b7bff', '#22b8b0', '#f2b33d'];
 
@@ -151,11 +88,13 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
   const id = useId().replace(/:/g, '');
   const ref = useRef(null);
   const timer = useRef(0);
-  const body = BODIES[mark] || BODIES.ring;
+  const shape = BODIES[mark] ? mark : 'ring';
+  const body = BODIES[shape];
+  const parts = partsOf(body);
   const showFull = full ?? true;
   const isLively = !still && (lively ?? size >= 56);
   const mood = MOUTHS[state] ? state : 'idle';
-  const worn = showFull && Array.isArray(props) ? props.filter((p) => PROPS[p]) : [];
+  const worn = showFull && Array.isArray(props) ? props.filter((p) => p !== 'bulb' && WORN[p]) : [];
   const hat = worn.some((p) => HEAD.has(p));
 
   // A cheer cuts into whatever idle move is on; any other move waits its turn.
@@ -207,7 +146,7 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
   // past the box (the svg does not clip), which is why rows that hold a face
   // leave it room above and beside.
   const view = showFull ? '0 1 64 64' : '0 0 64 64';
-  const eye = showFull ? { rx: 5.6, ry: 6.6, r: 3.3, y: 30 } : { rx: 6.6, ry: 7.8, r: 3.9, y: 30 };
+  const eye = showFull ? { rx: 6.2, ry: 7.2, r: 4.2, y: 30 } : { rx: 6.8, ry: 7.9, r: 4.6, y: 30 };
   const lean = body.rot ? `rotate(${body.rot} 32 34)` : undefined;
 
   return (
@@ -223,15 +162,19 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
       style={{ width: size, height: size, '--c': hex }}>
       <svg viewBox={view} width={size} height={size} overflow="visible" className="block">
         <defs>
-          <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" style={{ stopColor: 'color-mix(in oklab, var(--c) 66%, white)' }} />
-            <stop offset=".55" style={{ stopColor: 'var(--c)' }} />
-            <stop offset="1" style={{ stopColor: 'color-mix(in oklab, var(--c) 80%, black)' }} />
-          </linearGradient>
+          <clipPath id={`b${id}`}>{parts.map((d, i) => <path key={i} d={d} transform={lean} />)}</clipPath>
+          <radialGradient id={`w${id}`} cx=".4" cy=".3" r=".8">
+            <stop offset=".5" stopColor="#fff" />
+            <stop offset="1" stopColor="#c3c8d8" />
+          </radialGradient>
+          <radialGradient id={`p${id}`} cx=".5" cy=".85" r=".8">
+            <stop offset="0" stopColor="#4c4c5e" />
+            <stop offset=".7" stopColor="#15151b" />
+          </radialGradient>
         </defs>
         {/* Only a face that hops gets a shadow: under a still face in a list
             it reads as a stray line below the tile. */}
-        {showFull && isLively && <ellipse className="tm-bot-shadow" cx="32" cy="66" rx="17" ry="2.4" />}
+        {showFull && isLively && <ellipse className="tm-bot-shadow" cx="32" cy="65.5" rx="19" ry="2.4" />}
         {showFull && (
           <g className="tm-bot-confetti">
             {CONFETTI.map((c, i) => (
@@ -245,24 +188,25 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
               {showFull && !hat && (
                 <g className="tm-bot-antenna">
                   <path d={`M32 ${body.top + 4}V-4`} />
-                  <circle className="tm-bot-bulb" cx="32" cy="-6" r="3.8" />
+                  <Worn id="bulb" />
                 </g>
               )}
-              <g transform={lean} className="tm-bot-body">
-                <path d={body.d} fill={`url(#g${id})`} />
-                <path d={body.d} className="tm-bot-rim" />
+              <g className="tm-bot-body">
+                {parts.map((d, i) => <path key={i} d={d} transform={lean} fill="var(--c)" />)}
+                <g clipPath={`url(#b${id})`}><Light of={shape} /></g>
               </g>
               <g className="tm-bot-face">
                 <g className="tm-bot-eyes">
                   {[24, 40].map((x) => (
                     <g key={x} transform={`translate(${x} ${eye.y})`}>
-                      <ellipse rx={eye.rx} ry={eye.ry} fill="#fff" />
+                      <ellipse rx={eye.rx} ry={eye.ry} fill={`url(#w${id})`} />
                       <g className="tm-bot-pupil">
-                        <circle r={eye.r} fill="#1c1c22" />
-                        <circle cx={eye.r * 0.38} cy={-eye.r * 0.45} r={eye.r * 0.34} fill="#fff" />
+                        <circle r={eye.r} fill={`url(#p${id})`} />
+                        <circle cx={eye.r * 0.36} cy={-eye.r * 0.46} r={eye.r * 0.35} fill="#fff" />
+                        <circle cx={-eye.r * 0.38} cy={eye.r * 0.45} r={eye.r * 0.16} fill="#fff" fillOpacity=".7" />
                       </g>
                       {/* Heavy lids when its last run failed. */}
-                      {showFull && <path className="tm-bot-lid" d="M-7 -4.4L7 -7.2V-9H-7Z" />}
+                      {showFull && <path className="tm-bot-lid" d="M-7.2 -3.6L7.2 -5.6V-9H-7.2Z" />}
                     </g>
                   ))}
                 </g>
@@ -273,7 +217,10 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
                     <ellipse cx="48.5" cy="40" rx="3.6" ry="2.2" className="tm-bot-cheek" />
                     <path d={MOUTHS[mood]} className={cn('tm-bot-mouth', mood === 'waiting' && 'tm-bot-mouth-o')} />
                     <path className="tm-bot-grin" d="M26 40.5q6 8 12 0Z" />
-                    {worn.map((p) => <g key={p}>{PROPS[p]}</g>)}
+                    {worn.map((p) => (
+                      // A hat sits lower on a body whose crown is lower.
+                      <g key={p} transform={HEAD.has(p) && p !== 'headset' && body.top > 8 ? `translate(0 ${body.top - 8})` : undefined}><Worn id={p} /></g>
+                    ))}
                   </>
                 )}
               </g>
