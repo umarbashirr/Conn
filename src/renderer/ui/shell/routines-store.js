@@ -23,6 +23,11 @@ const state = {
   // scheduler's clock is in, and follows it across midnight on Saturday.
   weekFollows: true,
   history: { runs: [], more: false, filter: 'all', loading: false, seen: false },
+  /* What Home draws, apart from the Schedule page's own week and History
+     filter, which the page is free to move while Home is under it: the newest
+     runs of every kind, and routines:list for the seven days from today. */
+  recent: null,
+  ahead: null,
   // { teammate, routine } while the routine dialog is up, else null.
   dialog: null,
   editor: null,
@@ -114,6 +119,25 @@ export async function loadHistory({ filter = state.history.filter, older = false
   changed();
 }
 
+let homeAsk = 0;
+export async function loadHomeRuns() {
+  if (!conn()?.routines) return;
+  const ask = ++homeAsk;
+  const from = new Date();
+  from.setHours(0, 0, 0, 0);
+  const to = new Date(from);
+  to.setDate(to.getDate() + 7);
+  const [recent, ahead] = await Promise.all([
+    conn().routines.history({ filter: 'all' }).catch(() => null),
+    conn().routines.list({ from: from.getTime(), to: to.getTime() }).catch(() => null),
+  ]);
+  // A slower, older answer never replaces a newer one.
+  if (ask !== homeAsk) return;
+  if (recent?.runs) state.recent = recent.runs;
+  if (ahead && !ahead.error) state.ahead = ahead;
+  changed();
+}
+
 let refreshTimer = null;
 function refreshSoon() {
   clearTimeout(refreshTimer);
@@ -121,6 +145,7 @@ function refreshSoon() {
     loadRoutines();
     // History is kept fresh once something has asked for it (the page).
     if (state.history.seen) loadHistory({ older: false });
+    if (state.recent) loadHomeRuns();
   }, 120);
 }
 

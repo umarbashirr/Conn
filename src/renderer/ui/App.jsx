@@ -642,6 +642,14 @@ export default function App() {
       newChat: (dir) => { showChat(); return agent.reset(dir); },
       // A new conversation with a teammate, from the rail or the editor.
       startTeammate: (tm) => { showChat(); return agent.startTeammate(tm); },
+      /* Work handed to a teammate from Home: a new conversation in the
+         background, so the person stays where they are. Answers its key, or
+         null when the teammate's folder could not be opened. */
+      assign: async (tm, words) => {
+        const started = await agent.startTeammate(tm, { background: true });
+        if (started) agent.sendTo(started, words)?.catch?.((e) => toast(`Could not send that to ${tm.name}`, e.message));
+        return started;
+      },
       // A new chat owes the rollover packet of a kept chat (phase 5b).
       owePacket: (key, packet) => agent.owePacket?.(key, packet),
       // The folder changed under us, so every chat here goes with it.

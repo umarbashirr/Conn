@@ -30,14 +30,14 @@ import { statusTone, teammateStatus } from '../shell/teammate-status.js';
 /* The status line on its own, as the card draws it (the list's row draws the
    same status in its own row). A result carries when it was said, at the
    end, where the eye looks for it. */
-export function TeammateStatusLine({ status, className, withTime = true }) {
+export function TeammateStatusLine({ status, className, withTime = true, twoLines = false }) {
   return (
     <span className={cn('flex min-w-0 items-baseline gap-1.5', className)}>
       <span
         data-slot="teammate-status"
         data-kind={status.kind}
         data-team-line={status.team}
-        className={cn('min-w-0 flex-1 truncate', statusTone(status))}>
+        className={cn('min-w-0 flex-1', twoLines ? 'line-clamp-2' : 'truncate', statusTone(status))}>
         {status.line}
       </span>
       {withTime && status.kind === 'result' && status.at > 0 && (
@@ -166,7 +166,7 @@ export function TeammateCard({ teammate, className }) {
         <CardMenu teammate={teammate} open={menu} onOpenChange={setMenu} />
       </div>
 
-      <TeammateStatusLine status={status} className="text-[13px]" />
+      <TeammateStatusLine status={status} twoLines className="min-h-[2lh] flex-1 text-[13px] leading-snug" />
 
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-line border-t pt-2.5">
         {status.next ? (

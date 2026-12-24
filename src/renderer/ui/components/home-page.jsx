@@ -1,9 +1,11 @@
 /* Home: the whole team at a glance (UI pass, audit items 11 and 12).
 
    Teammates are bots that work on their own, so the first thing to see is
-   the team, not a chat: what waits on you, from every teammate, answerable
-   here where the card allows it; one card per teammate saying what it is
-   doing; what runs next; and what the team finished lately.
+   the team, not a chat: a box to give any of them something to do; what waits
+   on you, from every teammate, answerable here where the card allows it, and
+   routines that failed or were missed; one card per teammate saying what it
+   is doing; what the team finished, day by day; and beside that the week
+   ahead and what each one used.
 
    It takes the chat's place with the list left up,
    and Escape goes back to the chats. Every number on it comes from the
@@ -11,38 +13,39 @@
    the list and the Schedule page never disagree. */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  CheckIcon, CircleAlertIcon, CircleHelpIcon, CirclePauseIcon, PlayIcon, PlusIcon, RepeatIcon, UserRoundPlusIcon, UsersRoundIcon,
-  XIcon, ZapIcon,
+  CheckIcon, CircleAlertIcon, CircleHelpIcon, CirclePauseIcon, CircleXIcon, ClockAlertIcon, MessageSquareIcon, PlayIcon, RepeatIcon,
+  UserRoundPlusIcon, UsersRoundIcon, XIcon, ZapIcon,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Group, PAGE_COLUMN, PageHead, PageTop } from '@/components/page';
+import { HomeActivity } from '@/components/home-activity';
+import { HomeAsk } from '@/components/home-ask';
+import { HomeSchedule } from '@/components/home-schedule';
+import { HomeUsage } from '@/components/home-usage';
+import { PAGE_COLUMN, PageHead, PageTop } from '@/components/page';
 import { TeammateAvatar, tintStyle } from '@/components/teammate-avatar';
 import { TeammateCard } from '@/components/teammate-card';
-import { comingUp, countdown, recentlyDone } from '@/lib/home';
+import { daysAhead, greeting, troubles } from '@/lib/home';
 import { cn } from '@/lib/utils';
-import { openTeammate } from '../shell/Rail.jsx';
 import { setPage } from '../shell/page-store';
-import { getRailVersion, relative, subscribeRail, teammateChats, teammateLatest } from '../shell/rail-store';
-import { getRecallVersion, loadToday, startRecall, subscribeRecall } from '../shell/recall-store.js';
+import { getRailVersion, relative, subscribeRail } from '../shell/rail-store';
+import { getRecallVersion, loadToday, loadUsage, startRecall, subscribeRecall } from '../shell/recall-store.js';
 import {
-  getRoutinesVersion, loadHistory, loadRoutines, openRoutineDialog, routineById, routinesState, runNow, skipRun, startRoutines,
-  subscribeRoutines,
+  getRoutinesVersion, loadHomeRuns, loadRoutines, openRoutineDialog, routinesState, runNow, startRoutines, subscribeRoutines,
 } from '../shell/routines-store.js';
 import { decide as decideSkill, getSkillsVersion, openSkills, subscribeSkills } from '../shell/skills-store.js';
 import { getTeamVersion, loadTeam, subscribeTeam } from '../shell/team-store.js';
 import { openCard, openRun } from '../shell/team-jump';
 import { answerCard, getActionsVersion, loadActions, subscribeActions } from '../shell/actions-store.js';
 import { getWorkVersion, loadWork, subscribeWork } from '../shell/work-store.js';
-import { MessageSquareIcon } from 'lucide-react';
 import { needsNow, teammateStatus } from '../shell/teammate-status.js';
 import { getTeammatesVersion, openEditor, subscribeTeammates, teammateById, teammatesState } from '../shell/teammates-store.js';
-import { soon, zoneOf } from '../../../shared/routine.js';
 import { usePageEscape } from './page';
 
-// How often what it spent today is asked for again while Home is up.
-const SPEND_EVERY = 60 * 1000;
+// How often today's spend and the days ahead are asked for again while Home
+// is up.
+const EVERY = 60 * 1000;
 
 function useStores() {
   useSyncExternalStore(subscribeRail, getRailVersion, getRailVersion);
@@ -201,158 +204,90 @@ function NeedCard({ need: n }) {
   );
 }
 
-function NeedsStrip({ needs }) {
-  if (!needs.length) return null;
+// Run ids put away from Home, the newest hundred.
+const PUT_AWAY = 'conn.home.dismissed';
+function putAway() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(PUT_AWAY));
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    return [];
+  }
+}
+
+function troubleLine(x) {
+  if (x.off) return `Turned off after failing ${x.count} times in a row`;
+  if (x.kind === 'missed') return x.count > 1 ? `Missed its last ${x.count} runs. ${x.why || 'Conn was not running'}.` : `Missed. ${x.why || 'Conn was not running'}.`;
+  return `Failed. ${x.why || 'The run ended with an error.'}`;
+}
+
+/* A routine whose newest run failed or never happened: run it now, read what
+   went wrong, or put it away until it goes wrong again. */
+function TroubleCard({ trouble: x, onDismiss }) {
+  const [busy, setBusy] = useState(false);
+  const t = teammateById(x.teammate);
+  if (!t) return null;
+  const again = async () => {
+    setBusy(true);
+    await runNow(x.routine);
+    setBusy(false);
+  };
+  const Icon = x.kind === 'failed' ? CircleXIcon : ClockAlertIcon;
   return (
-    <Section label={<Label count={needs.length}>Needs you</Label>} slot="home-needs" className="[&>[data-slot]]:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
+    <div
+      data-slot="home-need"
+      data-need-kind={x.kind}
+      data-need={x.id}
+      style={tintStyle(t)}
+      className={cn('flex min-w-0 flex-col gap-2 rounded-[10px] border bg-sheet px-3.5 py-3', x.kind === 'failed' ? 'border-failed/40' : 'border-line')}>
+      <div className="flex min-w-0 items-center gap-2">
+        <TeammateAvatar teammate={t} size={22} />
+        <span className="min-w-0 truncate font-medium text-[13px]" title={x.name}>{x.name}</span>
+        <Icon className={cn('size-3.5 shrink-0', x.kind === 'failed' ? 'text-failed' : 'text-fg-3')} aria-hidden />
+        <span className="ml-auto shrink-0 text-[12px] text-fg-3 tabular-nums">{relative(x.at)}</span>
+      </div>
+      <p className="line-clamp-2 min-h-[2lh] text-[13px] text-fg-2 leading-snug" title={troubleLine(x)}>{troubleLine(x)}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button size="xs" variant="outline" className="rounded-full px-3" disabled={busy} data-home-again={x.routine} onClick={again}>
+          <PlayIcon />
+          Run now
+        </Button>
+        {x.kind === 'failed' && (x.run.chat || x.run.session) && (
+          <Button size="xs" variant="ghost" className="rounded-full px-3 text-fg-2" onClick={() => openRun(x.run)}>Open</Button>
+        )}
+        <Button size="xs" variant="ghost" className="rounded-full px-3 text-fg-2" data-home-dismiss={x.run.id} onClick={() => onDismiss(x.run.id)}>Dismiss</Button>
+      </div>
+    </div>
+  );
+}
+
+function NeedsStrip({ needs, wrong, onDismiss }) {
+  if (!needs.length && !wrong.length) return null;
+  return (
+    <Section
+      label={<Label count={needs.length + wrong.length}>{needs.length ? 'Needs you' : 'Worth a look'}</Label>}
+      slot="home-needs"
+      className="[&>[data-slot]]:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
       {needs.map((n) => <NeedCard key={n.id} need={n} />)}
+      {wrong.map((x) => <TroubleCard key={x.id} trouble={x} onDismiss={onDismiss} />)}
     </Section>
   );
 }
 
 // ---------------------------------------------------------------- team
 
+/* Three or more fill the row between them; one or two keep a card's width
+   rather than stretch across the page. */
 function Team({ team }) {
   return (
     <Section
       label={<Label count={team.length}>Team</Label>}
       slot="home-team"
-      className="[&>[data-slot]]:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]"
-      action={(
-        <Button size="xs" variant="ghost" className="h-6 rounded-full px-2 text-fg-2" onClick={() => openEditor()}>
-          <PlusIcon />
-          New teammate
-        </Button>
-      )}>
+      className={team.length > 2
+        ? '[&>[data-slot]]:grid-cols-[repeat(auto-fit,minmax(270px,1fr))]'
+        : '[&>[data-slot]]:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]'}>
       {team.map((t) => <TeammateCard key={t.id} teammate={t} />)}
     </Section>
-  );
-}
-
-// ---------------------------------------------------------------- coming up
-
-function ComingUp({ data }) {
-  const runs = comingUp(data, 5);
-  return (
-    <div data-slot="home-coming-up" className="min-w-0">
-    <Group
-      label="Coming up"
-      action={(
-        <Button size="xs" variant="ghost" className="h-6 rounded-full px-2 text-fg-2" onClick={() => window.connChat?.schedule?.(true)}>
-          Schedule
-        </Button>
-      )}>
-        {!data ? (
-          <p className="px-3.5 py-3 text-[13px] text-fg-3">Loading…</p>
-        ) : !runs.length ? (
-          <div className="flex items-center gap-3 px-3.5 py-3">
-            <p className="min-w-0 flex-1 text-[13px] text-fg-3">
-              {(data.routines || []).length ? 'No routine is on.' : 'No routines yet. A routine has a teammate do something at set times.'}
-            </p>
-            <Button size="xs" variant="outline" className="rounded-full px-3" onClick={() => openRoutineDialog({})}>
-              <PlusIcon />
-              New routine
-            </Button>
-          </div>
-        ) : runs.map((u) => {
-          const r = routineById(u.routine);
-          const t = teammateById(u.teammate);
-          return (
-            <div
-              key={`${u.routine}@${u.at}`}
-              data-slot="home-upcoming-run"
-              data-routine={u.routine}
-              data-at={u.at}
-              className="group/run flex min-w-0 items-center gap-2.5 px-3.5 py-2">
-              {t ? <TeammateAvatar teammate={t} size={24} /> : <RepeatIcon className="size-4 shrink-0 text-fg-3" />}
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className={cn('truncate text-[13px]', u.skipped && 'text-fg-3 line-through')}>{u.name}</span>
-                <span className="truncate text-[12px] text-fg-3 tabular-nums">
-                  {soon(u.at, data.now, { zone: zoneOf(r?.schedule?.timezone) })}
-                  {' · '}
-                  {u.skipped ? 'skipped' : countdown(u.at, data.now)}
-                  {t && ` · ${t.name}`}
-                </span>
-              </div>
-              <Button size="xs" variant="ghost" className="rounded-full px-2 text-fg-2" title={`Run ${u.name} now`} onClick={() => runNow(u.routine)}>
-                <PlayIcon />
-                Run now
-              </Button>
-              {u.skipped ? (
-                <Button size="xs" variant="ghost" className="rounded-full px-2 text-fg-2" onClick={() => skipRun(u.routine, u.at, true)}>
-                  Don't skip
-                </Button>
-              ) : (
-                <Button size="xs" variant="ghost" className="rounded-full px-2 text-fg-2" title="Skip this run only" onClick={() => skipRun(u.routine, u.at)}>
-                  Skip
-                </Button>
-              )}
-            </div>
-          );
-        })}
-    </Group>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- recently done
-
-// The rows recentlyDone reads: every teammate's chats here, and the newest
-// chat main knows of for one with none here.
-function teamChats(team) {
-  const out = [];
-  for (const t of team) {
-    const chats = teammateChats(t.id);
-    if (chats.length) {
-      for (const c of chats) out.push({ ...c, teammate: t.id });
-      continue;
-    }
-    const stored = teammateLatest(t.id);
-    if (stored?.at) out.push({ ...stored, teammate: t.id, key: null, id: stored.session || stored.id || `latest:${t.id}`, stored: true });
-  }
-  return out;
-}
-
-function openDone(d) {
-  if (d.kind === 'run') return openRun(d.run);
-  const t = teammateById(d.teammate);
-  if (d.chat.stored || !d.chat.project) return t ? openTeammate(t) : undefined;
-  return window.connChat?.open(d.chat);
-}
-
-function RecentlyDone({ team }) {
-  const done = recentlyDone({ chats: teamChats(team), runs: routinesState().history.runs || [] }, 8);
-  return (
-    <div data-slot="home-recent" className="min-w-0">
-    <Group label="Recently done">
-        {!done.length ? (
-          <p className="px-3.5 py-3 text-[13px] text-fg-3">Finished turns and routine results land here.</p>
-        ) : done.map((d) => {
-          const t = teammateById(d.teammate);
-          return (
-            <button
-              key={d.id}
-              type="button"
-              data-slot="home-recent-item"
-              data-kind={d.kind}
-              onClick={() => openDone(d)}
-              className="flex w-full min-w-0 items-center gap-2.5 px-3.5 py-2 text-left transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none">
-              {t && <TeammateAvatar teammate={t} size={24} />}
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
-                  {d.kind === 'run' && <RepeatIcon className="size-3 shrink-0 text-fg-3" aria-label="Routine" />}
-                  <span className="truncate">{d.title}</span>
-                  {d.state === 'failed' && <span className="shrink-0 text-[12px] text-failed">Failed</span>}
-                  {d.state === 'stopped' && <span className="shrink-0 text-[12px] text-fg-3">Stopped</span>}
-                </span>
-                {d.line && <span className="truncate text-[12px] text-fg-3">{d.line}</span>}
-              </div>
-              {d.at > 0 && <span className="shrink-0 text-[12px] text-fg-3 tabular-nums">{relative(d.at)}</span>}
-            </button>
-          );
-        })}
-    </Group>
-    </div>
   );
 }
 
@@ -373,7 +308,6 @@ function BuildYourTeam() {
           <UserRoundPlusIcon />
           New teammate
         </Button>
-        <p className="text-[12px] text-fg-3">Ready-made teammates to start from come later.</p>
       </EmptyContent>
     </Empty>
   );
@@ -381,36 +315,50 @@ function BuildYourTeam() {
 
 // ---------------------------------------------------------------- page
 
-// "3 teammates · 1 working · 2 need you": the head's one line.
-function summary(team, needs) {
-  const states = team.map((t) => teammateStatus(t).state);
-  const working = states.filter((s) => s === 'working').length;
+// "Thursday 24 December · 1 working · 2 need you · 3 runs left today": the
+// head's one line, only what there is.
+function summary(team, needs, wrong, data) {
+  const working = team.filter((t) => teammateStatus(t).state === 'working').length;
+  const failed = wrong.filter((x) => x.kind === 'failed').length;
+  const left = (daysAhead(data, 1)[0]?.runs || []).filter((r) => !r.run && !r.skipped && r.at >= data.now).length;
   return [
-    `${team.length} ${team.length === 1 ? 'teammate' : 'teammates'}`,
+    new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', ''),
     working && `${working} working`,
     needs.length && `${needs.length} ${needs.length === 1 ? 'needs' : 'need'} you`,
+    failed && `${failed} ${failed === 1 ? 'routine' : 'routines'} failed`,
+    left && `${left} ${left === 1 ? 'run' : 'runs'} left today`,
   ].filter(Boolean).join(' · ');
 }
 
 export function HomePage() {
   useStores();
   usePageEscape(() => setPage(null), '120px');
+  const [dismissed, setDismissed] = useState(putAway);
   const { list: team, loaded } = teammatesState();
-  const data = routinesState().data;
+  const { ahead, data: week, recent } = routinesState();
+  const data = ahead || week;
 
   useEffect(() => {
     startRoutines();
     loadRoutines();
-    loadHistory();
+    loadHomeRuns();
     loadTeam();
     loadActions();
     loadWork();
     startRecall();
     loadToday();
-    const spend = setInterval(loadToday, SPEND_EVERY);
-    return () => clearInterval(spend);
+    loadUsage();
+    const every = setInterval(() => { loadToday(); loadHomeRuns(); }, EVERY);
+    return () => clearInterval(every);
   }, []);
   const needs = needsNow();
+  const wrong = troubles({ runs: recent || [], routines: data?.routines || [], dismissed, now: data?.now || Date.now() })
+    .filter((x) => teammateById(x.teammate));
+  const dismiss = (id) => {
+    const next = [...putAway().filter((x) => x !== id), id].slice(-100);
+    localStorage.setItem(PUT_AWAY, JSON.stringify(next));
+    setDismissed(next);
+  };
   const empty = loaded && !team.length;
 
   return (
@@ -419,15 +367,15 @@ export function HomePage() {
         <PageTop />
         <PageHead
           className={cn(PAGE_COLUMN, 'pt-2')}
-          title="Home"
-          description={empty ? 'Your team, at a glance.' : loaded ? summary(team, needs) : 'Your team, at a glance.'}>
+          title={empty ? 'Home' : greeting(Date.now())}
+          description={loaded && !empty ? summary(team, needs, wrong, data) : 'Your team, at a glance.'}>
           {!empty && (
             <>
               <Button size="sm" variant="outline" className="rounded-full" onClick={() => openRoutineDialog({})}>
                 <RepeatIcon />
                 New routine
               </Button>
-              <Button size="sm" className="rounded-full" onClick={() => openEditor()}>
+              <Button size="sm" variant="outline" className="rounded-full" onClick={() => openEditor()}>
                 <UserRoundPlusIcon />
                 New teammate
               </Button>
@@ -440,13 +388,17 @@ export function HomePage() {
       ) : !loaded ? (
         <div className="flex flex-1 items-center justify-center text-[13px] text-fg-3">Loading…</div>
       ) : (
-        <div data-slot="home-body" className="min-h-0 flex-1 overflow-y-auto">
-          <div className={cn(PAGE_COLUMN, 'pb-16')}>
-            <NeedsStrip needs={needs} />
+        <div data-slot="home-body" className="@container/home min-h-0 flex-1 overflow-y-auto">
+          <div className={cn(PAGE_COLUMN, 'pb-10')}>
+            <HomeAsk team={team} />
+            <NeedsStrip needs={needs} wrong={wrong} onDismiss={dismiss} />
             <Team team={team} />
-            <div className="grid min-w-0 gap-x-5 lg:grid-cols-2">
-              <ComingUp data={data} />
-              <RecentlyDone team={team} />
+            <div className="grid min-w-0 items-start gap-x-5 @min-[820px]/home:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+              <HomeActivity team={team} />
+              <div className="min-w-0">
+                <HomeSchedule data={data} />
+                <HomeUsage team={team} />
+              </div>
             </div>
           </div>
         </div>
