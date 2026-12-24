@@ -6,9 +6,9 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const yaml = require('../shared/yaml');
 const shellEnv = require('./shell-env');
+const safeGit = require('./safe-git');
 
 const KINDS = ['allow', 'ask', 'deny'];
 
@@ -197,8 +197,8 @@ function nestedClaudeFolders(project) {
   if (nestedFolders.has(root)) return nestedFolders.get(root);
   const found = new Set();
   try {
-    const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude=node_modules/', '--exclude=.git/', '-z', '--', ':(glob)**/.claude/**'], {
-      cwd: root, encoding: 'utf8', timeout: 5000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+    const files = safeGit.namesSync(['ls-files', '--cached', '--others', '--exclude=node_modules/', '--exclude=.git/', '-z', '--', ':(glob)**/.claude/**'], {
+      cwd: root, encoding: 'utf8', timeout: 5000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
     });
     for (const file of files.split('\0')) {
       const parts = file.split('/');

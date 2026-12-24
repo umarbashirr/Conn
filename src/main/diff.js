@@ -12,12 +12,12 @@
 // Two calls answer the list: status for what changed, numstat for how much.
 // The patch for one file is fetched when that file is clicked, because a repo
 // mid-refactor can hold more diff than anyone wants sent over IPC at once.
-const { execFile } = require('child_process');
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 
 const { gitDir } = require('./git');
+const safeGit = require('./safe-git');
 
 const MAX_PATCH = 1024 * 1024;  // per file, before the renderer gets it
 const MAX_FILES = 500;          // rows in the list
@@ -25,25 +25,7 @@ const MAX_COUNTED = 300;        // untracked files whose lines are worth countin
 const MAX_NEW_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 15000;
 
-// GIT_OPTIONAL_LOCKS=0 keeps a status from taking the index lock. The pane
-// re-reads on a timer, and a background status that blocks the commit someone
-// is typing in the terminal would be its own kind of bug.
-function git(args, cwd) {
-  return new Promise((resolve) => {
-    execFile('git', args, {
-      cwd,
-      timeout: TIMEOUT_MS,
-      maxBuffer: 64 * 1024 * 1024,
-      windowsHide: true,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_CONFIG_NOSYSTEM: '0' },
-    }, (err, stdout, stderr) => resolve({
-      code: err ? (err.code ?? 1) : 0,
-      missing: err?.code === 'ENOENT',
-      stdout: stdout || '',
-      stderr: stderr || '',
-    }));
-  });
-}
+const git = (args, cwd) => safeGit.read(args, { cwd, timeout: TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
 
 // Porcelain v1 says what happened in two columns: the index, then the working
 // tree. One row per file is enough for reading, so they collapse into a single
@@ -325,7 +307,7 @@ async function patch(root, rel, { context = 'full', since } = {}) {
   const head = ref ? { code: 0 } : await git(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd);
   // A context of a hundred thousand lines is git's own idiom for "the whole
   // file". There is no flag that says it.
-  const args = ['diff', '--no-color', '--no-ext-diff', context === 'full' ? '-U100000' : '-U3'];
+  const args = ['diff', '--no-color', context === 'full' ? '-U100000' : '-U3'];
   if (head.code === 0) args.push(ref || 'HEAD');
   args.push('--', gitPath);
 
