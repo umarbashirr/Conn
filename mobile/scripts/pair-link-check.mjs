@@ -36,9 +36,9 @@ export default {
 };`,
   'expo-secure-store': `const { store } = globalThis.phone;
 export const isAvailableAsync = async () => true;
-export const getItemAsync = async (k) => store.get(k) ?? null;
-export const setItemAsync = async (k, v) => { store.set(k, v); };
-export const deleteItemAsync = async (k) => { store.delete(k); };`,
+export const getItemAsync = async (k) => store.get(\`secure:\${k}\`) ?? null;
+export const setItemAsync = async (k, v) => { store.set(\`secure:\${k}\`, v); };
+export const deleteItemAsync = async (k) => { store.delete(\`secure:\${k}\`); };`,
   'expo-status-bar': 'export const StatusBar = null;',
   'react-native-safe-area-context': 'export const SafeAreaProvider = null;',
   shell: 'export const Shell = null;',
@@ -85,7 +85,7 @@ const theirs = ticket('203.0.113.9');
 let loads = 0;
 async function phone({ paired = null, initial = null } = {}) {
   Socket.dialled = [];
-  const it = { effects: [], alerts: [], initial, store: new Map(paired ? [['conn.phone.ticket', paired]] : []) };
+  const it = { effects: [], alerts: [], initial, store: new Map(paired ? [['secure:conn.phone.ticket', paired]] : []) };
   globalThis.phone = it;
   // The stubs read globalThis.phone as they load, so each phone is a copy.
   loads += 1;
@@ -97,7 +97,7 @@ async function phone({ paired = null, initial = null } = {}) {
   await settle();
   return it;
 }
-const saved = (it) => it.store.get('conn.phone.ticket') ?? null;
+const saved = (it) => it.store.get('secure:conn.phone.ticket') ?? null;
 
 for (const [name, open] of [
   ['a paired phone is sent a link', async () => { const it = await phone({ paired: mine }); it.open(theirs); await settle(); return [it, mine]; }],

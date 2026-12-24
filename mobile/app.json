@@ -25,7 +25,12 @@
           }
         }
       ],
-      "expo-secure-store"
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ]
     ],
     "ios": {
       "supportsTablet": true,
@@ -33,6 +38,7 @@
     },
     "android": {
       "package": "dev.conn.app",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#7CC6FF",
         "foregroundImage": "./assets/android-icon-foreground.png",

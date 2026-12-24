@@ -62,6 +62,7 @@ writeFileSync(
   `export async function takePhotos() { return { kind: 'cancelled' }; }
 `,
 );
+writeFileSync(join(outDir, 'secure-store.cjs'), 'exports.isAvailableAsync = async () => false;\n');
 writeFileSync(
   join(outDir, 'async-storage.js'),
   `export default { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} };
@@ -88,6 +89,7 @@ await build({
     '@noble/hashes/crypto': join(root, 'node_modules/@noble/hashes/crypto.js'),
     punycode: join(outDir, 'punycode.js'),
     '@react-native-async-storage/async-storage': join(outDir, 'async-storage.js'),
+    'expo-secure-store': join(outDir, 'secure-store.cjs'),
     '@expo/vector-icons': join(outDir, 'vector-icons.js'),
   },
   plugins: [
