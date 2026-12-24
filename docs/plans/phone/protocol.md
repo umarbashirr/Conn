@@ -1,6 +1,6 @@
 # Phone link protocol
 
-The WebSocket between the phone and Conn's desktop (`src/main/mobile-gate.js`). The phone dials the desktop on the local network, or comes in [through a server](#through-a-server) when the person has turned that on. The frames are the same either way. One phone at a time; a second connection replaces the first (close `4000 replaced`). Every frame is one JSON object as text. Binary frames close with `4002 text`, unparseable ones with `4002 json`.
+The WebSocket between the phone and Conn's desktop (`src/main/mobile-gate.js`). The phone dials the desktop on the local network, or comes in [through a server](#through-a-server) when the person has turned that on. The frames are the same either way. One phone at a time; a second one replaces the first (close `4000 replaced`) once it has authenticated. Every frame is one JSON object as text. Binary frames close with `4002 text`, unparseable ones with `4002 json`.
 
 Version 2 of the link: after one clear `hello`, every frame in both directions is sealed with a key only the phone and the desktop hold (see [Sealing](#sealing)). The token in the pairing code never crosses the network, and nobody else on the Wi-Fi, and no server in between, can read the chats or the team view. The ops below are the frames inside the seal. A frame inside the seal is at most 1 MB (`MAX_FRAME_BYTES`); the sealed frame on the wire is about a third bigger (`MAX_SEALED_BYTES`).
 
@@ -50,9 +50,11 @@ Keys: `op`. The phone's first frame, sealed with `s: 0` under the key from `hell
 
 Ok: `{ "op": "ack", "of": "auth" }`, then `{ "op": "ticket", ... }`, `{ "op": "away", ... }` and `{ "op": "team", ... }` (below), all sealed. A first frame that does not open, or a clear frame other than the old `auth`: clear `{ "op": "reject", "reason": "auth" }` and close `4001 auth`.
 
+**Who may wait.** A connection that has not authenticated changes nothing for the linked phone. The desktop holds at most 8 of them, drops the oldest from the busiest address when another comes, and drops any that has not authenticated in 10 seconds. It answers `403` to a web page: an `Origin` that is not the address the socket dialled. React Native sends that address as its `Origin`.
+
 **Old phone apps.** A 0.2.0 or older app ignores `hello` and sends `{ "op": "auth", "token": "…" }` in the clear. The desktop closes it with `4003 upgrade` and sends nothing more; the app has to be updated. There is no plaintext fallback.
 
-Anyone on the network may have read that token, so when it is the current token the desktop replaces it at once with a new random one, as Unpair does, and pushes the new pairing card to the window (`phone:card`). Unlike Unpair, it does not drop a linked phone. The token that crossed the network then fails a sealed `auth`. A clear token that is not the current one changes nothing, so nobody can force a new token without knowing the current one. After updating the app, scan the new code in Settings > Phone.
+Anyone on the network may have read that token, so when it is the current token the desktop replaces it at once with a new random one, as Unpair does, and pushes the new pairing card to the window (`phone:card`). It drops a linked phone too, whose link was made with that token. The token that crossed the network then fails a sealed `auth`. A clear token that is not the current one changes nothing, so nobody can force a new token without knowing the current one. After updating the app, scan the new code in Settings > Phone.
 
 **The kept pairing.** The desktop keeps the token in `~/.conn/phone-link.json`, readable only by its user, so a paired phone comes back after Conn restarts without a new scan. The file also holds the room secret (see [Through a server](#through-a-server)). Unpair, or a clear `auth` with the current token, replaces both, in the file too. Only the Conn that holds the usual port (4777, or `CONN_MOBILE_PORT`) reads and writes the file. A second Conn open at the same time makes a pairing of its own, which ends with it. The token is never logged.
 

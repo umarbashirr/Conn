@@ -650,6 +650,7 @@ const allowed = new Map([
   ['mobile/src/conn-live.ts', ['decodeTicket', 'encodeTicket']],
   ['mobile/scripts/link-check.mjs', ['encodeTicket']],
   ['scripts/conn-server-check.mjs', ['decodeTicket']],
+  ['scripts/conn-server-live-repro.mjs', ['decodeTicket']],
   ['scripts/phone-seal-check.mjs', ['decodeTicket']],
   ['scripts/phone-link-live.mjs', ['decodeTicket']],
   ['scripts/phone-old-app-live.mjs', ['decodeTicket']],

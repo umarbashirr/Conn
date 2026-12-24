@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const http = require('http');
+const net = require('net');
 const os = require('os');
 const path = require('path');
 const { WebSocketServer, WebSocket } = require('ws');
@@ -31,6 +32,10 @@ const GATHER_MAX = 32_000;
 // misses a whole beat is let go. Its socket answers on its own, whatever
 // version of the app it is.
 const BEAT_MS = 30_000;
+// A socket that has not proved it is the phone yet. The phone does it in one
+// round trip, so nothing honest needs long or needs many.
+const AUTH_MS = 10_000;
+const WAITING_MAX = 8;
 
 // The streamed words in a live payload, or null for any other. `key` names
 // the block they belong to, so only words of the same one are joined.
@@ -110,6 +115,21 @@ function sameToken(sent, token) {
   const a = Buffer.from(sent);
   const b = Buffer.from(token);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// A web page's socket. The phone app's own names the address it dialled as its
+// origin, so that one is let through, but only as an address: a page can have
+// its site's name made to point here (DNS rebinding), and a name matches too.
+function fromPage({ origin, host }, ours) {
+  if (origin === undefined) return false;
+  try {
+    const from = new URL(origin);
+    const dialled = new URL(`http://${host}`);
+    const name = from.hostname.replace(/^\[|\]$/g, '');
+    return from.host !== dialled.host || !(net.isIP(name) || name === ours.toLowerCase());
+  } catch {
+    return true;
+  }
 }
 
 function portPlan() {
@@ -347,6 +367,9 @@ async function startMobileGate({
   }
   const nonces = new Map();
   let client = null;
+  // Sockets still to prove they are the phone, by where each came from, oldest
+  // first. The linked phone stays linked until one of them does.
+  const waiting = new Map();
   // A socket's seal once its phone has proved it holds the token, and the
   // hello it was sent before that. Nothing but hello and reject goes out
   // to a socket without a link.
@@ -364,7 +387,12 @@ async function startMobileGate({
     res.end();
   });
   server.on('error', () => {});
-  const wss = new WebSocketServer({ server, maxPayload: MAX_SEALED_BYTES });
+  server.headersTimeout = AUTH_MS;
+  const wss = new WebSocketServer({
+    server,
+    maxPayload: MAX_SEALED_BYTES,
+    verifyClient: ({ req }, done) => done(!fromPage(req.headers, host), 403),
+  });
   wss.on('error', () => {});
 
   // Streamed words waiting to go out together.
@@ -698,10 +726,21 @@ async function startMobileGate({
     writeClient({ op: 'team', team });
   }
 
-  function take(socket) {
-    if (client && client !== socket) client.close(4000, 'replaced');
-    client = socket;
-    dropGathered();
+  // Full, the oldest from whoever holds the most gives way, so a crowd from one
+  // address pushes out its own.
+  function makeRoom() {
+    if (waiting.size < WAITING_MAX) return;
+    const held = new Map();
+    for (const [socket, from] of waiting) held.set(from, [...(held.get(from) || []), socket]);
+    const [oldest] = [...held.values()].reduce((a, b) => (b.length > a.length ? b : a));
+    waiting.delete(oldest);
+    oldest.terminate();
+  }
+
+  function take(socket, from) {
+    makeRoom();
+    waiting.set(socket, from);
+    const late = setTimeout(() => { if (waiting.has(socket)) socket.terminate(); }, AUTH_MS);
     const hello = makeHello();
     hellos.set(socket, hello);
     writeClear(socket, hello);
@@ -718,12 +757,14 @@ async function startMobileGate({
     }, BEAT_MS);
     socket.on('close', () => {
       clearInterval(beat);
+      clearTimeout(late);
+      waiting.delete(socket);
       if (client === socket) client = null;
       // Settings shows whether a phone is on the link right now.
       if (links.has(socket)) linkChanged();
     });
     socket.on('message', (data, isBinary) => {
-      if (socket !== client) return;
+      if (socket !== client && !waiting.has(socket)) return;
       if (isBinary) {
         socket.close(4002, 'text');
         return;
@@ -742,6 +783,9 @@ async function startMobileGate({
         if (wire && wire.op === 'auth' && Object.hasOwn(wire, 'token')) {
           if (sameToken(wire.token, token)) {
             newPairing();
+            // A link made with that token can be read by whoever read it.
+            client?.close(4001, 'unpaired');
+            client = null;
             linkChanged();
           }
           socket.close(4003, 'upgrade');
@@ -753,6 +797,11 @@ async function startMobileGate({
           socket.close(4001, 'auth');
           return;
         }
+        waiting.delete(socket);
+        clearTimeout(late);
+        client?.close(4000, 'replaced');
+        client = socket;
+        dropGathered();
         links.set(socket, link);
         linkChanged();
         write(socket, { op: 'ack', of: 'auth' });
@@ -829,12 +878,12 @@ async function startMobileGate({
     });
   }
 
-  wss.on('connection', (socket) => {
+  wss.on('connection', (socket, req) => {
     if (stopped) {
       socket.close(4000, 'stopped');
       return;
     }
-    take(socket);
+    take(socket, req.socket.remoteAddress);
   });
 
   let bound = null;
@@ -890,7 +939,7 @@ async function startMobileGate({
           return;
         }
         far.add(socket);
-        take(socket);
+        take(socket, 'relay');
       },
       onState: linkChanged,
     });
@@ -975,6 +1024,7 @@ async function startMobileGate({
       dropGathered();
       relay?.stop();
       if (client) client.close(4000, 'stopped');
+      for (const socket of waiting.keys()) socket.terminate();
       wss.close();
       server.close();
     },
@@ -998,6 +1048,7 @@ async function startMobileGate({
       tellAway();
       // Turned off, or moved, is off at once for a phone already on it too.
       if (client && far.has(client)) client.close(4000, 'stopped');
+      for (const socket of waiting.keys()) if (far.has(socket)) socket.terminate();
       linkChanged();
     },
   };
