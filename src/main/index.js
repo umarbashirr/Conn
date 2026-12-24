@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, dialog, webContents, Tray, nativeImage, Menu, Notification, nativeTheme, powerMonitor, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain: anyIpc, shell, dialog, webContents, Tray, nativeImage, Menu, Notification, nativeTheme, powerMonitor, safeStorage } = require('electron');
 const path = require('path');
 
 const { pathToFileURL } = require('url');
@@ -36,6 +36,8 @@ const githubTool = require('../shared/github-tool');
 const { createVaultAsk } = require('./vault-ask');
 const vaultTool = require('../shared/vault-tool');
 const vaultKinds = require('../shared/vault-kinds');
+const vaultRules = require('./vault-rules');
+const { guardIpc } = require('./ipc-guard');
 const { createGmailApp, registerGmailIpc, DENIED: GMAIL_DENIED } = require('./gmail-app');
 const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
@@ -146,6 +148,11 @@ const fs = require('fs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const RENDERER_FILE = path.join(ROOT, 'build', 'renderer', 'index.html');
+const RENDERER_URL = pathToFileURL(RENDERER_FILE).href;
+// The Conn window's own page, or for these two the pill over a driven preview.
+const ipcMain = guardIpc(anyIpc, (event, channel) => (channel === 'overlay:take' || channel === 'overlay:handBack'
+  ? Object.values(overlays).some((o) => o.owns(event.sender))
+  : localRenderer(event, win?.webContents, RENDERER_URL)));
 const HOME_URL = 'about:blank';
 const isDev = process.argv.includes('--dev');
 
@@ -2557,6 +2564,8 @@ async function vaultRequest(chat, args, { cwd } = {}) {
   const mate = vaultMateOf(chat);
   const field = typeof args.field === 'string' && args.field ? args.field : null;
   if (kind === 'code' && !field) throw new Error('Pass field, the ref of the input the code goes into.');
+  const refused = kind === 'code' && vaultRules.refuseFill(modeOfChat(chat));
+  if (refused) throw new Error(refused);
   const reason = typeof args.reason === 'string' ? args.reason.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   const page = await onVaultPage(chat, cwd, async ({ tab, site, where }) => ({ tab, site: site(), at: field ? (await where(field)).site : site() }));
   const spec = { chat, kind, site: page.at, reason, teammate: mate ? { id: mate.id, name: mate.name } : null };
@@ -2568,8 +2577,8 @@ async function vaultRequest(chat, args, { cwd } = {}) {
       await onVaultPage(chat, cwd, async ({ pane, tab, site, where }) => {
         const now = tab === page.tab && site() === page.site ? await where(field).catch(() => null) : null;
         if (now?.site !== page.at) throw new Error('The page changed while the person was typing, so the code was not entered. Ask again on the page as it is now.');
-        if (now.single) await pane.typeSecret(field, answer.code, { label: 'one-time code', field: 'code' });
-        else await pane.fillSecret(field, answer.code, { label: 'one-time code', field: 'code' });
+        if (now.single) await pane.typeSecret(field, answer.code, { label: 'one-time code', field: 'code', origin: now.site });
+        else await pane.fillSecret(field, answer.code, { label: 'one-time code', field: 'code', origin: now.site });
         if (typeof args.submit === 'string' && args.submit) await pane.click(args.submit);
       });
     }
@@ -2596,6 +2605,8 @@ async function vaultRequest(chat, args, { cwd } = {}) {
 
 async function vaultFill(chat, args, { cwd, signal } = {}) {
   if (!vault) throw new Error('The vault is not open.');
+  const refused = vaultRules.refuseFill(modeOfChat(chat));
+  if (refused) throw new Error(refused);
   const mate = vaultMateOf(chat)?.id;
   const item = (await vaultFillable(mate)).find((i) => i.id === args?.item || i.name === args?.item);
   if (!item) throw new Error('No vault item by that id is shared with this chat. Call vault_list, or vault_request to ask the person for it.');
@@ -2620,13 +2631,7 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
     const frames = sites.filter((s) => s !== page);
     const host = `${vaultKinds.hostOf(page)}${frames.length ? ` (in a form from ${frames.map(vaultKinds.hostOf).join(', ')})` : ''}`;
     const grant = [chat, item.id, page, ...sites.sort()].join('\n');
-    const strange = item.kind === 'login' ? sites.find((s) => !vaultKinds.sameSite(item.meta.site, s)) : null;
-    const lookalike = strange ? `This form is from ${vaultKinds.hostOf(strange)}, but the login was saved for ${vaultKinds.hostOf(item.meta.site)}. Only allow this if it's the same service as the saved site. A lookalike site could take your password.` : null;
-    let reason = null;
-    // Every 1Password use is the person's to approve.
-    if (item.source === '1password') reason = [`Fill ${item.name} from 1Password on ${host}.`, lookalike].filter(Boolean).join(' ');
-    else if (lookalike && !vaultGrants.has(grant)) reason = lookalike;
-    else if (item.kind === 'card' && !vaultGrants.has(grant)) reason = `Fill your ${item.meta.brand} card ending ${item.meta.last4} on ${host}.`;
+    const reason = vaultRules.askBeforeFill(item, { host, sites, granted: vaultGrants.has(grant) });
     if (reason) {
       const ok = await askBridge(chat, vaultTool.FILL, { item: vaultKinds.describe(item), page: host, fields: fields.map(([name]) => name) }, {
         reason, signal,
@@ -2651,7 +2656,7 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
       if (site() !== page || (await where(ref)).site !== places.get(name)) {
         throw new Error(`The page changed, so ${filled.length ? 'the rest was not' : 'nothing was'} filled.`);
       }
-      await pane.fillSecret(ref, value, { label: `${item.name} ${name}`, field: name });
+      await pane.fillSecret(ref, value, { label: `${item.name} ${name}`, field: name, origin: places.get(name) });
       filled.push(name);
     }
     if (!filled.length) throw new Error(`${item.name} has none of those fields saved.`);
@@ -2925,7 +2930,7 @@ async function createWindow() {
       preload: path.join(ROOT, 'src', 'preload', 'index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       // A hidden window still runs routines: its timers and streaming must
       // not stall (spec section 7.1). The end of a run never waits on it.
       backgroundThrottling: false,
@@ -2944,12 +2949,11 @@ async function createWindow() {
   // or the Browser pane. The one window the shell opens itself is the blank
   // one it floats the chat box in, and that goes in a view, not a window.
   win.webContents.setWindowOpenHandler(({ frameName, url }) => (frameName.startsWith(`${FLOAT_NAME}-`) && url === 'about:blank'
-    // Electron 45 sandboxes a popup from an unsandboxed window by default,
-    // which puts it in its own process and hands the shell a null window.
-    // This one has to share the shell's process to be drawn into.
+    // Sandboxed as the shell is: it has to share the shell's process to be
+    // drawn into, and one that differs gets its own and a null window.
     ? {
       action: 'allow',
-      overrideBrowserWindowOptions: { webPreferences: { sandbox: false, contextIsolation: true, nodeIntegration: false } },
+      overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } },
       createWindow: (options) => composerFloat.adopt(win, options.webContents, frameName),
     }
     : { action: 'deny' }));
@@ -4822,7 +4826,7 @@ function registerIpc() {
   ipcMain.handle('settings:get', () => settings.all());
   vault = createVault(path.join(app.getPath('userData'), 'vault'), safeStorage);
   const contents = () => win?.webContents;
-  const rendererUrl = pathToFileURL(RENDERER_FILE).href;
+  const rendererUrl = RENDERER_URL;
   registerVaultIpc(ipcMain, vault, contents, rendererUrl);
   // Items saved before their names and usernames were encrypted are now.
   vault.sealDetails();

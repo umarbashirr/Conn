@@ -163,7 +163,7 @@ try {
     const read2 = await g.ask({ op: 'transcript', project: s.project, id: head, provider: 'claude', nonce: 't2' }, (f) => f.nonce === 't2', 30000);
     check('P: a message written after a read shows on the next read (the cache is not stale)', said(read2).includes('ph CHARLIE from the window'), said(read2).slice(-300));
     // A send the window cannot take: the chat it names is not open there.
-    await main(`(() => { electron.ipcMain.emit('agent:pendingHandoffs', {}, { list: [{ head: 'nothead-0000-0000', key: 'no-such-chat' }] }); return 1; })()`);
+    await main(`(() => { const wc = electron.webContents.getAllWebContents().find((w) => /renderer\\/index\\.html/.test(w.getURL())); electron.ipcMain.emit('agent:pendingHandoffs', { sender: wc, senderFrame: wc.mainFrame }, { list: [{ head: 'nothead-0000-0000', key: 'no-such-chat' }] }); return 1; })()`);
     const bad = await g.ask({ op: 'send', chat: 'h:claude:nothead-0000-0000', session: 'nothead-0000-0000', provider: 'claude', project: s.project, text: 'lost?', nonce: 'n2' },
       (f) => f.nonce === 'n2' && f.op === 'ack', 15000);
     note('gate answer when the window does not have the chat', bad);
