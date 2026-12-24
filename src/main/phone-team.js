@@ -13,6 +13,7 @@ const path = require('path');
 
 const { hexOf, colorOf, markOf } = require('../shared/teammate');
 const R = require('../shared/routine');
+const { asksEachTime } = require('../shared/tool-summary');
 
 const DEBOUNCE_MS = 500;
 const DONE_KEEP = 20;
@@ -57,7 +58,7 @@ function askOf(p) {
   // The SDK's own title is often only the tool's name, so the line is made here.
   // Typed into the card in the window, so here it only says what is wanted.
   if (tool === 'vault_request') return { title: one(p.title) || 'Needs something from your vault', command: '' };
-  if (tool === 'Bash') return { title: i.command ? `Wants to run ${one(i.command, 80)}` : 'Wants to run a command', command: String(i.command || '').slice(0, COMMAND_MAX) };
+  if (tool === 'Bash' || (i.command && asksEachTime(tool))) return { title: i.command ? `Wants to run ${one(i.command, 80)}` : 'Wants to run a command', command: String(i.command || '').slice(0, COMMAND_MAX) };
   if (tool === 'AskUserQuestion') {
     const q = Array.isArray(i.questions) ? i.questions[0] : null;
     return { title: one(q?.question) || 'Has a question', command: '' };

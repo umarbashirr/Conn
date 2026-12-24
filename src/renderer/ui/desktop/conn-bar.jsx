@@ -14,6 +14,7 @@ import { ActionCard } from '@/components/action-card';
 import { Button } from '@/components/ui/button';
 import { DECISION_CARD, KeyHint, PermPreview, chipClass } from '@/components/perm-preview';
 import { cn } from '@/lib/utils';
+import { asksEachTime } from '@/lib/tools';
 import { initial, shown, step } from './bar-state.js';
 import { act, useDesktop } from './use-desktop.js';
 
@@ -122,7 +123,7 @@ function PermissionCard({ need }) {
         ) : (
           <>
             <Button size="sm" disabled={busy} className={chipClass(true)} data-bar-action="allow" onClick={() => decide('allow')}>Allow</Button>
-            <Button size="sm" disabled={busy} variant="outline" className={chipClass(false)} data-bar-action="always" onClick={() => decide('always')}>Always</Button>
+            {!asksEachTime(need.tool) && <Button size="sm" disabled={busy} variant="outline" className={chipClass(false)} data-bar-action="always" onClick={() => decide('always')}>Always</Button>}
             <Button size="sm" disabled={busy} variant="outline" className={chipClass(false)} data-bar-action="deny" onClick={() => decide('deny')}>Deny</Button>
             <Button size="sm" variant="ghost" className="ml-auto h-7 text-fg-3" data-bar-action="open" onClick={open}>Open</Button>
           </>

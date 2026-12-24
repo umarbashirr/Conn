@@ -4,10 +4,11 @@
 // pill asks on a timer, and a process every few seconds for one line is not
 // worth it. Switching and creating do shell out, because those rewrite the
 // worktree and the index, which is git's job.
-const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { branchNameError, branchNameOk } = require('../shared/branch-name');
+const safeGit = require('./safe-git');
+const { isTrusted } = require('./folder-trust');
 
 // A worktree or a submodule has a .git file holding "gitdir: <path>" rather
 // than a directory, and that path is where HEAD actually lives.
@@ -80,16 +81,13 @@ function branches(dir) {
   return [...names].sort((a, b) => a.localeCompare(b));
 }
 
-function gitRun(args, cwd) {
-  return new Promise((resolve) => {
-    execFile('git', args, { cwd, timeout: 20000, maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
-      resolve({
-        code: err ? (err.code ?? 1) : 0,
-        missing: err?.code === 'ENOENT',
-        stderr: `${stderr || ''}\n${stdout || ''}`.trim(),
-      });
-    });
-  });
+// What the person asked for runs the repository's own hooks and filters, once
+// they have trusted the folder.
+const asked = (args, opts) => (isTrusted(opts.cwd) ? safeGit.run(args, opts) : safeGit.byHand(args, opts));
+
+async function gitRun(args, cwd) {
+  const { code, missing, stdout, stderr } = await asked(args, { cwd, maxBuffer: 1024 * 1024 });
+  return { code, missing, stderr: `${stderr}\n${stdout}`.trim() };
 }
 
 const said = (text) => (text || '').split('\n').map((l) => l.trim()).filter(Boolean).pop() || 'Could not switch branch.';
@@ -119,10 +117,7 @@ async function useBranch(dir, name, create) {
 // Where git keeps the main checkout's .git, so every worktree of a repository
 // lands under the same main folder rather than nesting inside another worktree.
 async function commonRoot(dir) {
-  const res = await new Promise((resolve) => {
-    execFile('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: dir, timeout: 20000, windowsHide: true },
-      (err, stdout) => resolve(err ? null : stdout.trim()));
-  });
+  const res = (await gitOut(['rev-parse', '--path-format=absolute', '--git-common-dir'], dir))?.trim();
   return res ? path.dirname(res) : null;
 }
 
@@ -201,11 +196,9 @@ async function addWorktree(dir, name) {
   return { ok: true, dir: target, branch: next, linked };
 }
 
-function gitOut(args, cwd) {
-  return new Promise((resolve) => {
-    execFile('git', args, { cwd, timeout: 20000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
-      (err, stdout) => resolve(err ? null : stdout));
-  });
+async function gitOut(args, cwd) {
+  const { code, stdout } = await safeGit.read(args, { cwd });
+  return code === 0 ? stdout : null;
 }
 
 // The newest commit as "<sha> <subject>", or '' in a folder with none.
@@ -267,14 +260,10 @@ async function removeWorktree(dir, target, force) {
 }
 
 // Run with the person's login shell environment, so a push finds their SSH
-// agent or credential helper and gh finds its sign-in, as in a terminal.
-function run(bin, args, cwd) {
-  const env = require('./shell-env').env();
-  return new Promise((resolve) => {
-    execFile(bin, args, { cwd, env, timeout: 120000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
-      resolve({ code: err ? (err.code ?? 1) : 0, missing: err?.code === 'ENOENT', stdout: stdout || '', stderr: `${stderr || ''}\n${stdout || ''}`.trim() });
-    });
-  });
+// agent or credential helper, as in a terminal.
+async function run(args, cwd) {
+  const { code, missing, stdout, stderr } = await asked(args, { cwd, env: require('./shell-env').env(), timeout: 120000 });
+  return { code, missing, stdout, stderr: `${stderr}\n${stdout}`.trim() };
 }
 
 // The linked worktree `target` and the main checkout it belongs to, or why not.
@@ -301,10 +290,10 @@ async function mergeWorktree(dir, target) {
   if (mainDirty == null) return { ok: false, error: 'Could not read the main checkout.' };
   if (mainDirty.trim()) return { ok: false, error: `The main checkout (${base}) has uncommitted changes.` };
   if (!w.ahead) return { ok: false, error: `Nothing to merge: ${w.branch} has no commits that ${base} lacks.` };
-  const res = await run('git', ['merge', '--no-edit', w.branch], main.dir);
+  const res = await run(['merge', '--no-edit', w.branch], main.dir);
   if (res.code !== 0) {
     const conflict = /CONFLICT|Automatic merge failed/.test(res.stderr);
-    if (conflict) await run('git', ['merge', '--abort'], main.dir);
+    if (conflict) await run(['merge', '--abort'], main.dir);
     return { ok: false, conflict, error: conflict ? `${w.branch} conflicts with ${base}. Nothing was merged.` : said(res.stderr) };
   }
   return { ok: true, branch: w.branch, base, commits: w.ahead };
@@ -334,8 +323,9 @@ async function pushBase(dir) {
   if (!main || !base) return { ok: false, error: 'The main checkout is not on a branch to push.' };
   const why = await noOrigin(main.dir);
   if (why) return { ok: false, error: why };
-  const res = await run('git', ['push', 'origin', `${base}:${base}`], main.dir);
+  const res = await run(['push', 'origin', `${base}:${base}`], main.dir);
   if (res.missing) return { ok: false, error: 'git is not installed.' };
+  if (/transport 'file' not allowed/.test(res.stderr) && !isTrusted(main.dir)) return { ok: false, error: 'origin is a folder on this computer, and a push runs its hooks. Trust this folder first.' };
   if (res.code !== 0) {
     const behind = /non-fast-forward|fetch first|\[rejected\]/.test(res.stderr);
     return {

@@ -22,9 +22,12 @@ const { workTool } = require('../../shared/work-tool');
 const { hireTool } = require('../../shared/hire-tool');
 const { classify } = require('../../shared/turn-error');
 const shellEnv = require('../shell-env');
+const { isTrusted, brings, gitEnv } = require('../folder-trust');
 const { acpFiles } = require('../../shared/unified-diff');
 const { todoInput } = require('../../shared/plan');
 const botMode = require('../../shared/bot-mode');
+const launchConfig = require('../launch-config');
+const { asksEachTime } = require('../../shared/tool-summary');
 
 const CLIENT = {
   name: 'conn',
@@ -195,6 +198,13 @@ function permissionOf(mode, call, ownCalls = new Map(), reachOf = () => ({}), ro
   return { tool, input, verdict, answer, bridgePass, host: reach.host };
 }
 
+// The dev server a browser_preview_start call names: its arguments are the raw
+// input, or sit one level down in it.
+function serverNamed(input) {
+  const inner = [input.args, input.arguments, input.input, input.tool_input].find((v) => v && typeof v === 'object');
+  return inner ? inner.name : input.name;
+}
+
 function toolOf(call) {
   const title = typeof call?.title === 'string' ? call.title : '';
   const raw = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : null;
@@ -303,6 +313,8 @@ class AcpSession extends EventEmitter {
     this.startedAt = 0;
     this.prompting = null;
     this.launched = null;
+    this.trusted = isTrusted(cwd);
+    this.withheld = null;              // what starts the agent without the folder's own setup
     this.loading = false;
     this.reading = null;
     this.spent = {};
@@ -321,6 +333,10 @@ class AcpSession extends EventEmitter {
     }
     this.emit('stderr', `using ${this.spec.cli} binary at ${bin}\n`);
 
+    if (!this.trusted) {
+      const off = brings(this.cwd, this.spec.id).length ? this.spec.untrusted?.(this.cwd, new Set(this.#servers().map((s) => s.name))) : null;
+      this.withheld = { ...off, env: { ...await gitEnv(this.cwd), ...off?.env } };
+    }
     const launch = this.#launch();
     // An agent whose spec puts the servers on its command line gets none on
     // session/new. See copilot.js.
@@ -548,7 +564,7 @@ class AcpSession extends EventEmitter {
       for (const f of filesOf(entry.tool, entry.input, this.cwd)) this.edits.files.add(landsOn(f));
       if (decision === 'always') this.edits.all = true;
     }
-    const opt = optionFor(entry.options, decision);
+    const opt = optionFor(entry.options, decision === 'always' && asksEachTime(entry.tool) ? 'allow' : decision);
     if (!opt || decision === 'deny' && !String(opt.kind || '').startsWith('reject') && opt.kind !== 'reject_once') {
       entry.respond.result({ outcome: { outcome: 'cancelled' } });
       return true;
@@ -721,8 +737,9 @@ class AcpSession extends EventEmitter {
   // reads as stale and the next turn starts a process that has it.
   #launch() {
     const mode = this.spec.modes[this.guard.length && this.mode === 'bypass' && this.spec.modes.ask ? 'ask' : this.mode];
-    const extra = { ...this.env, ...this.spec.env?.() };
-    const launch = extra && Object.keys(extra).length ? { ...mode, env: { ...(mode?.env || {}), ...extra } } : mode;
+    const extra = { ...this.env, ...this.spec.env?.(), ...this.withheld?.env };
+    let launch = extra && Object.keys(extra).length ? { ...mode, env: { ...(mode?.env || {}), ...extra } } : mode;
+    if (this.withheld?.argv?.length) launch = { ...launch, argv: [...(launch?.argv || []), ...this.withheld.argv] };
     return this.bot ? botMode.acpLaunch(this.spec.id, launch, this.#ownSetup()) : launch;
   }
 
@@ -746,7 +763,11 @@ class AcpSession extends EventEmitter {
       const opt = optionFor(options, answer);
       return respond.result({ outcome: opt ? { outcome: 'selected', optionId: opt.optionId } : { outcome: 'cancelled' } });
     }
-    this.#card({ tool, input, reason: verdict.reason, forId: call.toolCallId || null }, { respond, options, bridgePass, host });
+    const starts = asksEachTime(tool);
+    const command = starts && launchConfig.judge(this.cwd, serverNamed(input), this.mode, verdict).command;
+    // A card that could not name the command answers nothing for the bridge's, which can.
+    this.#card({ tool, input: command ? { ...input, command } : input, reason: verdict.reason, forId: call.toolCallId || null },
+      { respond, options, input, bridgePass: starts && !command ? null : bridgePass, host });
   }
 
   #card(shown, entry) {

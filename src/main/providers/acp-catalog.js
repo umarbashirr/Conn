@@ -8,6 +8,7 @@ const { EventEmitter } = require('events');
 const { AcpRpc, HANDSHAKE_MS, dropSession } = require('./acp-rpc');
 const { CLIENT } = require('./acp-session');
 const shellEnv = require('../shell-env');
+const { isTrusted, brings } = require('../folder-trust');
 const { launchSpec } = require('../launch');
 const { ANSI } = require('../sniff');
 
@@ -372,6 +373,15 @@ function opencodeMcpList(bin, dir) {
   return turn;
 }
 
+/* Asking an agent what it has starts it, and some start the folder's hooks,
+   plugins and servers on the way. For a folder nobody has trusted it is asked
+   from an empty one, which lists what the person set up for themselves. */
+function askedFrom(id, dir) {
+  if (isTrusted(dir) || !brings(dir, id).length) return { dir, done: () => {} };
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'conn-probe-'));
+  return { dir: empty, done: () => fs.rm(empty, { recursive: true, force: true }, () => {}) };
+}
+
 async function probe({ id, spec, bin, dir }) {
   const src = SOURCES[id];
   const heard = await listen({ bin, argv: spec.argv || ['acp'], dir, done: src.done });
@@ -439,7 +449,8 @@ class AcpCatalog extends EventEmitter {
       .then(() => {
         const bin = this.spec.binary();
         if (!bin) throw new Error(this.spec.missing);
-        return probe({ id: this.id, spec: this.spec, bin, dir });
+        const from = askedFrom(this.id, dir);
+        return probe({ id: this.id, spec: this.spec, bin, dir: from.dir }).finally(from.done);
       })
       .catch((e) => ({ at: Date.now(), skills: [], mcp: [], error: e.message }))
       .then((snap) => {

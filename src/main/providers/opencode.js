@@ -130,6 +130,8 @@ const spec = {
   catalog: CATALOG,
   extras,
   ownSetup,
+  // 2.0.15 then starts none of the folder's plugins or MCP servers.
+  untrusted: () => ({ env: { OPENCODE_DISABLE_PROJECT_CONFIG: '1' } }),
   binary: () => locate.current(),
   updatesProbe: (bin) => probeVersion(bin),
 };

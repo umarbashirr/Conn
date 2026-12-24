@@ -11,6 +11,9 @@ export function permPreview(label, input = {}, { rowShown = false } = {}) {
       ? { kind: 'command', command: input.command, description: input.description || '' }
       : null;
   }
+  if (label === 'browser_preview_start' && input.command) {
+    return { kind: 'command', command: input.command, description: `Starts ${input.name} from .claude/launch.json` };
+  }
   // A routine a teammate wants to set up or change: its schedule in words and
   // the first line of what it will be asked, since it runs with nobody there.
   if (label === 'create_routine' || label === 'update_routine') {

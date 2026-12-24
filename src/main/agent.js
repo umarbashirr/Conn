@@ -27,8 +27,12 @@ const { claudeNotice } = require('../shared/cli-notice');
 const { formOf } = require('../shared/mcp-form');
 const { SDK_MODE, isMode, normalizeMode, decide } = require('./modes');
 const { createReach } = require('./reach');
-const { ruleFor, hookWatch, toolLists } = require('./permission-rules');
+const { ruleFor, refusalsOf, hookWatch, toolLists } = require('./permission-rules');
 const shellEnv = require('./shell-env');
+const { asksEachTime } = require('../shared/tool-summary');
+const { isTrusted, gitEnv } = require('./folder-trust');
+const { ownLocalServers } = require('./catalog');
+const launchConfig = require('./launch-config');
 const { handOver } = require('./handover');
 
 // How long a browser tool waits to learn which agent called it. The CLI
@@ -56,6 +60,8 @@ class AgentSession extends EventEmitter {
   constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, env, vault, guard, reach, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
     super();
     this.cwd = cwd;
+    // Settled when the session starts, as the settings it loads are.
+    this.trusted = isTrusted(cwd);
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
     this.env = env || {};              // vault secrets for this chat
     this.resume = resume || null;      // session id to continue, from history.js
@@ -181,6 +187,14 @@ class AgentSession extends EventEmitter {
 
     this.abort = new AbortController();
     const bot = this.bot ? botMode.claudeOptions(this.plugins.flatMap(viewSkills)) : {};
+    // In a folder nobody has said yes to, only the person's own settings load:
+    // no hooks, servers, plugins, helpers or allow rules of the project's. What
+    // it refuses still counts, its CLAUDE.md is still read, and so are the
+    // servers the person added for this folder in ~/.claude.json.
+    const guarded = !this.trusted && !this.light && !this.bot;
+    const refusals = guarded ? refusalsOf(this.cwd) : null;
+    const gitOff = await gitEnv(this.cwd);
+    if (guarded) this.dynamic = { ...ownLocalServers(this.cwd), ...this.dynamic };
     // A CLI this old takes its servers on its command line, so those with an
     // environment go by a file instead (handover.js).
     const delivery = mcpServersDelivery(this.cliVersion);
@@ -195,7 +209,7 @@ class AgentSession extends EventEmitter {
     };
     // Left to itself the CLI hands Plan's calls to a classifier of its own, which
     // lets a read or a fetch through without ever asking canUseTool.
-    const settings = { ...this.settings, ...bot.settings, useAutoModeDuringPlan: false };
+    const settings = { ...this.settings, ...bot.settings, ...(refusals && { permissions: refusals }), useAutoModeDuringPlan: false };
     this.query = sdk.query({
       prompt: this.#input(),
       options: {
@@ -205,7 +219,8 @@ class AgentSession extends EventEmitter {
         // Without this a subagent is a black box: only its tool calls come
         // through, never what it was thinking or what it concluded.
         forwardSubagentText: true,
-        settingSources: bot.settingSources || (this.light ? [] : ['user', 'project', 'local']),
+        settingSources: bot.settingSources || (this.light ? [] : guarded ? ['user'] : ['user', 'project', 'local']),
+        ...(guarded ? { additionalDirectories: [this.cwd] } : {}),
         ...(bot.strictMcpConfig ? { strictMcpConfig: true, skills: bot.skills } : {}),
         // Claude's built-in tools are about 17k tokens of every prompt; a light
         // teammate keeps the ones for reading and asking. Conn's own tools
@@ -216,7 +231,7 @@ class AgentSession extends EventEmitter {
         // key exported in an rc file is nowhere to be found. See shell-env.js.
         // CLAUDE_CODE_ENABLE_TASKS=0 makes the plan tool TodoWrite rather than
         // TaskCreate and the rest, since TodoWrite is what Conn's plan list reads.
-        env: { ...shellEnv.env(), ...this.env, CLAUDE_CODE_ENABLE_TASKS: '0', ...bot.env },
+        env: { ...shellEnv.env(), ...this.env, ...gitOff, CLAUDE_CODE_ENABLE_TASKS: '0', ...(guarded && { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' }), ...bot.env },
         mcpServers: byFile ? (this.preview ? { preview: this.preview } : {}) : this.#servers(),
         mcpServersDelivery: delivery,
         systemPrompt: { type: 'preset', preset: 'claude_code', ...(this.#appended() ? { append: this.#appended() } : {}) },
@@ -441,8 +456,10 @@ class AgentSession extends EventEmitter {
   async #batch({ actions }, extra, actor, z, halt) {
     let steps;
     try {
-      const watch = hookWatch(this.cwd);
-      const lists = toolLists(this.cwd, (agent) => agent === actor.type);
+      // The project's own hooks and lists are not running in a session that left them out.
+      const project = this.trusted ? this.cwd : null;
+      const watch = hookWatch(project);
+      const lists = toolLists(project, (agent) => agent === actor.type);
       steps = planBatch(actions, z, (name) => watch(`mcp__preview__${name}`), (name) => lists(`mcp__preview__${name}`));
     } catch (e) {
       return { content: [{ type: 'text', text: e.message }], isError: true };
@@ -468,13 +485,14 @@ class AgentSession extends EventEmitter {
     const tool = `mcp__preview__${step.name}`;
     const rule = ruleFor(this.cwd, tool);
     if (rule === 'deny') return `a permission rule in your settings denies ${tool}.`;
-    const verdict = decide(this.mode, tool, step.args);
+    const { verdict, command } = this.#judge(tool, step.args);
     if (verdict.action === 'deny') return verdict.reason || 'This mode refused the action.';
     if (rule !== 'ask' && (verdict.action === 'allow' || rule === 'allow' || this.grants.has(tool))) return null;
     const answer = await this.#ask(tool, step.args, {
       reason: [verdict.reason, `step ${batch.step} of ${batch.total} in a batch`].filter(Boolean).join('; '),
       from: actor,
       toolUseID: batch.id,
+      command,
       batch,
       signal,
     });
@@ -619,7 +637,7 @@ class AgentSession extends EventEmitter {
     const guarded = guardRefusal(this.guard, name, input, this.cwd);
     if (guarded) return Promise.resolve({ behavior: 'deny', message: guarded });
     const reach = this.reach.of(name, input, this.cwd);
-    const verdict = decide(this.mode, name, input, reach);
+    const { verdict, command } = this.#judge(name, input, reach);
     // What Always on an edit covers: the chat's folders, or that one file outside.
     const edit = /^(Edit|MultiEdit|Write|NotebookEdit)$/.test(name) ? `edit:${reach.outside || ''}` : null;
     if (verdict.action === 'allow' || (verdict.action === 'ask' && this.grants.has(edit))) {
@@ -632,15 +650,21 @@ class AgentSession extends EventEmitter {
       });
     }
     return this.#ask(name, input, {
-      suggestions, reason: verdict.reason, title, displayName, toolUseID, host: reach.host, edit,
+      suggestions, reason: verdict.reason, title, displayName, toolUseID, host: reach.host, edit, command,
       from: agentID ? this.#actor(agentID) : null,
     });
+  }
+
+  // The mode's answer, and for a dev server the command it stands for.
+  #judge(name, input, reach) {
+    const verdict = decide(this.mode, name, input, reach);
+    return asksEachTime(name) ? launchConfig.judge(this.cwd, input?.name, this.mode, verdict) : { verdict };
   }
 
   // A card for the human, answered through decide(). One a stopped batch was
   // waiting on is denied, as interrupt() denies the rest. A batch step's card
   // says which step of which batch, so the transcript marks the batch's row.
-  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal, host, edit }) {
+  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal, host, edit, command }) {
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve) => {
       this.pending.set(id, { resolve, input, suggestions, tool: name, host, edit });
@@ -649,7 +673,7 @@ class AgentSession extends EventEmitter {
         if (this.decide(id, 'deny')) this.emit('decided', { id, decision: 'deny' });
       }, { once: true });
       this.emit('permission', {
-        id, tool: name, input, reason, title, displayName,
+        id, tool: name, input: command ? { ...input, command } : input, reason, title, displayName,
         agent: from && from.id !== 'main' ? from : null,
         forId: toolUseID || null,
         batch,
@@ -704,6 +728,7 @@ class AgentSession extends EventEmitter {
     const entry = this.pending.get(id);
     if (!entry) return false;
     this.pending.delete(id);
+    if (decision === 'always' && asksEachTime(entry.tool)) decision = 'allow';
     const updatedInput = input && typeof input === 'object' ? input : entry.input;
     // Always on a browser tool covers that tool when a batch runs it too,
     // until the person picks another mode or removes a rule in Settings.

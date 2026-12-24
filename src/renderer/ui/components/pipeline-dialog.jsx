@@ -2,7 +2,7 @@
    start it. A file with a mistake in it is listed with the reason, so a typo
    in the YAML reads as a typo and not as a pipeline that went missing. */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { CopyIcon, GitForkIcon, WorkflowIcon } from 'lucide-react';
+import { ChevronRightIcon, CopyIcon, GitForkIcon, WorkflowIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,9 +11,38 @@ import { cn } from '@/lib/utils';
 import { onProject, project } from '../../project.js';
 import { closeRunDialog, getRunsVersion, runsState, startRun, subscribeRuns } from '../shell/pipeline-store';
 import { toast } from '../shell/toast';
+import { stageModes, unasked } from '../../../shared/pipeline';
+import { MODES } from '@/components/composer';
 
 // The starter the Pipelines intro saves (main/pipelines.js STARTER_ID).
 export const STARTER_ID = 'user:first-pipeline';
+
+const MODE_LABEL = Object.fromEntries(MODES.map(([v, label]) => [v, label]));
+const DOES = { auto: 'edits files and runs commands without asking', bypass: 'does anything without asking' };
+
+// What the picked pipeline will do: each stage's mode, and its prompt a click away.
+function Stages({ pipeline, fallback }) {
+  const modes = stageModes(pipeline, fallback);
+  return (
+    <div data-slot="pipeline-stages" className="flex min-w-0 flex-col gap-1">
+      <span className="text-[12px] text-muted-foreground">Stages</span>
+      <ol className="max-h-56 divide-y overflow-y-auto rounded-lg border">
+        {pipeline.stages.map((s, i) => (
+          <li key={s.id}>
+            <details className="group px-3 py-1.5 text-[12px]">
+              <summary className="flex cursor-pointer items-center gap-2">
+                <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground group-open:rotate-90" />
+                <span className="min-w-0 flex-1 truncate">{s.title}{s.gate ? ' (gate)' : ''}</span>
+                <span data-mode={modes[i]} className={cn('shrink-0 rounded border px-1 text-[11px]', DOES[modes[i]] ? 'border-needs/40 text-needs' : 'text-muted-foreground')}>{MODE_LABEL[modes[i]]}</span>
+              </summary>
+              <pre className="mt-1.5 mb-1 whitespace-pre-wrap break-words rounded-md bg-secondary/60 p-2 font-mono text-[11px]">{s.prompt}</pre>
+            </details>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
 
 const folderName = (dir) => String(dir || '').split(/[/\\]/).filter(Boolean).pop() || dir;
 
@@ -34,6 +63,7 @@ export function PipelineDialog() {
   const [input, setInput] = useState('');
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState(null);
+  const [agreed, setAgreed] = useState(null); // the project pipeline whose unasked stages were agreed to, as it was read
 
   // The folder a run starts in, unless you pick another: the one on screen,
   // or the checkout it was cut from when that is a worktree, so a pipeline
@@ -64,8 +94,15 @@ export function PipelineDialog() {
   const needsInput = !!pick?.pipeline.input;
   const ready = !!pick && !!folder && (!needsInput || input.trim()) && !starting;
 
+  // A pipeline that came with the project can say its own modes. One that acts
+  // without asking starts on a second yes, which names those stages.
+  const fallback = window.conn.settings.snapshot()?.agent?.mode || 'ask';
+  const free = pick?.scope === 'project' ? unasked(pick.pipeline, fallback) : [];
+  const asking = free.length > 0 && agreed === pick;
+
   const start = async () => {
     if (!ready) return;
+    if (free.length && !asking) { setAgreed(pick); return; }
     setStarting(true);
     setError(null);
     const res = await startRun({ pipeline: pick.pipeline, input, dir: folder });
@@ -178,12 +215,21 @@ export function PipelineDialog() {
                 placeholder="Ctrl+Enter starts it" />
             </label>
           )}
+          {pick && <Stages key={pick.id} pipeline={pick.pipeline} fallback={fallback} />}
+          {asking && (
+            <div role="alert" data-slot="pipeline-confirm" className="rounded-lg border border-needs/20 bg-needs/8 px-3 py-2 text-[12px]">
+              <p>This pipeline comes from the project. Read its prompts before you start it:</p>
+              <ul className="mt-1 list-disc pl-4">
+                {free.map(({ stage, mode }) => <li key={stage.id}>{stage.title} runs in {MODE_LABEL[mode]} and {DOES[mode]}.</li>)}
+              </ul>
+            </div>
+          )}
           {error && <p role="alert" className="text-[12px] text-destructive">{error}</p>}
         </div>
 
         <DialogFooter>
           <Button variant="ghost" onClick={closeRunDialog}>Cancel</Button>
-          <Button disabled={!ready} data-tour="pipeline-start" onClick={start}>{starting ? 'Starting…' : 'Start'}</Button>
+          <Button disabled={!ready} data-tour="pipeline-start" onClick={start}>{starting ? 'Starting…' : asking ? 'Start anyway' : 'Start'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

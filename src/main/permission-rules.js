@@ -6,9 +6,10 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const yaml = require('../shared/yaml');
 const shellEnv = require('./shell-env');
+const safeGit = require('./safe-git');
+const { isTrusted } = require('./folder-trust');
 
 const KINDS = ['allow', 'ask', 'deny'];
 
@@ -104,20 +105,36 @@ function settings(project) {
  * in. A rule can name the tool, or its whole server (`mcp__preview` or
  * `mcp__preview__*`). This is for the steps of a browser batch, which the CLI
  * only ever sees as the batch: without it a step would slip past a rule that
- * names its tool.
+ * names its tool. A project's own allow counts only once the person trusts
+ * the folder; what it asks about or refuses always does.
  */
 function ruleFor(project, tool) {
   const server = tool.split('__').slice(0, 2).join('__');
   const names = new Set([tool, server, `${server}__*`]);
   const found = new Set();
-  for (const { file } of settings(project)) {
+  const trusted = !!project && isTrusted(project);
+  for (const { scope, file } of settings(project)) {
     const perms = read(file).json?.permissions;
     if (!perms || typeof perms !== 'object') continue;
     for (const kind of KINDS) {
+      if (kind === 'allow' && !trusted && (scope === 'project' || scope === 'local')) continue;
       if ((Array.isArray(perms[kind]) ? perms[kind] : []).some((r) => names.has(r))) found.add(kind);
     }
   }
   return ['deny', 'ask', 'allow'].find((k) => found.has(k)) || null;
+}
+
+// What a project's settings refuse or ask about, for a session that loads none
+// of them, or null.
+function refusalsOf(project) {
+  const { rules } = list(project);
+  // A path that starts with one slash is the project's root in the project's own
+  // file, and nothing of the kind anywhere else.
+  const root = `/${path.resolve(project).replaceAll('\\', '/').replace(/^([A-Za-z]):/, '/$1')}`;
+  const rooted = (rule) => rule.replace(/^((?:Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|LS)\()\/(?!\/)/, (_, tool) => `${tool}${root}/`);
+  const of = (kind) => rules.filter((r) => r.scope !== 'user' && r.kind === kind).map((r) => rooted(r.rule));
+  const out = { deny: of('deny'), ask: of('ask') };
+  return out.deny.length || out.ask.length ? out : null;
 }
 
 // How the CLI reads a hook's matcher, as tried against its own runs: none,
@@ -197,8 +214,8 @@ function nestedClaudeFolders(project) {
   if (nestedFolders.has(root)) return nestedFolders.get(root);
   const found = new Set();
   try {
-    const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude=node_modules/', '--exclude=.git/', '-z', '--', ':(glob)**/.claude/**'], {
-      cwd: root, encoding: 'utf8', timeout: 5000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+    const files = safeGit.namesSync(['ls-files', '--cached', '--others', '--exclude=node_modules/', '--exclude=.git/', '-z', '--', ':(glob)**/.claude/**'], {
+      cwd: root, encoding: 'utf8', timeout: 5000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
     });
     for (const file of files.split('\0')) {
       const parts = file.split('/');
@@ -399,4 +416,4 @@ function toolLists(project, binds) {
   };
 }
 
-module.exports = { list, remove, files, ruleFor, hookWatch, toolLists };
+module.exports = { list, remove, files, ruleFor, refusalsOf, hookWatch, toolLists };

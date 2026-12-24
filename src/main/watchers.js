@@ -23,9 +23,9 @@ const fsp = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { execFile } = require('child_process');
 
 const W = require('../shared/watcher');
+const safeGit = require('./safe-git');
 const R = require('../shared/routine');
 const { alive } = require('./file-lock');
 
@@ -166,12 +166,10 @@ async function filePrint(source, prev, { home }) {
   return { print: sha(buf), summary, detail: { size: buf.length } };
 }
 
-function git(cwd, args) {
-  return new Promise((resolve, reject) => {
-    execFile('git', ['-C', cwd, ...args], { timeout: 10 * 1000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, out) => {
-      if (err) reject(err); else resolve(String(out).trim());
-    });
-  });
+async function git(cwd, args) {
+  const res = await safeGit.read(args, { cwd, timeout: 10 * 1000 });
+  if (res.code !== 0) throw new Error(res.stderr.trim() || 'git failed');
+  return res.stdout.trim();
 }
 
 /* The commit a ref names. Conn never fetches: a remote branch moves only
