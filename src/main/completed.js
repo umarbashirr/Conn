@@ -21,8 +21,7 @@ const projects = require('./projects');
 
 const FILE = path.join(projects.DIR, 'completed-chats.json');
 
-// Session ids as claude writes them. Anything else in the file is somebody
-// else's business or a corruption, and is dropped on read.
+// Claude uses UUIDs, while ACP agents can use other session IDs.
 const SESSION_ID = /^[A-Za-z0-9_-]{8,128}$/;
 
 let cache = null;
