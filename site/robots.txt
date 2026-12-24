@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://getconn.netlify.app/sitemap.xml
+Sitemap: https://useconn.dev/sitemap.xml

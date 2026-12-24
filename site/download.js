@@ -60,7 +60,7 @@
 
   const all = (selector) => document.querySelectorAll(selector);
   const nav = document.querySelector('.nav-download');
-  const hero = document.querySelector('.dl-button');
+  const heroes = all('.dl-button');
   const heroNote = document.querySelector('[data-hero-note]');
 
   function ownHero(key, href, download) {
@@ -77,11 +77,13 @@
   }
 
   function showHero({ os, label, logo, href, download, note }) {
-    hero.dataset.os = os;
-    hero.querySelector('use[data-logo]').setAttribute('href', logo);
-    hero.querySelector('.dl-label').textContent = label;
-    hero.setAttribute('href', href);
-    hero.toggleAttribute('download', download);
+    for (const hero of heroes) {
+      hero.dataset.os = os;
+      hero.querySelector('use[data-logo]').setAttribute('href', logo);
+      hero.querySelector('.dl-label').textContent = label;
+      hero.setAttribute('href', href);
+      hero.toggleAttribute('download', download);
+    }
     heroNote.textContent = note ?? '';
     heroNote.hidden = note === null;
   }

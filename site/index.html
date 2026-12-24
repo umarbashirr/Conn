@@ -8,43 +8,34 @@
       name="description"
       content="Conn turns the agent CLIs you already use into teammates that work in your folders, run routines, message each other and use a browser you can watch. It also puts your coding agent beside your shell and a live browser. Free and open source."
     />
-    <link rel="canonical" href="https://getconn.netlify.app/" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#08090A" />
-    <script>
-      (() => {
-        let t = null;
-        try { t = localStorage.getItem('theme'); } catch {}
-        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        document.documentElement.dataset.theme = t;
-        document.querySelector('meta[name="theme-color"]').content = t === 'light' ? '#FFFFFF' : '#08090A';
-      })();
-    </script>
-    <link rel="icon" href="favicon.png" />
+    <link rel="canonical" href="https://useconn.dev/" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#6fc3ff" />
+    <link rel="icon" href="favicon.png?v=2" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Conn" />
-    <meta property="og:url" content="https://getconn.netlify.app/" />
+    <meta property="og:url" content="https://useconn.dev/" />
     <meta property="og:title" content="Conn: a team of AI agents that works on your machine" />
     <meta property="og:description" content="Teammates that work in your folders, on schedules and with each other, plus an agent, your shell and a live browser it can drive, in one window. Works with Claude Code, Codex, Cursor, Grok, OpenCode and Copilot." />
-    <meta property="og:image" content="https://getconn.netlify.app/og.png?v=2" />
+    <meta property="og:image" content="https://useconn.dev/og.png?v=4" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Conn: a team of agents, on your machine. A team list shows four teammates: one working, one that needs you, one done and one idle." />
+    <meta property="og:image:alt" content="Conn: a team of agents, on your machine. Three round 3D characters stand on a floating green island under a blue sky." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Conn: a team of AI agents that works on your machine" />
     <meta name="twitter:description" content="Teammates that work in your folders, on schedules and with each other, plus an agent, your shell and a live browser in one window. Free and open source." />
-    <meta name="twitter:image" content="https://getconn.netlify.app/og.png?v=2" />
+    <meta name="twitter:image" content="https://useconn.dev/og.png?v=4" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@graph": [
           {
             "@type": "Organization",
-            "@id": "https://getconn.netlify.app/#org",
+            "@id": "https://useconn.dev/#org",
             "name": "Conn",
-            "url": "https://getconn.netlify.app/",
-            "logo": "https://getconn.netlify.app/favicon.png",
+            "url": "https://useconn.dev/",
+            "logo": "https://useconn.dev/favicon.png",
             "email": "mail.umarbashir@gmail.com",
             "sameAs": ["https://github.com/umarbashirr/Conn"]
           },
@@ -52,14 +43,14 @@
             "@type": "SoftwareApplication",
             "name": "Conn",
             "description": "Conn puts your coding agent beside your shell and a live browser, so it can edit code, open the page and check its own work. Free and open source.",
-            "url": "https://getconn.netlify.app/",
-            "image": "https://getconn.netlify.app/og.png",
+            "url": "https://useconn.dev/",
+            "image": "https://useconn.dev/og.png",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Linux, Windows, macOS, Android",
             "downloadUrl": "https://github.com/umarbashirr/Conn/releases/latest",
             "license": "https://opensource.org/license/mit",
-            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "url": "https://getconn.netlify.app/pricing" },
-            "publisher": { "@id": "https://getconn.netlify.app/#org" }
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "url": "https://useconn.dev/pricing" },
+            "publisher": { "@id": "https://useconn.dev/#org" }
           }
         ]
       }
@@ -67,16 +58,16 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" />
     <link rel="stylesheet" href="styles.css" />
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js" defer></script>
+    <link rel="stylesheet" href="play.css" />
+    <link rel="preload" href="world.bin" as="fetch" crossorigin />
     <script src="download.js" defer></script>
     <script src="page.js" defer></script>
+    <script src="world.js" type="module"></script>
   </head>
-  <body>
+  <body class="home">
     <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
-      <symbol id="mark" viewBox="-5 -11 74 74"><path d="M32 9V-4" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="-5.5" r="5" fill="#ff5a1f"/><path d="M16 8h32c6 0 10 4 10 10v26c0 6-4 10-10 10h-1c1 3 3 6 6 8-5 0-10-2-13-8H16c-6 0-10-4-10-10V18c0-6 4-10 10-10Z" fill="#ff5a1f"/><ellipse cx="23" cy="29" rx="7" ry="8.4" fill="#fff"/><circle cx="24" cy="30" r="4.2" fill="#15140f"/><circle cx="25.6" cy="28" r="1.4" fill="#fff"/><ellipse cx="41" cy="29" rx="7" ry="8.4" fill="#fff"/><circle cx="42" cy="30" r="4.2" fill="#15140f"/><circle cx="43.6" cy="28" r="1.4" fill="#fff"/><path d="M27.5 43q4.5 4 9 0" fill="none" stroke="#15140f" stroke-width="2.8" stroke-linecap="round"/></symbol>
       <symbol id="logo-linux" viewBox="0 0 24 24" fill="currentColor"><path d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z"/></symbol>
       <symbol id="logo-windows" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></symbol>
       <symbol id="logo-apple" viewBox="0 0 24 24" fill="currentColor"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
@@ -88,623 +79,219 @@
       <symbol id="logo-grok" viewBox="0 0 24 24" fill="currentColor"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></symbol>
       <symbol id="logo-opencode" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6H8v12h8V6zm4 16H4V2h16v20z"/></symbol>
       <symbol id="logo-copilot" viewBox="0 0 24 24" fill="currentColor"><path d="M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"/></symbol>
-      <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></symbol>
-      <symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></symbol>
       <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v11H9z"/><path d="M5 15H4V4h11v1"/></symbol>
-      <symbol id="i-pointer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l7 17 2.5-7.5L21 11 4 4z"/></symbol>
-      <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5 3l14 7.5-6.2 1.6L9.6 18z" fill="#fff" stroke="#0b0d12" stroke-width="1.4" stroke-linejoin="round"/></symbol>
-      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-3.5 7-9.5V6l-7-3-7 3v5.5C5 17.5 12 21 12 21z"/><path d="M9 12l2 2 4-4"/></symbol>
-      <symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h8l-1 8 9-12h-8l1-8z"/></symbol>
-      <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
-      <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V3"/><path d="M15 8V3"/><path d="M18 8v4a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5V8z"/></symbol>
-      <symbol id="i-folders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7z"/><path d="M3 10h18"/></symbol>
-      <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6z"/></symbol>
-      <symbol id="i-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h12v12H3z"/><path d="M15 10l6-3v10l-6-3"/></symbol>
-      <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></symbol>
-      <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 16l4-4-4-4"/><path d="M6 8l-4 4 4 4"/><path d="M14.5 4l-5 16"/></symbol>
-      <symbol id="i-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
-      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></symbol>
-      <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
-      <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol>
-      <symbol id="i-download-drop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v10"/><path d="M7 13l5 5 5-5"/><path d="M5 20h14"/></symbol>
-      <symbol id="i-square-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 9l3 3-3 3"/><path d="M13 15h3"/></symbol>
-      <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14v12H5z"/><path d="M12 8V4"/><path d="M9.5 13v2"/><path d="M14.5 13v2"/><path d="M2 14h3"/><path d="M19 14h3"/></symbol>
-      <symbol id="i-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6"/><path d="M9 17h6"/></symbol>
-      <symbol id="i-file-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21H6V3h8l4 4v5"/><path d="M14 3v4h4"/><path d="M19.4 14.6a1.4 1.4 0 0 1 2 2L16 22l-3 .7.7-3z"/></symbol>
-      <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><path d="M12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></symbol>
-      <symbol id="i-mouse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9l5 12 1.8-5.2L21 14 9 9z"/><path d="M7.2 2.2 8 5"/><path d="M2.2 7.2 5 8"/><path d="M5.1 11.6 3 13.7"/><path d="M13.7 3 11.6 5.1"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></symbol>
-      <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M11 18l-6-6 6-6"/></symbol>
-      <symbol id="i-reload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8.5"/><path d="M20 4v4.5h-4.5"/></symbol>
-      <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15L19.5 12z"/></symbol>
-      <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
       <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></symbol>
-      <symbol id="i-sidebar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M9 4v16"/></symbol>
-      <symbol id="i-files" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4z"/><path d="M7 10v7h7"/><path d="M14 14h6v6h-6z"/></symbol>
-      <symbol id="i-diff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5V14a4 4 0 0 0 4 4h5.5"/><path d="M18 15.5V10a4 4 0 0 0-4-4H8.5"/></symbol>
-      <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
-      <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
-      <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
-      <symbol id="i-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v10M8.5 10c1.5 0 3.5 1 3.5 3M15.5 10c-1.5 0-3.5 1-3.5 3"/></symbol>
-      <symbol id="i-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></symbol>
-      <symbol id="i-workflow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM9 4V3.5A1.5 1.5 0 0 1 10.500 2h3A1.500 1.500 0 0 1 15 3.500V4M9 21v-5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v5M9 10h6"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="waves" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="mute" d="m16 9.500 5 5M21 9.500l-5 5"/></symbol>
     </svg>
     <a class="skip" href="#main">Skip to content</a>
+    <img class="waking" src="bots/builder.webp" alt="" width="232" height="232" />
+    <canvas id="world" aria-hidden="true"></canvas>
 
-    <header class="site-header">
-      <nav class="nav wrap" aria-label="Primary">
-        <a class="brand" href="./">
-          <svg class="brand-mark" aria-hidden="true" focusable="false"><use href="#mark" /></svg>
-          Conn
-        </a>
-        <ul class="nav-links">
-          <li><a href="#teammates">Teammates</a></li>
-          <li><a href="#loop">How it works</a></li>
-          <li><a href="#features">Features</a></li>
-          <li><a href="#cli">CLI &amp; MCP</a></li>
-          <li><a href="#faq">FAQ</a></li>
-          <li><a href="https://github.com/umarbashirr/Conn#readme">Docs</a></li>
-        </ul>
-        <div class="nav-actions">
-          <button class="nav-github theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
-            <svg class="i-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
-            <svg class="i-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>
-          </button>
-          <a class="nav-github" href="https://github.com/umarbashirr/Conn" aria-label="Conn on GitHub">
-            <svg width="18" height="18" aria-hidden="true" focusable="false"><use href="#logo-github" /></svg>
-          </a>
-          <a class="nav-download" href="#download" data-os="linux">
-            <svg class="os-logo" aria-hidden="true" focusable="false"><use data-logo href="#logo-linux" /></svg>
-            Download
-          </a>
-        </div>
-      </nav>
+    <header class="hud">
+      <a class="brand" href="#start"><img class="brand-mark" src="mark.webp" width="36" height="36" alt="" /><span>Conn</span></a>
+      <nav class="map" aria-label="Islands"><ol><li><a href="#start"><span class="sr-only">Pick a teammate</span><span class="tip" aria-hidden="true">Pick a teammate</span></a></li><li><a href="#job"><span class="sr-only">Give it a job</span><span class="tip" aria-hidden="true">Give it a job</span></a></li><li><a href="#check"><span class="sr-only">It checks its own work</span><span class="tip" aria-hidden="true">It checks its own work</span></a></li><li><a href="#routines"><span class="sr-only">It works while you’re away</span><span class="tip" aria-hidden="true">It works while you’re away</span></a></li><li><a href="#gate"><span class="sr-only">You hold the gate</span><span class="tip" aria-hidden="true">You hold the gate</span></a></li><li><a href="#team"><span class="sr-only">Better together</span><span class="tip" aria-hidden="true">Better together</span></a></li><li><a href="#home"><span class="sr-only">Take it home</span><span class="tip" aria-hidden="true">Take it home</span></a></li></ol><span class="map-me" aria-hidden="true"></span></nav>
+      <div class="hud-right">
+        <p class="chip tokens" title="Tasks picked up on the way"><i aria-hidden="true"></i><span class="sr-only">Tasks picked up: </span><span data-tokens>0/30</span></p>
+        <details class="bag"><summary class="chip"><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-bag" /></svg><span class="sr-only">Backpack, items won: </span><span data-bag>0</span></summary><div class="bag-pop"><h2>Backpack</h2><p>Win something on each island. <span data-name>Bram</span> will wear it.</p><ul class="bag-list"></ul></div></details>
+        <button class="chip loud" type="button" aria-pressed="false" aria-label="Sound" hidden><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-sound" /></svg></button>
+        <a class="chip gh" href="https://github.com/umarbashirr/Conn" aria-label="Conn on GitHub"><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-github" /></svg><span class="stars" data-stars hidden><span data-stars-count></span></span></a>
+        <a class="btn go nav-download" href="#download"><svg class="ico" width="17" height="17" aria-hidden="true" focusable="false"><use data-logo href="#i-download" /></svg><span>Download</span></a>
+      </div>
     </header>
 
+    <p class="talk" role="status" hidden></p>
+    <p class="prize" role="status"><b></b><span></span></p>
+
     <main id="main">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-glow" aria-hidden="true"></div>
-        <div class="hero-grid" aria-hidden="true"></div>
-        <div class="wrap hero-copy">
-          <a class="pill" href="https://github.com/umarbashirr/Conn/releases/latest" data-hero>
-            <span class="pill-tag">New</span>
-            <span>v<span data-version>0.31.0</span>: the vault</span>
-            <svg width="12" height="12" aria-hidden="true" focusable="false"><use href="#i-chevron" /></svg>
-          </a>
-          <h1 id="hero-title" data-hero-title>A team of agents, <span class="grad">on your machine.</span></h1>
-          <p class="lede" data-hero>Teammates that work in your folders, run on a schedule and talk to each other, on your own machine. And an agent, your shell and a live browser in one window, so it checks its own work.</p>
-          <div class="cta" data-hero>
-            <a class="dl-button" data-state="rest" data-os="linux" href="https://github.com/umarbashirr/Conn/releases/latest">
-              <svg class="dl-logo" aria-hidden="true" focusable="false"><use data-logo href="#logo-linux" /></svg>
-              <span class="dl-label" aria-live="polite">Download for Linux</span>
-            </a>
-            <a class="btn-ghost" href="https://github.com/umarbashirr/Conn">
-              <svg width="16" height="16" aria-hidden="true" focusable="false"><use href="#logo-github" /></svg>
-              GitHub
-              <span class="stars" data-stars hidden><svg width="12" height="12" aria-hidden="true" focusable="false"><use href="#i-star" /></svg><span data-stars-count></span></span>
-            </a>
+      <section class="level title" id="start" data-isle="0" data-side="left" aria-labelledby="start-title">
+        <div class="pin">
+          <div class="title-text">
+            <h1 id="start-title" tabindex="-1">A team of agents, on your machine.</h1>
+            <p class="lead">Conn turns the AI agents you already pay for into teammates that work in your folders. Pick one and take it for a walk.</p>
           </div>
-          <ul class="files" data-hero>
-            <li data-hero-note hidden></li>
-            <li data-for="linux" data-file-size="deb"></li>
-            <li data-for="windows" data-file-size="exe" hidden></li>
-            <li data-for="mac" data-file-size="dmg" hidden></li>
-            <li data-for="windows mac other" hidden><a data-file="deb" data-absent-href="#download" href="https://github.com/umarbashirr/Conn/releases/latest">Linux</a></li>
-            <li data-for="linux mac other"><a data-file="exe" data-absent-href="#download" href="https://github.com/umarbashirr/Conn/releases/latest">Windows</a></li>
-            <li data-for="linux windows other"><a data-file="dmg" data-absent-href="#download" href="https://github.com/umarbashirr/Conn/releases/latest">macOS</a></li>
-            <li><a data-file="appimage" data-absent-href="#download" href="https://github.com/umarbashirr/Conn/releases/latest">AppImage</a></li>
-            <li>MIT, free</li>
-          </ul>
-        </div>
-
-        <figure class="demo wrap-wide" data-demo>
-          <figcaption class="sr-only">
-            An animated Conn window. Someone asks the agent to fix a Create account button that is
-            shorter than the email field. The agent reads and edits the signup file and the dev server
-            in the terminal reloads. Conn offers to open the local server, the agent opens the page in
-            the browser tab, clicks the button and takes a screenshot. The button grows from 39 to 44
-            pixels and lines up with the field.
-          </figcaption>
-          <ol class="phases" aria-hidden="true">
-            <li data-phase-label="change"><span>1</span>Edits the code</li>
-            <li data-phase-label="look"><span>2</span>Opens the page</li>
-            <li data-phase-label="verify"><span>3</span>Checks its work</li>
-          </ol>
-          <div class="demo-stage">
-            <div class="app" aria-hidden="true">
-              <div class="app-bar">
-                <svg width="13" height="13" focusable="false"><use href="#i-sidebar" /></svg>
-                <span class="app-menu"><span>File</span><span>Edit</span><span>View</span><span>Help</span></span>
-                <span class="app-tools">
-                  <svg width="12" height="12" focusable="false"><use href="#i-globe" /></svg>
-                  <svg width="12" height="12" focusable="false"><use href="#i-files" /></svg>
-                  <svg width="12" height="12" focusable="false"><use href="#i-diff" /></svg>
-                  <svg width="12" height="12" focusable="false"><use href="#i-square-terminal" /></svg>
-                  <svg width="12" height="12" focusable="false"><use href="#i-bot" /></svg>
-                  <i class="sep"></i>
-                  <svg width="12" height="12" focusable="false"><use href="#i-moon" /></svg>
-                </span>
-                <span class="app-win"><i>–</i><i>□</i><i>×</i></span>
-              </div>
-              <div class="app-body">
-                <aside class="app-side">
-                  <p class="side-item"><svg width="13" height="13" focusable="false"><use href="#i-file-pen" /></svg>New chat</p>
-                  <p class="side-item"><svg width="13" height="13" focusable="false"><use href="#i-search" /></svg>Search<kbd>Ctrl K</kbd></p>
-                  <p class="side-item"><svg width="13" height="13" focusable="false"><use href="#i-history" /></svg>Usage</p>
-                  <p class="side-label">Projects<svg width="11" height="11" focusable="false"><use href="#i-plus" /></svg></p>
-                  <p class="side-item"><svg width="13" height="13" focusable="false"><use href="#i-folder" /></svg>shop<time>now</time></p>
-                  <p class="side-chat is-on"><i></i>Fix the signup button</p>
-                  <p class="side-chat"><i></i>Add dark mode toggle</p>
-                  <p class="side-chat"><i></i>Checkout totals off by…</p>
-                  <p class="side-item"><svg width="13" height="13" focusable="false"><use href="#i-folder" /></svg>docs<time>3d</time></p>
-                </aside>
-
-                <section class="app-chat">
-                  <header class="chat-title">Fix the signup button</header>
-                  <div class="chat-scroll">
-                    <div class="chat-thread" data-thread>
-                      <p class="bubble" data-d="user">The Create account button is shorter than the email field. Fix it and check it in the browser.</p>
-                      <p class="row-fold" data-d="think"><svg class="chev" width="10" height="10" focusable="false"><use href="#i-chevron" /></svg><svg width="13" height="13" focusable="false"><use href="#i-brain" /></svg>Thought for 2s</p>
-                      <p class="say" data-d="say1">The input is <code>h-11</code> and the button is <code>py-2</code>, so 44px against 39px. Matching them.</p>
-                      <p class="row-fold" data-d="read"><svg class="chev" width="10" height="10" focusable="false"><use href="#i-chevron" /></svg><svg width="13" height="13" focusable="false"><use href="#i-list" /></svg>Explored 1 file</p>
-                      <p class="row-fold" data-d="edit"><svg class="chev" width="10" height="10" focusable="false"><use href="#i-chevron" /></svg><svg width="13" height="13" focusable="false"><use href="#i-file-pen" /></svg>Edit <code>src/routes/signup.tsx</code><span class="diff"><ins>+1</ins><del>−1</del></span></p>
-                      <p class="row-fold" data-d="browse"><svg class="chev" width="10" height="10" focusable="false"><use href="#i-chevron" /></svg><svg width="13" height="13" focusable="false"><use href="#i-list" /></svg>Used the browser <b data-browse-n>1 time</b><time data-browse-t>0:01</time></p>
-                      <p class="row-fold" data-d="shot"><svg class="chev" width="10" height="10" focusable="false"><use href="#i-chevron" /></svg><svg width="13" height="13" focusable="false"><use href="#i-camera" /></svg>Screenshot<time>0:03</time><span class="thumb"></span></p>
-                      <p class="say" data-d="say2">Both are 44px and line up in the screenshot. No console errors.</p>
-                      <p class="working" data-d="working"><span class="spark"></span>Working…</p>
-                    </div>
-                  </div>
-                  <div class="composer">
-                    <p class="composer-text"><span data-typed></span><span class="caret"></span><span class="ph" data-ph>Plan, build, or ask about this project</span></p>
-                    <div class="composer-row">
-                      <span class="cbtn"><svg width="12" height="12" focusable="false"><use href="#i-plus" /></svg></span>
-                      <span class="cmode"><svg width="11" height="11" focusable="false"><use href="#i-zap" /></svg>Auto <kbd>⇧Tab</kbd></span>
-                      <span class="cmodel"><svg width="11" height="11" focusable="false"><use href="#logo-claude" /></svg>Opus 5.5<svg width="10" height="10" focusable="false"><use href="#i-chevron-down" /></svg></span>
-                      <span class="csend" data-send><svg width="12" height="12" focusable="false"><use href="#i-send" /></svg></span>
-                    </div>
-                  </div>
-                  <p class="chat-foot"><span><svg width="11" height="11" focusable="false"><use href="#i-folder" /></svg>shop</span><span><svg width="11" height="11" focusable="false"><use href="#i-branch" /></svg>main</span><span>2 skills</span></p>
-                </section>
-
-                <section class="app-pane">
-                  <div class="tabs">
-                    <span class="tab" data-tab="term"><svg width="11" height="11" focusable="false"><use href="#i-square-terminal" /></svg>zsh</span>
-                    <span class="tab" data-tab="web"><svg width="11" height="11" focusable="false"><use href="#i-globe" /></svg>Northwind<i>×</i></span>
-                    <span class="tab-add">+</span>
-                  </div>
-                  <div class="pane-view view-term" data-view="term">
-<pre class="term"><span class="t-p">~/shop $</span> npm run dev
-
-<span class="t-dim">VITE v7.1 ready in 412 ms</span>
-
-<span class="t-dim">➜</span> Local: <span class="t-link">http://localhost:5173/</span>
-<span data-d="hmr"><span class="t-ok">[vite] hmr update</span> <span class="t-dim">/src/routes/signup.tsx</span></span></pre>
-                  </div>
-                  <div class="pane-view view-web" data-view="web">
-                    <div class="urlbar">
-                      <svg width="12" height="12" focusable="false"><use href="#i-back" /></svg>
-                      <svg width="12" height="12" focusable="false"><use href="#i-chevron" /></svg>
-                      <svg width="12" height="12" focusable="false"><use href="#i-reload" /></svg>
-                      <span class="address">localhost:5173/signup</span>
-                      <span class="agent-chip" data-agent-chip><span class="spark"></span>Agent</span>
-                    </div>
-                    <div class="page">
-                      <div class="load-bar" data-load></div>
-                      <div class="su-card">
-                        <p class="su-brand"><span class="su-logo"></span>Northwind</p>
-                        <p class="su-title">Create your account</p>
-                        <span class="su-label">Email</span>
-                        <span class="su-input">you@example.com</span>
-                        <span class="su-button" data-su-button>
-                          Create account
-                          <i class="su-pick" data-pick-box></i>
-                          <b class="su-size" data-size>264×39</b>
-                        </span>
-                        <span class="su-foot">Already have an account? Sign in</span>
-                      </div>
-                      <svg class="cursor" data-cursor width="20" height="20" focusable="false"><use href="#i-cursor" /></svg>
-                      <span class="flash" data-flash></span>
-                    </div>
-                  </div>
-                  <div class="toast" data-toast>
-                    <p><b>Local server detected</b><span>127.0.0.1:5173</span></p>
-                    <span class="toast-btns"><b data-toast-open>Open</b><i>Always</i><i>Ignore</i></span>
-                  </div>
-                </section>
-              </div>
-              <div class="app-status"><span>– 100% +</span></div>
+          <div class="card">
+            <fieldset class="roster"><legend class="sr-only">Pick your teammate</legend></fieldset>
+            <div class="make">
+              <label class="name"><span class="sr-only">Its name</span><input id="mate-name" type="text" maxlength="14" autocomplete="off" spellcheck="false" value="Bram" /></label>
+              <fieldset class="swatches"><legend class="sr-only">Its colour</legend></fieldset>
             </div>
+            <p class="role"><b>Builder</b> <span data-does>Writes and changes code in your project.</span> <span class="never" data-never>Never: merges or deploys.</span></p>
+            <div class="row"><a class="btn go" href="#job"><span>Go with <span data-name>Bram</span></span><svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-right" /></svg></a><a class="btn soft dl-button" href="#download"><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use data-logo href="#i-download" /></svg><span class="dl-label" aria-live="polite">Download Conn</span></a></div>
+            <p class="hint" data-hero-note hidden></p>
           </div>
-          <button class="demo-toggle" type="button" data-demo-toggle hidden>
-            <svg class="i-pause" width="11" height="11" aria-hidden="true" focusable="false"><use href="#i-pause" /></svg>
-            <svg class="i-play" width="11" height="11" aria-hidden="true" focusable="false"><use href="#i-play" /></svg>
-            <span data-demo-label>Pause</span>
-          </button>
-        </figure>
-      </section>
-
-      <section class="logos" aria-labelledby="logos-title">
-        <div class="wrap">
-          <h2 id="logos-title" class="eyebrow-center">Bring the agent you already pay for. <span>No API key, no new plan.</span></h2>
-          <div class="marquee" aria-hidden="false">
-            <ul class="marquee-track">
-              <li><svg width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-claude" /></svg>Claude Code</li>
-              <li><svg width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-codex" /></svg>Codex</li>
-              <li><svg width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-cursor" /></svg>Cursor</li>
-              <li><svg width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-grok" /></svg>Grok</li>
-              <li><svg width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-opencode" /></svg>OpenCode</li>
-              <li><svg width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-copilot" /></svg>Copilot</li>
-            </ul>
-          </div>
+          <p class="keys"><span class="keys-desk">Scroll to walk. <kbd>Space</kbd> jumps.</span><span class="keys-touch">Scroll to walk. Tap to jump.</span></p>
         </div>
       </section>
 
-      <section class="features" id="teammates" aria-labelledby="teammates-title">
-        <div class="wrap">
-          <div class="section-head" data-reveal>
-            <p class="eyebrow"><span class="dot"></span>Teammates</p>
-            <h2 id="teammates-title">Teammates. <span class="muted">They keep working when you step away.</span></h2>
-          </div>
-          <ul class="mini-grid" data-reveal>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-bot" /></svg>
-              <h3>Agents you talk to by name</h3>
-              <p>Pick one of 19 templates in the Marketplace or start from nothing. Give it a face, a folder and instructions. It asks with a card when it needs you.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-history" /></svg>
-              <h3>Routines on a schedule</h3>
-              <p>Weekdays at 9:00, every Friday, or Run now. Keep Conn in the tray and they run with the window closed.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-send" /></svg>
-              <h3>They work together</h3>
-              <p>Teammates message each other, a lead hands out work, and project chats report back.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-brain" /></svg>
-              <h3>Memory, history and skills</h3>
-              <p>Short notes saved as they work, their whole past searchable, procedures kept as skills. All on your computer.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-eye" /></svg>
-              <h3>A browser you can watch</h3>
-              <p>A teammate opens websites in tabs of its own, beside yours. Watch it work, or take control and hand back.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-plug" /></svg>
-              <h3>Apps and a Vault</h3>
-              <p>Connect GitHub and Gmail, choose which teammates may use them, and keep secrets out of prompts.</p>
-            </li>
-          </ul>
-        </div>
+      <section class="level" id="job" data-isle="1" data-side="right" aria-labelledby="job-title">
+        <div class="pin"><div class="card">
+          <h2 id="job-title" tabindex="-1">Give it a job.</h2>
+          <p>Say it in plain words. It works in your folder, on your computer, and tells you what it did.</p>
+          <div class="game" data-game="jobs"></div>
+          <a class="btn soft next" href="#check">Next island<svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-right" /></svg></a>
+        </div></div>
       </section>
 
-      <section class="loop" id="loop" aria-labelledby="loop-title">
-        <div class="wrap">
-          <div class="section-head" data-reveal>
-            <p class="eyebrow"><span class="dot"></span>How it works</p>
-            <h2 id="loop-title">One loop. <span class="muted">Change, look, verify.</span></h2>
-            <p>Most agents stop at "it should work now." Conn's agent sits next to a shell and a live browser, so it runs the app and checks the result before it says it's done.</p>
-          </div>
-          <ol class="steps" data-steps>
-            <li class="step">
-              <div class="step-num">01</div>
-              <svg class="step-icon" width="22" height="22" aria-hidden="true" focusable="false"><use href="#i-code" /></svg>
-              <h3>Edits the code</h3>
-              <p>Reads the file, makes the change, and the dev server in the terminal reloads on its own.</p>
-            </li>
-            <li class="step">
-              <div class="step-num">02</div>
-              <svg class="step-icon" width="22" height="22" aria-hidden="true" focusable="false"><use href="#i-globe" /></svg>
-              <h3>Opens the page</h3>
-              <p>Navigates the built-in browser, clicks, types and reads the accessibility tree like a user would.</p>
-            </li>
-            <li class="step">
-              <div class="step-num">03</div>
-              <svg class="step-icon" width="22" height="22" aria-hidden="true" focusable="false"><use href="#i-check-circle" /></svg>
-              <h3>Checks its work</h3>
-              <p>Takes a screenshot, measures, reads the console. If it's wrong, it goes around again.</p>
-            </li>
-          </ol>
-          <div class="steps-line" aria-hidden="true"><span data-steps-fill></span></div>
-        </div>
+      <section class="level" id="check" data-isle="2" data-side="left" aria-labelledby="check-title">
+        <div class="pin"><div class="card">
+          <h2 id="check-title" tabindex="-1">It checks its own work.</h2>
+          <p>Your teammate has a browser beside the chat. It opens the page, looks, and fixes what it sees. You can watch, or point at something instead of describing it.</p>
+          <div class="game" data-game="bugs"></div>
+          <a class="btn soft next" href="#routines">Next island<svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-right" /></svg></a>
+        </div></div>
       </section>
 
-      <section class="features" id="features" aria-labelledby="features-title">
-        <div class="wrap">
-          <div class="section-head" data-reveal>
-            <p class="eyebrow"><span class="dot"></span>Features</p>
-            <h2 id="features-title">Built for agents <span class="muted">that look before they leap.</span></h2>
-          </div>
-
-          <div class="stack">
-            <article class="card stack-card" data-stack>
-              <div class="card-copy"><p class="stack-n">01 / 03</p>
-                <h3>Point at it. Don't describe it.</h3>
-                <p>Click any element in the preview and it lands in your message with its selector, size and a screenshot.</p>
-                <p class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>E</kbd></p>
-              </div>
-              <div class="pick" aria-hidden="true" data-pick>
-                <div class="pick-page">
-                  <span class="pick-line w70"></span>
-                  <span class="pick-line w45"></span>
-                  <span class="pick-field"></span>
-                  <span class="pick-btn">Get started<i></i><b>#go · 129×39</b></span>
-                  <svg class="pick-cursor" width="22" height="22" focusable="false"><use href="#i-cursor" /></svg>
-                </div>
-                <div class="pick-composer">
-                  <span class="pick-chip"><svg width="11" height="11" focusable="false"><use href="#i-pointer" /></svg>button "Get started"</span>
-                  <span class="pick-text">make this the same height as the field</span>
-                </div>
-              </div>
-            </article>
-            <article class="card stack-card" data-stack>
-              <div class="card-copy"><p class="stack-n">02 / 03</p>
-                <h3>You decide how much it can do.</h3>
-                <p>Four permission modes, the same for every agent. Try them.</p>
-                <p class="keys"><kbd>Shift</kbd><kbd>Tab</kbd></p>
-              </div>
-              <div class="modes" data-modes>
-                <div class="mode-tabs" role="tablist" aria-label="Permission modes">
-                  <span class="mode-thumb" aria-hidden="true" data-mode-thumb></span>
-                  <button role="tab" id="mode-plan" aria-controls="mode-plan-panel" aria-selected="false" tabindex="-1" type="button">Plan</button>
-                  <button role="tab" id="mode-ask" aria-controls="mode-ask-panel" aria-selected="true" type="button">Ask</button>
-                  <button role="tab" id="mode-auto" aria-controls="mode-auto-panel" aria-selected="false" tabindex="-1" type="button">Auto</button>
-                  <button role="tab" id="mode-full" aria-controls="mode-full-panel" aria-selected="false" tabindex="-1" type="button">Full</button>
-                </div>
-                <div class="mode-panel" role="tabpanel" id="mode-plan-panel" aria-labelledby="mode-plan" tabindex="0" hidden>
-                  <p class="mode-says">Reads and looks. Changes nothing.</p>
-                  <div class="mode-call is-blocked"><code>Edit src/app.tsx</code><span>Refused</span></div>
-                </div>
-                <div class="mode-panel" role="tabpanel" id="mode-ask-panel" aria-labelledby="mode-ask" tabindex="0">
-                  <p class="mode-says">Asks before each edit, command or page change.</p>
-                  <div class="mode-call is-ask"><code>npm test -- signup</code><span class="mode-btns"><b>Allow</b><i>Always</i><i>Deny</i></span></div>
-                </div>
-                <div class="mode-panel" role="tabpanel" id="mode-auto-panel" aria-labelledby="mode-auto" tabindex="0" hidden>
-                  <p class="mode-says">Just works, but stops on the dangerous stuff.</p>
-                  <div class="mode-call is-ok"><code>npm run build</code><span>Ran</span></div>
-                  <div class="mode-call is-ask"><code>sudo rm -rf /var/www</code><span>Asks first</span></div>
-                </div>
-                <div class="mode-panel" role="tabpanel" id="mode-full-panel" aria-labelledby="mode-full" tabindex="0" hidden>
-                  <p class="mode-says">Asks for nothing. Use your own sandbox.</p>
-                  <div class="mode-call is-ok"><code>anything</code><span>Ran</span></div>
-                </div>
-              </div>
-            </article>
-            <article class="card stack-card stack-more" data-stack>
-              <div class="card-copy">
-                <p class="stack-n">03 / 03</p>
-                <h3>And the small things that add up.</h3>
-                <p>The parts you stop noticing because they just work.</p>
-              </div>
-              <ul class="mini-grid">
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-zap" /></svg>
-              <h3>Dev servers open themselves</h3>
-              <p>A local URL in the terminal becomes a one-click preview.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-history" /></svg>
-              <h3>Shared with <code>claude --resume</code></h3>
-              <p>Start a chat in the terminal, finish it here.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-video" /></svg>
-              <h3>Records the page</h3>
-              <p>A video of the flow when a screenshot won't do.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-folders" /></svg>
-              <h3>Eight projects, one window</h3>
-              <p>Each keeps its own chats, shells and tabs. Pin the ones you use most.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-list" /></svg>
-              <h3>Background work in one tab</h3>
-              <p>Subagents and background shells sit together, with their output as it comes.</p>
-            </li>
-            <li class="mini">
-              <svg class="card-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-workflow" /></svg>
-              <h3>Pipelines</h3>
-              <p>Chain agent stages from a YAML file, with gates that wait for your go-ahead.</p>
-            </li>
-              </ul>
-            </article>
-          </div>
-        </div>
+      <section class="level" id="routines" data-isle="3" data-side="right" aria-labelledby="routines-title">
+        <div class="pin"><div class="card">
+          <h2 id="routines-title" tabindex="-1">It works while you’re away.</h2>
+          <p>Give it routines and a time for each. Leave Conn in the tray and they run with the window closed.</p>
+          <div class="game" data-game="day"></div>
+          <a class="btn soft next" href="#gate">Next island<svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-right" /></svg></a>
+        </div></div>
       </section>
 
-      <section class="cli" id="cli" aria-labelledby="cli-title">
-        <div class="wrap cli-grid">
-          <div class="section-head left" data-reveal>
-            <p class="eyebrow"><span class="dot"></span>CLI &amp; MCP</p>
-            <h2 id="cli-title">Any shell can <span class="muted">drive the browser.</span></h2>
-            <p>Scripts, tests and other agents get the same browser through <code>conn</code>, or through MCP with <code>conn setup project</code>.</p>
-            <ul class="checks">
-              <li><svg width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-check" /></svg>Accessibility snapshots with stable refs</li>
-              <li><svg width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-check" /></svg>Click, fill, screenshot, record</li>
-              <li><svg width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-check" /></svg>Same pane you're looking at</li>
-            </ul>
-          </div>
-          <figure class="terminal" data-type>
-            <figcaption><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>zsh · ~/shop</figcaption>
-<pre><code><span class="tl"><span class="t-p">$</span> conn go 3000</span>
-<span class="tl t-dim">loaded localhost:3000/signup</span>
-<span class="tl"><span class="t-p">$</span> conn snapshot</span>
-<span class="tl t-dim">- textbox "Email" [ref=e3]</span>
-<span class="tl t-dim">- button "Create account" [ref=e4]</span>
-<span class="tl"><span class="t-p">$</span> conn fill e3 "you@example.com"</span>
-<span class="tl"><span class="t-p">$</span> conn click e4</span>
-<span class="tl t-ok">navigated to /welcome</span></code></pre>
-          </figure>
-        </div>
+      <section class="level" id="gate" data-isle="4" data-side="left" aria-labelledby="gate-title">
+        <div class="pin"><div class="card">
+          <h2 id="gate-title" tabindex="-1">You hold the gate.</h2>
+          <p>You choose how much it may do alone. Passwords stay in the Vault, out of every prompt.</p>
+          <div class="game" data-game="gate"></div>
+          <a class="btn soft next" href="#team">Next island<svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-right" /></svg></a>
+        </div></div>
       </section>
 
-      <section class="stats" aria-label="Conn at a glance">
-        <ul class="wrap stat-list">
-          <li data-stat><b data-count="6">6</b><span>agent CLIs supported</span></li>
-          <li data-stat><b data-count="4">4</b><span>permission modes</span></li>
-          <li data-stat><b data-count="8">8</b><span>projects per window</span></li>
-          <li data-stat><b data-count="0">0</b><span>API keys needed</span></li>
-        </ul>
+      <section class="level" id="team" data-isle="5" data-side="right" aria-labelledby="team-title">
+        <div class="pin"><div class="card">
+          <h2 id="team-title" tabindex="-1">Better together.</h2>
+          <p>Teammates message each other and pass work along. Each one sticks to its own job, and says so.</p>
+          <div class="game" data-game="relay"></div>
+          <a class="btn soft next" href="#home">Last island<svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-right" /></svg></a>
+        </div></div>
       </section>
 
-      <section class="download" id="download" aria-labelledby="download-title">
-        <div class="wrap">
-          <div class="section-head" data-reveal>
-            <p class="eyebrow"><span class="dot"></span>Download</p>
-            <h2 id="download-title">Get Conn.</h2>
-            <p>Version <span data-version>0.31.0</span> for 64-bit Linux, Windows and Apple silicon Macs, plus a phone companion for Android.</p>
-          </div>
-          <ul class="downloads">
-            <li class="dl-card card" data-platform="linux" data-card>
-              <span class="badge">Your system</span>
-              <svg class="dl-card-logo" width="26" height="26" aria-hidden="true" focusable="false"><use href="#logo-linux" /></svg>
+      <section class="level finish" id="home" data-isle="6" data-side="left" aria-labelledby="home-title">
+        <div class="pin"><div class="card">
+          <h2 id="home-title" tabindex="-1">Take <span data-name>Bram</span> home.</h2>
+          <p>Conn is free and open source. It runs on your computer, with the plan you already have. No API key and no new subscription.</p>
+          <ul class="agents" aria-label="Works with"><li><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-claude" /></svg>Claude Code</li><li><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-codex" /></svg>Codex</li><li><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-cursor" /></svg>Cursor</li><li><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-grok" /></svg>Grok</li><li><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-opencode" /></svg>OpenCode</li><li><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-copilot" /></svg>Copilot</li></ul>
+          <div class="row"><a class="btn go dl-button" href="#download"><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use data-logo href="#i-download" /></svg><span class="dl-label" aria-live="polite">Download Conn</span></a><a class="btn soft" href="https://github.com/umarbashirr/Conn"><svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-star" /></svg>Star on GitHub</a></div>
+          <p class="hint">Keep scrolling. <span data-name>Bram</span> knows the way in.</p>
+        </div></div>
+      </section>
+
+      <div class="rest">
+        <section class="block get-block" id="download" aria-labelledby="download-title">
+          <div class="wrap">
+            <h2 id="download-title">Get Conn</h2>
+            <p class="sub">Version <span data-version>0.31.0</span>. Free, for Linux, Windows and Apple silicon Macs, with a companion for your Android phone.</p>
+            <ul class="gets">
+            <li class="get" data-platform="linux">
+              <span class="yours">Your system</span>
+              <svg class="get-logo" width="30" height="30" aria-hidden="true" focusable="false"><use href="#logo-linux" /></svg>
               <h3>Linux</h3>
               <p>Debian and Ubuntu</p>
-              <code class="dl-file" data-file-name="deb">conn-0.27.0-amd64.deb</code>
-              <a class="dl-card-button" data-file="deb" href="https://github.com/umarbashirr/Conn/releases/latest">
-                <svg width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>
-                <span><span data-absent-label="Not in this release">Download</span><span class="size" data-file-size="deb"></span></span>
-              </a>
+              <a class="btn soft" href="https://github.com/umarbashirr/Conn/releases/latest" data-file="deb"><svg class="ico" width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-download" /></svg><span><span data-absent-label="Not in this release">Download</span><span class="sr-only"> for Linux</span></span><span class="size" data-file-size="deb"></span></a>
+              <code data-file-name="deb">conn-amd64.deb</code>
             </li>
-            <li class="dl-card card" data-card>
-              <svg class="dl-card-logo" width="26" height="26" aria-hidden="true" focusable="false"><use href="#logo-linux" /></svg>
+            <li class="get">
+              
+              <svg class="get-logo" width="30" height="30" aria-hidden="true" focusable="false"><use href="#logo-linux" /></svg>
               <h3>AppImage</h3>
-              <p>Any other distro</p>
-              <code class="dl-file" data-file-name="appimage">conn-0.27.0-x86_64.AppImage</code>
-              <a class="dl-card-button" data-file="appimage" href="https://github.com/umarbashirr/Conn/releases/latest">
-                <svg width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>
-                <span><span data-absent-label="Not in this release">Download</span><span class="size" data-file-size="appimage"></span></span>
-              </a>
+              <p>Any other Linux</p>
+              <a class="btn soft" href="https://github.com/umarbashirr/Conn/releases/latest" data-file="appimage"><svg class="ico" width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-download" /></svg><span><span data-absent-label="Not in this release">Download</span><span class="sr-only"> for AppImage</span></span><span class="size" data-file-size="appimage"></span></a>
+              <code data-file-name="appimage">conn-x86_64.AppImage</code>
             </li>
-            <li class="dl-card card" data-platform="windows" data-card>
-              <span class="badge">Your system</span>
-              <svg class="dl-card-logo" width="24" height="24" aria-hidden="true" focusable="false"><use href="#logo-windows" /></svg>
+            <li class="get" data-platform="windows">
+              <span class="yours">Your system</span>
+              <svg class="get-logo" width="30" height="30" aria-hidden="true" focusable="false"><use href="#logo-windows" /></svg>
               <h3>Windows</h3>
               <p>10 and 11</p>
-              <code class="dl-file" data-file-name="exe">conn-0.27.0-x64.exe</code>
-              <a class="dl-card-button" data-file="exe" href="https://github.com/umarbashirr/Conn/releases/latest">
-                <svg width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>
-                <span><span data-absent-label="Not in this release">Download</span><span class="size" data-file-size="exe"></span></span>
-              </a>
+              <a class="btn soft" href="https://github.com/umarbashirr/Conn/releases/latest" data-file="exe"><svg class="ico" width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-download" /></svg><span><span data-absent-label="Not in this release">Download</span><span class="sr-only"> for Windows</span></span><span class="size" data-file-size="exe"></span></a>
+              <code data-file-name="exe">conn-setup.exe</code>
             </li>
-            <li class="dl-card card" data-platform="mac" data-card>
-              <span class="badge">Your system</span>
-              <svg class="dl-card-logo" width="24" height="24" aria-hidden="true" focusable="false"><use href="#logo-apple" /></svg>
+            <li class="get" data-platform="mac">
+              <span class="yours">Your system</span>
+              <svg class="get-logo" width="30" height="30" aria-hidden="true" focusable="false"><use href="#logo-apple" /></svg>
               <h3>macOS</h3>
               <p>Apple silicon</p>
-              <code class="dl-file" data-file-name="dmg">conn-0.27.0-arm64.dmg</code>
-              <a class="dl-card-button" data-file="dmg" href="https://github.com/umarbashirr/Conn/releases/latest">
-                <svg width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>
-                <span><span data-absent-label="Not in this release">Download</span><span class="size" data-file-size="dmg"></span></span>
-              </a>
+              <a class="btn soft" href="https://github.com/umarbashirr/Conn/releases/latest" data-file="dmg"><svg class="ico" width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-download" /></svg><span><span data-absent-label="Not in this release">Download</span><span class="sr-only"> for macOS</span></span><span class="size" data-file-size="dmg"></span></a>
+              <code data-file-name="dmg">conn-arm64.dmg</code>
             </li>
-            <li class="dl-card card" data-card>
-              <svg class="dl-card-logo" width="24" height="24" aria-hidden="true" focusable="false"><use href="#logo-android" /></svg>
+            <li class="get">
+              
+              <svg class="get-logo" width="30" height="30" aria-hidden="true" focusable="false"><use href="#logo-android" /></svg>
               <h3>Android</h3>
               <p>Phone companion</p>
-              <code class="dl-file">conn-mobile-0.3.0.apk</code>
-              <a class="dl-card-button" href="https://github.com/umarbashirr/Conn/releases/download/mobile-v0.3.0/conn-mobile-0.3.0.apk" download>
-                <svg width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>
-                <span><span>Download</span><span class="size">99 MB</span></span>
-              </a>
+              <a class="btn soft" href="https://github.com/umarbashirr/Conn/releases/download/mobile-v0.3.0/conn-mobile-0.3.0.apk" download><svg class="ico" width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-download" /></svg><span><span>Download</span><span class="sr-only"> for Android</span></span><span class="size">99 MB</span></a>
+              <code>conn-mobile-0.3.0.apk</code>
             </li>
-          </ul>
-          <div class="installs" data-reveal>
-            <div class="install">
-              <p class="install-label">Linux terminal</p>
-              <div class="command-row">
-                <code id="cmd-linux">curl -fsSL https://raw.githubusercontent.com/umarbashirr/Conn/main/install.sh | sh</code>
-                <button class="copy" type="button" data-copy="cmd-linux">
-                  <svg class="copy-idle" width="14" height="14" aria-hidden="true" focusable="false"><use href="#i-copy" /></svg>
-                  <svg class="copy-done" width="14" height="14" aria-hidden="true" focusable="false"><use href="#i-check" /></svg>
-                  <span class="copy-label" aria-live="polite">Copy</span><span class="sr-only"> Linux install command</span>
-                </button>
-              </div>
+            </ul>
+            <div class="commands">
+            <div class="command"><p>Linux terminal</p><div><code id="cmd-linux">curl -fsSL https://raw.githubusercontent.com/umarbashirr/Conn/main/install.sh | sh</code><button class="btn soft" type="button" data-copy="cmd-linux"><svg class="ico" width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-copy" /></svg><span class="copy-label" aria-live="polite">Copy</span><span class="sr-only"> Linux install command</span></button></div></div>
+            <div class="command"><p>Windows PowerShell</p><div><code id="cmd-windows">irm https://raw.githubusercontent.com/umarbashirr/Conn/main/install.ps1 | iex</code><button class="btn soft" type="button" data-copy="cmd-windows"><svg class="ico" width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-copy" /></svg><span class="copy-label" aria-live="polite">Copy</span><span class="sr-only"> PowerShell install command</span></button></div></div>
             </div>
-            <div class="install">
-              <p class="install-label">Windows PowerShell</p>
-              <div class="command-row">
-                <code id="cmd-windows">irm https://raw.githubusercontent.com/umarbashirr/Conn/main/install.ps1 | iex</code>
-                <button class="copy" type="button" data-copy="cmd-windows">
-                  <svg class="copy-idle" width="14" height="14" aria-hidden="true" focusable="false"><use href="#i-copy" /></svg>
-                  <svg class="copy-done" width="14" height="14" aria-hidden="true" focusable="false"><use href="#i-check" /></svg>
-                  <span class="copy-label" aria-live="polite">Copy</span><span class="sr-only"> PowerShell install command</span>
-                </button>
-              </div>
+            <p class="note">Both open the Conn installer, and upgrade in place when you run them again. The macOS app isn’t notarized yet: if macOS won’t open it, go to System Settings, then Privacy &amp; Security, and choose Open Anyway.</p>
+          </div>
+        </section>
+
+        <section class="block box-block" id="features" aria-labelledby="features-title">
+          <div class="wrap">
+            <h2 id="features-title">Also in the box</h2>
+            <ul class="box">
+            <li><span class="peek" data-face="writer" aria-hidden="true"></span><h3>It remembers</h3><p>Short notes saved as it works, its whole past searchable, and the way you like things done kept as skills. All on your computer.</p></li>
+            <li><span class="peek" data-face="critic" aria-hidden="true"></span><h3>Point, don’t describe</h3><p>Press Ctrl Shift E and click the thing that looks wrong. The agent gets that exact element.</p></li>
+            <li><span class="peek" data-face="tester" aria-hidden="true"></span><h3>It films the page</h3><p>When a screenshot won’t do, it records the flow and shows you the video.</p></li>
+            <li><span class="peek" data-face="reviewer" aria-hidden="true"></span><h3>Shared with <code>claude --resume</code></h3><p>Start a chat in your terminal and finish it here, or the other way round.</p></li>
+            <li><span class="peek" data-face="prototyper" aria-hidden="true"></span><h3>Dev servers open themselves</h3><p>A local address in the terminal becomes a preview, one click away.</p></li>
+            <li><span class="peek" data-face="planner" aria-hidden="true"></span><h3>Pipelines</h3><p>Chain agent stages from a YAML file, with gates that wait for your go-ahead.</p></li>
+            <li><span class="peek" data-face="debugger" aria-hidden="true"></span><h3>Eight projects, one window</h3><p>Each keeps its own chats, shells and tabs. Pin the ones you use most.</p></li>
+            <li><span class="peek" data-face="chief" aria-hidden="true"></span><h3>GitHub and Gmail</h3><p>Connect them once, and choose which teammates may use them.</p></li>
+            <li><span class="peek" data-face="designer" aria-hidden="true"></span><h3>19 ready-made teammates</h3><p>Pick one in the Marketplace, or start from nothing and give it a face.</p></li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="block cli-block" id="cli" aria-labelledby="cli-title">
+          <div class="wrap two">
+            <div>
+              <h2 id="cli-title">Any shell can drive the browser</h2>
+              <p class="sub">Scripts, tests and other agents get the same browser through <code>conn</code>, or over MCP after <code>conn setup project</code>. It’s the same page you’re looking at.</p>
             </div>
+            <figure class="terminal"><figcaption>~/shop</figcaption>
+<pre><code><b>$</b> conn go 3000
+<i>loaded localhost:3000/signup</i>
+<b>$</b> conn snapshot
+<i>- textbox "Email" [ref=e3]
+- button "Create account" [ref=e4]</i>
+<b>$</b> conn fill e3 "you@example.com"
+<b>$</b> conn click e4
+<em>navigated to /welcome</em></code></pre></figure>
           </div>
-          <p class="install-note">Both open the Conn installer, and upgrade in place when you run them again. On Linux without a desktop it runs in the terminal.</p>
-          <p class="install-note">The macOS app isn't notarized yet. If macOS won't open it, go to System Settings, then Privacy &amp; Security, and choose Open Anyway.</p>
-        </div>
-      </section>
+        </section>
 
-      <section class="faq" id="faq" aria-labelledby="faq-title">
-        <div class="wrap faq-grid">
-          <div class="section-head left" data-reveal>
-            <p class="eyebrow"><span class="dot"></span>FAQ</p>
-            <h2 id="faq-title">Questions</h2>
+        <section class="block faq-block" id="faq" aria-labelledby="faq-title">
+          <div class="wrap two">
+            <div><h2 id="faq-title">Questions</h2><span class="asker" data-face="factcheck" aria-hidden="true"></span></div>
+            <div class="faq">
+            <details><summary>Do I need an API key?</summary><p>No. Conn runs the agent CLI you already have, with its own login. If <code>claude --version</code> works in your terminal, it works in Conn.</p></details>
+            <details><summary>How is this different from an editor agent?</summary><p>Editor agents sit next to your code. Conn’s agent sits next to a shell and a live browser, so it can run the app and look at the result before it says it’s done.</p></details>
+            <details><summary>Is Auto mode a sandbox?</summary><p>No. It stops on a short list of dangerous commands, which is a convenience, not isolation. For real isolation, run the CLI in an OS-level sandbox.</p></details>
+            <details><summary>What does it cost?</summary><p>Nothing. Conn is open source under the MIT license.</p></details></div>
           </div>
-          <div class="faq-list">
-            <details data-reveal>
-              <summary>Do I need an API key?<span class="faq-icon" aria-hidden="true"></span></summary>
-              <p>No. Conn runs the agent CLI you already have, with its own login. If <code>claude --version</code> works in your terminal, it works in Conn.</p>
-            </details>
-            <details data-reveal>
-              <summary>How is this different from an editor agent?<span class="faq-icon" aria-hidden="true"></span></summary>
-              <p>Editor agents sit next to your code. Conn's agent sits next to a shell and a live browser, so it can run the app and look at the result before it says it's done.</p>
-            </details>
-            <details data-reveal>
-              <summary>Is Auto mode a sandbox?<span class="faq-icon" aria-hidden="true"></span></summary>
-              <p>No. It stops on a short list of dangerous commands, which is a convenience, not isolation. For real isolation, run the CLI in an OS-level sandbox.</p>
-            </details>
-            <details data-reveal>
-              <summary>What does it cost?<span class="faq-icon" aria-hidden="true"></span></summary>
-              <p>Nothing. Conn is open source under the MIT license.</p>
-            </details>
-          </div>
-        </div>
-      </section>
-
-      <section class="featured" aria-labelledby="featured-title">
-        <div class="wrap">
-          <h2 id="featured-title" class="eyebrow-center">Featured on</h2>
-          <ul class="featured-list">
-            <li><a href="https://listmaro.com" target="_blank" rel="noopener" data-listmaro="fded9f67a4e846d58581faf226c7b6e2"><img src="https://listmaro.com/badge-sky.svg" alt="Listed on Listmaro" width="148" height="40" loading="lazy" /></a></li>
-          </ul>
-        </div>
-      </section>
-
-      <section class="final" aria-labelledby="final-title">
-        <div class="final-glow" aria-hidden="true"></div>
-        <div class="wrap final-inner" data-reveal>
-          <svg class="final-mark" width="56" height="56" aria-hidden="true" focusable="false"><use href="#mark" /></svg>
-          <h2 id="final-title">Let it check <span class="grad">its own work.</span></h2>
-          <div class="cta">
-            <a class="btn-primary" href="#download">
-              <svg width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>
-              Download Conn
-            </a>
-            <a class="btn-ghost" href="https://github.com/umarbashirr/Conn">
-              <svg width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-star" /></svg>
-              Star on GitHub
-              <span class="stars" data-stars hidden><span data-stars-count></span></span>
-            </a>
-          </div>
-        </div>
-      </section>
+          <div class="wrap featured"><p>Featured on</p><a href="https://listmaro.com" target="_blank" rel="noopener" data-listmaro="fded9f67a4e846d58581faf226c7b6e2"><img src="https://listmaro.com/badge-sky.svg" alt="Listed on Listmaro" width="148" height="40" loading="lazy" /></a></div>
+        </section>
+      </div>
     </main>
 
     <footer class="site-footer">
       <div class="wrap footer-inner">
         <a class="brand" href="./">
-          <svg class="brand-mark" aria-hidden="true" focusable="false"><use href="#mark" /></svg>
+          <img class="brand-mark" src="mark.webp" width="36" height="36" alt="" />
           Conn
         </a>
         <ul>

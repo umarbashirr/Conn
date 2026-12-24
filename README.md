@@ -58,7 +58,7 @@ Both open the Conn installer window, which downloads and installs the newest rel
 
 **macOS:** there's no build yet. You can [run Conn from source](CONTRIBUTING.md#run-it-from-source).
 
-Every release, with checksums, is on the [releases page](https://github.com/umarbashirr/Conn/releases). The [site](https://getconn.netlify.app) has direct downloads.
+Every release, with checksums, is on the [releases page](https://github.com/umarbashirr/Conn/releases). The [site](https://useconn.dev) has direct downloads.
 
 ## Quick start
 

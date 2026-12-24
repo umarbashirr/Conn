@@ -5,7 +5,7 @@ Everything Conn does, in detail. For the short version, see the [README](../READ
 An agent, a terminal, and a browser the agent can drive, in one window. Two riders, one machine,
 either one can steer.
 
-Site and downloads: https://getconn.netlify.app
+Site and downloads: https://useconn.dev
 
 Cursor puts an agent next to an editor. This puts one next to a shell and a live browser. The agent
 reads your code, runs commands, loads the page, clicks through it, reads the console, and takes

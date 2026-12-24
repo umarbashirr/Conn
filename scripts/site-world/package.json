@@ -1,0 +1,15 @@
+{
+  "name": "conn-site-world",
+  "private": true,
+  "type": "module",
+  "description": "The home page's 3D world. npm install, then npm run build writes site/world.js.",
+  "scripts": {
+    "build": "node build.mjs",
+    "models": "node models.mjs",
+    "pictures": "node pictures.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.182.0"
+  }
+}

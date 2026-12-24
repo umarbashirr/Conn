@@ -1,0 +1,10 @@
+{
+  // The site on Cloudflare: static files only, no Worker code. See README.md, "How to deploy".
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "conn-site",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." },
+  "routes": [{ "pattern": "useconn.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": true
+}
