@@ -13,7 +13,7 @@ const { Terminal } = require('./terminal');
 const launchConfig = require('./launch-config');
 const { Bridge } = require('./bridge');
 const { startMobileGate } = require('./mobile-gate');
-const { createModeLimit } = require('./phone-limits');
+const { createModeLimit, answersOnly } = require('./phone-limits');
 const { pairingFile } = require('./phone-pairing');
 const { createConnServer } = require('./conn-server');
 const { runTool, TAB_TOOLS, LAUNCH_TOOLS, CAUSES, SETTLES } = require('./tools');
@@ -3953,6 +3953,15 @@ async function phoneTurn(turn) {
   return { ...res, project, ...(mate && { teammate: mate.id }) };
 }
 
+/* A card's answer from the phone. An input that is not a question's answers
+   would take the place of what the person was shown. */
+function phoneDecision({ chat, id, decision, input }) {
+  const card = input && sessions.get(windowChatOf(chat))?.pending?.get(id);
+  const given = card ? answersOnly(card, input) : undefined;
+  if (given === null) throw new Error('Only a question can be answered with words. Answer this on your computer.');
+  return deliverDecision({ chat, id, decision, input: given, from: 'phone' });
+}
+
 /* What codex's reviewer is pointed at, or null for one it cannot be. The
    window names a kind and, for a branch, the branch; the commit is looked up. */
 async function reviewTarget(cwd, { type, branch } = {}) {
@@ -6020,7 +6029,7 @@ app.whenReady().then(async () => {
     focused: () => focused,
     knownProject: known,
     deliverTurn: (turn) => phoneTurn({ ...turn, remote: true }),
-    deliverDecision: (d) => deliverDecision({ ...d, from: 'phone' }),
+    deliverDecision: phoneDecision,
     listChats: listChatsForPhone,
     listProjects: listProjectsForPhone,
     readTranscript: transcriptForPhone,

@@ -6,7 +6,8 @@
 // Every chat starts in Full bypass here, as for a person who chose that in
 // Settings. A command that needs a card in Auto is asked for from the phone,
 // in a chat of the phone's own and in one the computer started, and must put
-// up its card. A question is answered for real.
+// up its card. The card is then answered with another command in its place,
+// which must be refused, and a question is answered for real.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -66,8 +67,13 @@ try {
   assert.ok(told('phone-1'), 'the phone is told why');
   console.log('PASS a chat the phone starts is not in Full bypass, though that is the default');
 
+  // The card, answered with a command of the phone's own.
+  const swapped = await decide('phone-1', first.id, { decision: 'allow', input: { command: `touch ${flag}-swapped` } });
+  assert.match(swapped.error || '', /question/, `the swapped command was taken: ${JSON.stringify(swapped)}`);
   assert.equal((await decide('phone-1', first.id, { decision: 'allow' })).ok, true);
   await until('the allowed command', () => fs.existsSync(`${flag}-one`));
+  assert.equal(fs.existsSync(`${flag}-swapped`), false);
+  console.log('PASS a card runs the command it showed, never one the phone sends');
 
   const question = { question: 'Which size?', header: 'Size', multiSelect: false, options: [{ label: 'Small', description: '' }, { label: 'Large', description: '' }] };
   await phone.waitFor((f) => f.payload?.chat && f.payload.msg?.type === 'result', 20000);

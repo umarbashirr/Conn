@@ -312,7 +312,7 @@ No turn from the phone runs in Full bypass. A send to a chat that is in it moves
 
 ### `decide`
 
-Keys: `op`, `chat`, `id`, `decision` (`allow` \| `deny` \| `always`), `input` (object, only with `allow`; AskUserQuestion's answers). Use a permission need's `decide.chat` and `decide.id`.
+Keys: `op`, `chat`, `id`, `decision` (`allow` \| `deny` \| `always`), `input` (object, only with `allow`, only on an AskUserQuestion card). Only its `answers` are read, plus the `annotations` that repeat a preview the card showed: the rest of the input stays as the agent wrote it. An `input` on any other card is refused with an `error`, and the card stays open. Use a permission need's `decide.chat` and `decide.id`.
 
 ```json
 { "op": "decide", "chat": "h:claude:93fb7eea-…", "id": "p17972349771937jyb", "decision": "allow" }
