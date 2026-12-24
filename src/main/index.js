@@ -2393,6 +2393,18 @@ function modeOfChat(chat) {
   return normalizeMode(raw);
 }
 
+/* The freest mode a message to a teammate could run in. The window puts it in
+   one of the teammate's chats it has, else the newest one off disk, which
+   comes back in the mode Settings gives new chats, else a new one. A chat
+   only the phone has (h:) is not the window's. */
+function mateMode(mate) {
+  const freest = (list) => list.map(normalizeMode).sort((a, b) => workTools.MODE_RANK[b] - workTools.MODE_RANK[a])[0];
+  const here = [...new Set([...sessions.keys(), ...chatPrefs.chatsOf(mate.id)])]
+    .filter((chat) => !chat.startsWith('h:') && teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.id === mate.id);
+  if (here.length) return freest(here.map(modeOfChat));
+  return freest([mate.mode || chosenMode, ...(teammateLatest()[mate.id] ? [chosenMode] : [])]);
+}
+
 // The preview call arrived from a project. Use the chat on screen when that
 // chat is in the project, otherwise the live session working in it.
 function chatForTool(cwd) {
@@ -3060,6 +3072,13 @@ const teamMessages = createTeamMessages({
   sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
   dirOf: (chat) => chatProjects.get(chat) || null,
   modeOf: (chat) => modeOfChat(chat),
+  receivesIn: (mate) => mateMode(mate),
+  // Always is not offered: each message is its own question. A terminal has
+  // no chat, so its card shows in the one on screen.
+  confirm: ({ chat, from, to, mode, own, text }) => askBridge(chat || chatForTool(null), TEAM_ROUTE, { to, mode, text }, {
+    reason: `${to} works in ${workTools.MODE_LABEL[mode]}, which is freer than ${from ? 'this chat' : 'a terminal agent'} (${workTools.MODE_LABEL[own]})`,
+    app: { name: from || 'a terminal agent', once: true, always: () => {}, ...(!from && { title: `Let a terminal agent message ${to}?` }) },
+  }),
   // The sessions other windows are running, so a message does not resume a
   // second agent on the same transcript here.
   elsewhere: () => peers.sessions(),

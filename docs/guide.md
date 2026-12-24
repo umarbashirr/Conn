@@ -211,8 +211,10 @@ the conversation list, or **New → New teammate**.
 - **Teammates talk to each other.** One teammate can message another and gets the reply back in its
   own chat. Mark one as the lead to plan and hand out work. A hop limit, an hourly budget and loop
   detection keep two teammates from talking forever, and a teammate never answers another's
-  permission cards. Give a teammate projects in its editor, and it can hand work to a project chat
-  and report back.
+  permission cards. A message to a teammate in a freer mode shows you a card first. Give a teammate
+  projects in its editor, and it can hand work to a project chat and report back. Work in a mode freer
+  than the teammate's chat, or than you set the project to, shows a card that names the mode. A
+  routine is refused both, since nobody is there to answer.
 - **Routines.** A routine is a prompt on a schedule, such as weekdays at 9:00. Make one from the
   Profile, the **Schedule** page in the rail, or by asking the teammate. Each run starts a new chat,
   and **Run now** starts one straight away. Routines run only while Conn is running: turn on

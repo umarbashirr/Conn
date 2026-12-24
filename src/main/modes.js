@@ -134,9 +134,9 @@ function decide(mode, tool, input, reach = {}) {
   // ask twice, and in plan mode would refuse the steps that only look.
   if (browser === 'batch') return ALLOW;
   // A message to a teammate hands work on rather than doing any here, so it
-  // asks nobody in Ask (the owner's decision): the guard rails in
-  // team-messages.js are its brake, and whatever the receiver does is put to
-  // the receiver's own mode and cards. Plan hands out nothing.
+  // asks nobody in Ask (the owner's decision): whatever the receiver does is
+  // put to the receiver's own mode and cards, and team-messages.js shows a
+  // card of its own when that mode is freer. Plan hands out nothing.
   if (teamTool(tool)) return mode === 'plan' ? deny('plan mode does not hand out work') : ALLOW;
   // Routines (teammates phase 4). Listing them changes nothing. Setting one up
   // or changing it makes something that runs later with nobody watching, so
@@ -176,7 +176,8 @@ function decide(mode, tool, input, reach = {}) {
   // every mode, Plan included. Project work's status only reads. Starting
   // or stopping work hands it on rather than doing any here, like a message
   // to a teammate: the project session's own mode and cards judge what it
-  // does, and the limits in delegations.js are the brake. Plan starts none.
+  // does, and delegations.js shows a card when that mode is freer than this
+  // chat's. Plan starts none.
   if (actionTool(tool)) return ALLOW;
   const work = workTool(tool);
   if (work === WORK_STATUS) return ALLOW;

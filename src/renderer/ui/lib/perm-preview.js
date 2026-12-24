@@ -39,6 +39,12 @@ export function permPreview(label, input = {}, { rowShown = false } = {}) {
       ? { kind: 'command', command: input.task.trim(), description: 'A separate session in the project does this, in the mode above' }
       : null;
   }
+  // A message to a teammate in a freer mode: all of it, for the same reason.
+  if (label === 'message_teammate') {
+    return typeof input.text === 'string' && input.text.trim()
+      ? { kind: 'command', command: input.text.trim(), description: 'The teammate acts on this in its own mode' }
+      : null;
+  }
   if (rowShown) return null;
   const hunks = editHunks(label, input);
   if (!hunks?.length) return null;

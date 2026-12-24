@@ -215,6 +215,7 @@ export function plainAsk(tool, input = {}) {
       if (/^browser_/.test(name)) return 'use the browser';
       if (/routine/.test(name)) return 'set up a routine';
       if (name === 'start_project_work') return `start work in ${input.project || 'a project'}${MODE_LABEL[input.mode] ? ` in ${MODE_LABEL[input.mode]}` : ''}`;
+      if (name === 'message_teammate') return `message ${input.to || 'a teammate'}${MODE_LABEL[input.mode] ? `, who works in ${MODE_LABEL[input.mode]}` : ''}`;
       if (name === 'create_teammate') return `add ${input.name || 'a teammate'} to the team`;
       if (name === 'vault_request') return 'use something from your vault';
       if (name === 'vault_fill') return 'fill a form from your vault';
