@@ -4890,10 +4890,7 @@ function registerIpc() {
       return { error: e.message };
     }
   });
-  ipcMain.handle('updates:install', (_e, { path: file } = {}) => {
-    if (!file) return { error: 'nothing downloaded yet' };
-    return updates.install(file);
-  });
+  ipcMain.handle('updates:install', () => updates.install());
   ipcMain.handle('updates:openPage', () => {
     const page = updates.snapshot().app?.page;
     if (page) shell.openExternal(page);

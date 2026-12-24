@@ -25,7 +25,9 @@ API=https://api.github.com/repos/$REPO/releases
 
 VERSION=
 LOCAL=
+SHA256=
 KIND=auto
+NEEDS_SHA=no
 FORCE=no
 MODIFY_PATH=yes
 ACTION=install
@@ -57,6 +59,7 @@ Options:
   --deb              install the .deb (Debian, Ubuntu, and their relatives)
   --version X.Y.Z    install that release instead of the newest one
   --file PATH        install a .deb or AppImage already on disk
+  --sha256 HASH      with --file: refuse the file unless it has this SHA-256
   --force            reinstall even if this version is already here
   --no-modify-path   do not touch shell startup files
   --terminal         install here in the terminal, without the window
@@ -74,6 +77,8 @@ while [ $# -gt 0 ]; do
     --version=*)      VERSION=${1#*=} ;;
     --file)           LOCAL=${2:-}; shift ;;
     --file=*)         LOCAL=${1#*=} ;;
+    --sha256)         SHA256=${2:-}; NEEDS_SHA=yes; shift ;;
+    --sha256=*)       SHA256=${1#*=}; NEEDS_SHA=yes ;;
     --force)          FORCE=yes ;;
     --no-modify-path) MODIFY_PATH=no ;;
     --terminal)       WINDOW=no ;;
@@ -100,6 +105,18 @@ fetch() {
 download() {
   if have curl; then curl -fL --progress-bar -o "$2" "$1"
   else wget -O "$2" "$1"
+  fi
+}
+
+# Stops unless FILE is the file GitHub lists.
+verify() {
+  [ -n "$SHA256" ] || die "GitHub lists no checksum for this file, so nothing was installed"
+  if have sha256sum; then GOT=$(sha256sum "$FILE")
+  elif have shasum; then GOT=$(shasum -a 256 "$FILE")
+  else die "need sha256sum or shasum to check the download"
+  fi
+  if [ "${GOT%% *}" != "$SHA256" ]; then
+    die "the download is cut off, or not the file GitHub lists for this release, so nothing was installed"
   fi
 }
 
@@ -261,16 +278,8 @@ install_tree() {
   fi
 
   step "Unpacking"
-  # A file we downloaded can be unpacked where it lies. One handed to us with
-  # --file belongs to whoever downloaded it, so it gets copied rather than
-  # chmod +x'd in place.
-  IMG=$FILE
-  case "$FILE" in
-    "$TMP"/*) ;;
-    *) IMG=$TMP/conn.AppImage; cp -f "$FILE" "$IMG" ;;
-  esac
-  chmod +x "$IMG"
-  ( cd "$TMP" && "$IMG" --appimage-extract >/dev/null ) || die "could not unpack the AppImage"
+  chmod +x "$FILE"
+  ( cd "$TMP" && "$FILE" --appimage-extract >/dev/null ) || die "could not unpack the AppImage"
   SRC=$TMP/squashfs-root
   [ -x "$SRC/conn" ] || die "the AppImage did not hold what was expected"
   printf '%s' "$LATEST" > "$SRC/.conn-version"
@@ -395,8 +404,13 @@ if [ -n "$LOCAL" ]; then
   if [ "$KIND" != user ] && [ "$ROOT" = no ]; then die "installing $LOCAL needs root"; fi
   LATEST=$(basename "$LOCAL" | sed -n 's/^[^0-9]*\([0-9][0-9.]*[0-9]\).*/\1/p')
   [ -n "$LATEST" ] || LATEST=unknown
-  FILE=$LOCAL
   scratch
+  # Copied first, so what was checked is what gets installed: the file belongs
+  # to whoever downloaded it, and they can still change it.
+  FILE=$TMP/$(basename "$LOCAL")
+  cp -- "$LOCAL" "$FILE" || die "could not read $LOCAL"
+  chmod 644 "$FILE"
+  if [ "$NEEDS_SHA" = yes ]; then verify; fi
   say "Installing Conn $LATEST from $LOCAL"
   case $KIND in
     deb) install_deb ;;

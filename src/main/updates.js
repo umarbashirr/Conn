@@ -11,6 +11,7 @@
 // step is the person's, which is also the only step that needs their password.
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 const path = require('path');
 const https = require('https');
 const { EventEmitter } = require('events');
@@ -29,6 +30,11 @@ const REQUEST_TIMEOUT_MS = 15000;
 const CLAUDE_PACKAGE = '@anthropic-ai/claude-code';
 const CODEX_PACKAGE = '@openai/codex';
 const COPILOT_PACKAGE = '@github/copilot';
+
+// By full path, so nothing earlier on this person's PATH can stand in for what
+// asks for the password or runs after it. NixOS keeps pkexec somewhere else.
+const SH = '/bin/sh';
+const PKEXECS = ['/usr/bin/pkexec', '/run/wrappers/bin/pkexec'];
 
 // GitHub sends the release JSON from api.github.com and the asset bytes from a
 // signed URL on another host, so every request here has to be prepared to be
@@ -113,16 +119,16 @@ function installerScript() {
 
 // Pure description of how a tree update should be invoked. Kept separate from
 // install() so a repro can assert argv and privilege without running pkexec.
-function planTreeInstall(file) {
+function planTreeInstall(file, sha256) {
   const script = installerScript();
   if (!script) return { error: 'missing-installer' };
   const kind = installKind();
   const resolved = path.resolve(file);
   if (kind === 'tree-user') {
-    return { asRoot: false, argv: ['sh', script, '--user', '--file', resolved] };
+    return { asRoot: false, argv: [SH, script, '--user', '--file', resolved, '--sha256', sha256] };
   }
   if (kind === 'tree') {
-    return { asRoot: true, argv: ['sh', script, '--file', resolved] };
+    return { asRoot: true, argv: [SH, script, '--file', resolved, '--sha256', sha256] };
   }
   return { error: `not-a-tree:${kind}` };
 }
@@ -152,6 +158,17 @@ function pickAsset(assets, kind) {
   return candidates.find((a) => words.some((w) => a.name.toLowerCase().includes(w))) || candidates[0];
 }
 
+// GitHub hashes every file it is given and lists the result with it.
+const sha256Of = (asset) => String(asset.digest || '').match(/^sha256:([0-9a-f]{64})$/i)?.[1].toLowerCase() || null;
+
+function fileSha256(file) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    fs.createReadStream(file).on('error', reject).on('data', (d) => hash.update(d)).on('end', () => resolve(hash.digest('hex')));
+  });
+}
+const matches = async (file, sha256) => (await fileSha256(file).catch(() => null)) === sha256;
+
 // The parts of a GitHub release the Updates page, the toast and the what's new
 // dialog read. A release with no asset for this install is still worth
 // reporting; it just cannot be downloaded from here.
@@ -163,7 +180,7 @@ function releaseFrom(rel, kind) {
     notes: String(rel.body || '').slice(0, 4000) || null,
     publishedAt: rel.published_at || null,
     page: rel.html_url || null,
-    asset: asset ? { name: asset.name, url: asset.browser_download_url, size: asset.size } : null,
+    asset: asset ? { name: path.basename(asset.name), url: asset.browser_download_url, size: asset.size, sha256: sha256Of(asset) } : null,
   };
 }
 
@@ -241,6 +258,8 @@ class Updates extends EventEmitter {
     // the only record of which version ran before this one.
     this.ranBefore = this.cache.app?.current || null;
     this.downloading = null;
+    // What download() fetched and checked, and the only thing install() runs.
+    this.file = null;
     this.restart = restartInfoFor(installKind(), null, currentVersion());
   }
 
@@ -439,49 +458,56 @@ class Updates extends EventEmitter {
     return cliFor(this.cache.copilot);
   }
 
-  // Streams the asset into the downloads folder, reporting progress as it goes.
-  // A finished file of the right size is reused rather than pulled again: these
-  // are a quarter of a gigabyte.
+  // Streams the asset into a folder of Conn's own, reporting progress as it
+  // goes. Downloads is no place for it: any website can put a file there under
+  // the name of the next release. A finished file with the right SHA-256 is
+  // reused rather than pulled again: these are a quarter of a gigabyte.
   async download(onProgress) {
     if (this.downloading) throw new Error('A download is already running.');
-    const asset = this.cache.app?.asset;
-    if (!asset?.url) throw new Error('This release has no file for how Conn was installed.');
-
-    const { app } = require('electron');
-    const dir = app.getPath('downloads');
-    const target = path.join(dir, asset.name);
-
+    this.file = null;
+    this.downloading = { name: '', received: 0, total: 0, done: false };
+    let asset;
+    let part;
     try {
-      if (fs.statSync(target).size === asset.size) {
-        this.downloading = null;
+      // Asked again now, so the checksum comes from GitHub and not from a cache
+      // on disk, which may also be from a version that did not keep it.
+      const { value, error } = await this.#checkApp();
+      if (error) throw new Error(error);
+      this.cache.app = value;
+      asset = value.asset;
+      if (!asset?.url) throw new Error('This release has no file for how Conn was installed.');
+      if (!asset.sha256) throw new Error('GitHub lists no checksum for this file, so Conn will not install it. Try again later, or see the release page.');
+
+      const dir = updatesDir();
+      const target = path.join(dir, asset.name);
+      for (const name of fs.readdirSync(dir)) if (name !== asset.name) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      if (await matches(target, asset.sha256)) {
+        this.file = { path: target, sha256: asset.sha256 };
         return { path: target, reused: true };
       }
-    } catch {}
 
-    const part = `${target}.part`;
-    this.downloading = { name: asset.name, received: 0, total: asset.size, done: false };
-
-    try {
+      part = `${target}.part`;
       await pipe(asset.url, part, (received) => {
         this.downloading = { name: asset.name, received, total: asset.size, done: false };
         onProgress?.(this.downloading);
       });
+      if (!await matches(part, asset.sha256)) throw new Error(MISMATCH);
+      fs.rmSync(target, { recursive: true, force: true });
       fs.renameSync(part, target);
-      // An AppImage arrives without the bit that lets anyone run it.
-      if (installKind() === 'appimage') { try { fs.chmodSync(target, 0o755); } catch {} }
-      this.downloading = null;
+      this.file = { path: target, sha256: asset.sha256 };
       onProgress?.({ name: asset.name, received: asset.size, total: asset.size, done: true });
       return { path: target, reused: false };
     } catch (e) {
-      try { fs.unlinkSync(part); } catch {}
-      this.downloading = null;
-      onProgress?.({ name: asset.name, received: 0, total: asset.size, done: true, error: e.message });
+      if (part) fs.rmSync(part, { force: true });
+      onProgress?.({ name: asset?.name || '', received: 0, total: asset?.size || 0, done: true, error: e.message });
       throw e;
+    } finally {
+      this.downloading = null;
     }
   }
 
-  // An AppImage is just a file: showing it in the file manager is more honest
-  // than pretending we replaced the running one.
+  // An AppImage is just a file: putting it in Downloads and showing it there is
+  // more honest than pretending we replaced the running one.
   //
   // A .deb needs root, and Conn does not have it. Handing the file to the
   // desktop's default handler used to be the polite way to ask for it, but on
@@ -494,11 +520,28 @@ class Updates extends EventEmitter {
   // system's and Conn still never sees the password, but apt-get on the other
   // side of it can actually replace an installed package. Desktops without
   // pkexec keep the old handoff, because it is still better than nothing.
-  async install(file) {
-    const { shell } = require('electron');
+  //
+  // The file is hashed again here, since it may have waited for days. The two
+  // installs that run as root hash it once more on root's side, on a copy only
+  // root can write, so changing it while the password prompt is up is no use.
+  async install() {
+    if (!this.file) return { error: 'nothing downloaded yet', again: true };
+    const { app, shell } = require('electron');
+    const { path: file, sha256 } = this.file;
+    if (!await matches(file, sha256)) {
+      this.file = null;
+      fs.rmSync(file, { recursive: true, force: true });
+      return { error: MISMATCH, again: true };
+    }
     const kind = installKind();
     if (kind === 'appimage') {
-      shell.showItemInFolder(file);
+      const shown = path.join(app.getPath('downloads'), path.basename(file));
+      // Removed first, so a link left under that name is not written through.
+      fs.rmSync(shown, { force: true });
+      fs.copyFileSync(file, shown, fs.constants.COPYFILE_EXCL);
+      // An AppImage arrives without the bit that lets anyone run it.
+      try { fs.chmodSync(shown, 0o755); } catch {}
+      shell.showItemInFolder(shown);
       return { ok: true, action: 'revealed' };
     }
 
@@ -506,12 +549,12 @@ class Updates extends EventEmitter {
     // the installer that made it, on the file already downloaded. A --user tree
     // must stay under ~/.local; pkexec without --user plants a second copy in /opt.
     if (kind === 'tree' || kind === 'tree-user') {
-      const plan = planTreeInstall(file);
+      const plan = planTreeInstall(file, sha256);
       if (plan.error === 'missing-installer') {
         return { error: 'This copy is missing its installer. Reinstall from the command on the release page.' };
       }
       if (plan.asRoot) {
-        if (!which('pkexec')) {
+        if (!pkexecPath()) {
           return { error: 'Replacing /opt/conn needs root. In a terminal: sudo ' + plan.argv.join(' ') };
         }
         const res = await runAsRoot(plan.argv);
@@ -527,9 +570,9 @@ class Updates extends EventEmitter {
     }
 
     const handOff = () => { shell.openPath(file); return { ok: true, action: 'opened' }; };
-    if (!which('pkexec')) return handOff();
+    if (!pkexecPath()) return handOff();
 
-    const res = await aptInstall(file);
+    const res = await aptInstall(file, sha256);
     // 127 is pkexec failing to run at all, which on a desktop usually means no
     // authentication agent is listening. Nothing was asked, so ask the old way.
     if (res.code === 127) return handOff();
@@ -540,21 +583,27 @@ class Updates extends EventEmitter {
   }
 }
 
-const which = (cmd) => {
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
-    if (!dir) continue;
-    try { fs.accessSync(path.join(dir, cmd), fs.constants.X_OK); return true; } catch {}
-  }
-  return false;
-};
+const MISMATCH = 'The download is not the file GitHub lists for this release, so nothing was installed. Download it again.';
+
+// Conn's own, readable by nobody else, and made again if it is anything but a
+// plain folder.
+function updatesDir() {
+  const dir = path.join(require('electron').app.getPath('userData'), 'updates');
+  try { if (!fs.lstatSync(dir).isDirectory()) fs.rmSync(dir); } catch {}
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(dir, 0o700);
+  return dir;
+}
+
+const pkexecPath = () => PKEXECS.find((p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } });
 
 // polkit asks for the password; nothing here ever sees it.
 function runAsRoot(argv) {
   return new Promise((resolve) => {
     execFile(
-      'pkexec',
+      pkexecPath(),
       argv,
-      { env: { ...process.env, DEBIAN_FRONTEND: 'noninteractive' }, maxBuffer: 8 * 1024 * 1024 },
+      { maxBuffer: 8 * 1024 * 1024 },
       (err, stdout, stderr) => resolve({ code: err ? (err.code ?? 1) : 0, stdout, stderr }),
     );
   });
@@ -572,9 +621,21 @@ function runAsUser(argv) {
   });
 }
 
-// apt reads a bare name as a package to fetch, so the file has to arrive as a
-// path. It is absolute already; passing it through resolve says so out loud.
-const aptInstall = (file) => runAsRoot(['apt-get', 'install', '-y', path.resolve(file)]);
+// Runs as root. The file belongs to this person, so it is copied to a folder
+// only root can write, and the copy is what gets checked and installed. The
+// folder is readable, because apt reads packages as a user of its own.
+const APT_INSTALL = `set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive
+export PATH DEBIAN_FRONTEND
+dir=$(mktemp -d /var/tmp/conn-update.XXXXXX)
+trap 'rm -rf "$dir"' EXIT
+trap 'exit 1' HUP INT TERM
+cp -- "$1" "$dir/conn.deb"
+chmod 755 "$dir"
+chmod 644 "$dir/conn.deb"
+echo "$2  $dir/conn.deb" | sha256sum -c >/dev/null 2>&1 || { echo "E: $3" >&2; exit 1; }
+/usr/bin/apt-get install -y "$dir/conn.deb"`;
+const aptInstall = (file, sha256) => runAsRoot([SH, '-c', APT_INSTALL, 'conn-update', path.resolve(file), sha256, MISMATCH]);
 
 // apt says what went wrong on its E: lines and pads the rest with progress.
 const aptError = ({ stderr, stdout }) => {
