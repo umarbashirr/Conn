@@ -1,10 +1,13 @@
 'use strict';
 /* "Open HTML file" in the pane. The pane loads only http and https, so a
    local file is served from loopback instead: the file's folder, read-only,
-   under a random token, with no directory listing and nothing outside that
-   folder. One server for the run, started on first use. */
+   under a random token, with no directory listing, nothing outside that
+   folder and nothing whose name starts with a dot. The page can run anything,
+   so a file in the home folder, or in one above it, is served alone. One
+   server for the run, started on first use. */
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -18,12 +21,16 @@ const TYPES = {
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.wasm': 'application/wasm', '.map': 'application/json',
 };
 
-const roots = new Map(); // token -> real path of the folder it serves
+const roots = new Map(); // token -> { dir, alone, picked }, real paths: `picked` the files the person chose, `alone` when nothing else is served
 let listening = null;
 
 function within(root, p) {
-  return p === root || p.startsWith(root + path.sep);
+  const rel = path.relative(root, p);
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
+
+// `native` also spells out a short Windows name such as GIT~1.
+const real = (p) => fs.realpathSync.native(p);
 
 function handle(req, res) {
   const deny = (code) => { res.writeHead(code, { 'Content-Type': 'text/plain' }); res.end(code === 405 ? 'read-only' : 'not found'); };
@@ -33,9 +40,11 @@ function handle(req, res) {
   const root = roots.get(parts[1]);
   if (!root || parts.slice(2).some((s) => s.includes('\0'))) return deny(404);
   let file;
-  try { file = fs.realpathSync(path.join(root, ...parts.slice(2))); } catch { return deny(404); }
-  // realpath, so a symlink in the folder cannot lead out of it.
-  if (!within(root, file)) return deny(404);
+  try { file = real(path.join(root.dir, ...parts.slice(2))); } catch { return deny(404); }
+  // The real path, so a symlink in the folder cannot lead out of it or to a
+  // name that is held back.
+  if (!root.picked.has(file) && (root.alone || !within(root.dir, file)
+    || path.relative(root.dir, file).split(path.sep).some((s) => s.startsWith('.')))) return deny(404);
   let st;
   try { st = fs.statSync(file); } catch { return deny(404); }
   if (!st.isFile()) return deny(404);
@@ -60,18 +69,21 @@ function start() {
 }
 
 /* The loopback url that shows `file`. Each folder gets its own token, made
-   once and kept for the run, so reopening a file from it keeps its origin. */
+   once and kept for the run, so reopening a file from it keeps its origin. A
+   file served alone gets one of its own. */
 async function urlFor(file) {
-  const real = fs.realpathSync(file);
-  if (!fs.statSync(real).isFile()) throw new Error('not a file');
-  const dir = path.dirname(real);
-  let token = [...roots].find(([, d]) => d === dir)?.[0];
+  const picked = real(file);
+  if (!fs.statSync(picked).isFile()) throw new Error('not a file');
+  const dir = path.dirname(picked);
+  const alone = within(dir, real(os.homedir()));
+  let token = [...roots].find(([, r]) => (alone ? r.alone && r.picked.has(picked) : r.dir === dir))?.[0];
   if (!token) {
     token = crypto.randomBytes(16).toString('hex');
-    roots.set(token, dir);
+    roots.set(token, { dir, alone, picked: new Set() });
   }
+  roots.get(token).picked.add(picked);
   const port = await start();
-  return `http://127.0.0.1:${port}/${token}/${path.basename(real).split('/').map(encodeURIComponent).join('/')}`;
+  return `http://127.0.0.1:${port}/${token}/${encodeURIComponent(path.basename(picked))}`;
 }
 
 module.exports = { urlFor };
