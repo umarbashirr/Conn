@@ -29,6 +29,7 @@ const IDLE_MS = 5 * 60 * 1000;
 const BATCH = 16;
 
 const { MODELS } = require('./models');
+const fetchPinned = require('../model-pins').pinned(fetch);
 
 const pipes = new Map();
 let cacheDir = null;
@@ -40,6 +41,7 @@ function load(model) {
     const pending = (async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
       if (cacheDir) env.cacheDir = cacheDir;
+      env.fetch = fetchPinned;
       return pipeline('feature-extraction', spec.repo, {
         dtype: 'q8',
         session_options: { intraOpNumThreads: 1 },
