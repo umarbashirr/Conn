@@ -2514,8 +2514,8 @@ async function vaultRequest(chat, args, { cwd } = {}) {
       await onVaultPage(chat, cwd, async ({ pane, tab, site, where }) => {
         const now = tab === page.tab && site() === page.site ? await where(field).catch(() => null) : null;
         if (now?.site !== page.at) throw new Error('The page changed while the person was typing, so the code was not entered. Ask again on the page as it is now.');
-        if (now.single) await pane.typeSecret(field, answer.code, { label: 'one-time code', field: 'code' });
-        else await pane.fillSecret(field, answer.code, { label: 'one-time code', field: 'code' });
+        if (now.single) await pane.typeSecret(field, answer.code, { label: 'one-time code', field: 'code', origin: now.site });
+        else await pane.fillSecret(field, answer.code, { label: 'one-time code', field: 'code', origin: now.site });
         if (typeof args.submit === 'string' && args.submit) await pane.click(args.submit);
       });
     }
@@ -2597,7 +2597,7 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
       if (site() !== page || (await where(ref)).site !== places.get(name)) {
         throw new Error(`The page changed, so ${filled.length ? 'the rest was not' : 'nothing was'} filled.`);
       }
-      await pane.fillSecret(ref, value, { label: `${item.name} ${name}`, field: name });
+      await pane.fillSecret(ref, value, { label: `${item.name} ${name}`, field: name, origin: places.get(name) });
       filled.push(name);
     }
     if (!filled.length) throw new Error(`${item.name} has none of those fields saved.`);

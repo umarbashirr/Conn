@@ -1,18 +1,19 @@
-// Injected into every page in the preview pane. Installs window.__conn, the
-// helper the agent tools call through executeJavaScript.
-(() => {
-  if (window.__conn && window.__conn.version === 4) return 'already-installed';
+// The preload of every page and frame in the preview pane: the helper the agent
+// tools call. It lives in the preload's own world, which shares the page's DOM
+// and none of its JavaScript, so a page can neither replace it nor see it.
+// Main asks for one method at a time (browser.js, askPage).
+const { ipcRenderer } = require('electron');
+
+function makeHelper({ seed, prefix }) {
 
   const INTERACTIVE = 'a,button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=switch],[role=combobox],[role=textbox],[contenteditable=""],[contenteditable=true],[onclick],[tabindex]:not([tabindex="-1"])';
   // Refs number on from where the pane's last document stopped (main passes
-  // the seed in as __connRefSeed), so a ref from before a navigation or a
-  // reload is never stamped on something else here. One at or under the seed
-  // is from an earlier page and resolve() says so.
-  const seed = Math.max(0, Number(window.__connRefSeed) || 0);
+  // the seed in), so a ref from before a navigation or a reload is never
+  // stamped on something else here. One at or under the seed is from an
+  // earlier page and resolve() says so.
   let counter = seed;
-  // In a frame from another site main runs this script too, and gives it a
-  // prefix, so a ref says which frame it is from: f12e3 is e3 in frame 12.
-  const prefix = String(window.__connRefPrefix || '');
+  // A frame from another site gets a prefix, so a ref says which frame it is
+  // from: f12e3 is e3 in frame 12.
 
   // When the page last changed, for settle(). Our own pointer, ripple and ref
   // stamps are not the page changing.
@@ -167,6 +168,10 @@
   const resolve = (target) => {
     if (!target) throw new Error('missing target');
     const byRef = /^(?:f\d+)?e\d+$/.test(target);
+    // Before looking: a page can write any ref on its own elements.
+    if (byRef && Number(target.replace(/^.*e/, '')) <= seed) {
+      throw new Error(`stale ref ${target}: it is from before this page loaded (a navigation or reload), take a fresh snapshot`);
+    }
     const find = (doc) => {
       const el = byRef
         ? doc.querySelector(`[data-conn-ref="${target}"]`)
@@ -183,15 +188,16 @@
     };
     const el = find(document);
     if (!el) {
-      if (byRef && Number(target.replace(/^.*e/, '')) <= seed) {
-        throw new Error(`stale ref ${target}: it is from before this page loaded (a navigation or reload), take a fresh snapshot`);
-      }
       throw new Error(
         `no element for ${JSON.stringify(target)}` +
         (byRef ? ' - it is gone from the page, take a fresh snapshot' : ''),
       );
     }
     return el;
+  };
+
+  const sameSite = (el, origin) => {
+    if (window.origin !== origin || el.ownerDocument.defaultView?.origin !== origin) throw new Error('the page changed, so nothing was filled');
   };
 
   const center = (el) => {
@@ -276,9 +282,7 @@
     cursorFade = setTimeout(() => { el.style.opacity = '0'; }, 1800);
   }
 
-  window.__conn = {
-    version: 4,
-
+  return {
     // The highest ref handed out, which main carries to the next document.
     refs() { return counter; },
 
@@ -368,6 +372,45 @@
       return head.concat(out.length ? out : ['(no interactive elements found)']).join('\n');
     },
 
+    // Without Conn's own pointer, whose reset style alone runs to 5,000
+    // characters and is not the page's. The copy is made in a document of its
+    // own, which loads nothing: a copy made in the page fetches its images again.
+    html() {
+      const d = document.implementation.createHTMLDocument('').importNode(document.documentElement, true);
+      d.querySelectorAll('#__conn-cursor, [data-conn-ripple]').forEach((n) => n.remove());
+      return d.outerHTML;
+    },
+
+    // Two frames at one width. A pane just opened again draws a few while the
+    // page is still laid out at no size, with every element somewhere else.
+    drawn(maxMs) {
+      return Promise.race([
+        new Promise((r) => {
+          let was = 0;
+          const frame = () => {
+            if (innerWidth > 1 && innerWidth === was) return r(true);
+            was = innerWidth;
+            requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        }),
+        new Promise((r) => setTimeout(() => r(false), maxMs)),
+      ]);
+    },
+    twoFrames() { return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))); },
+
+    // Whether the keyboard is in a frame from another site.
+    focusInFrame() {
+      let e = document.activeElement;
+      while (e && e.tagName === 'IFRAME') {
+        let d = null;
+        try { d = e.contentDocument; } catch { /* cross origin */ }
+        if (!d) return true;
+        e = d.activeElement;
+      }
+      return false;
+    },
+
     // All of it: main makes the cut, with the same rule as every other cap.
     text() {
       return (document.body?.innerText || '').replace(/\n{3,}/g, '\n\n');
@@ -419,9 +462,11 @@
 
     /* A field filled from the vault: drawn as dots whatever type it is or
        becomes, so a picture never shows it, and its value is never repeated.
-       Which site's form it is in comes from fieldInfo, asked first. */
-    fillSecret(target, value) {
+       `origin` is the site main was told yes for: this document may be a
+       newer one than the one it asked about. */
+    fillSecret(target, value, origin) {
       const el = resolve(target);
+      sameSite(el, origin);
       fromVault.add(el);
       el.style?.setProperty('-webkit-text-security', 'disc', 'important');
       if (el.tagName === 'SELECT') {
@@ -439,13 +484,23 @@
 
     // The same mark on the boxes of a code split one character to a box, which
     // fill themselves from the keyboard.
-    markSecret(target) {
+    markSecret(target, origin) {
       const el = resolve(target);
+      sameSite(el, origin);
       const box = el.closest('form, fieldset, [role=group]') || el.parentElement?.parentElement || el.parentElement;
       for (const i of box ? box.querySelectorAll('input') : [el]) if (i.maxLength === 1) fromVault.add(i);
       fromVault.add(el);
       return { ok: true };
     },
+
+    // Whether the keyboard is in one of those boxes, and which of this
+    // window's frames it is in, for main to ask before each character.
+    typingSecret() {
+      let e = document.activeElement;
+      while (e?.tagName === 'IFRAME' && e.contentDocument) e = e.contentDocument.activeElement;
+      return fromVault.has(e);
+    },
+    activeFrame() { return document.activeElement?.tagName === 'IFRAME' ? frameIndex(document.activeElement) : -1; },
 
     // Whether a mouse event has reached this document since it was asked to
     // listen for one.
@@ -472,10 +527,11 @@
     },
     fileDone(mark) { document.querySelector(`[data-conn-file="${mark}"]`)?.removeAttribute('data-conn-file'); },
 
-    // Whose form a field is in, and whether it is one a password belongs in.
+    // Whether a field is one a password belongs in. Main knows whose form it is.
     fieldInfo(target) {
       const el = resolve(target);
-      return { origin: el.ownerDocument.defaultView.origin, single: el.maxLength === 1, password: el.type === 'password' || fromVault.has(el) || /\b(?:current|new)-password\b/.test(el.getAttribute('autocomplete') || '') };
+      sameSite(el, window.origin);
+      return { single: el.maxLength === 1, password: el.type === 'password' || fromVault.has(el) || /\b(?:current|new)-password\b/.test(el.getAttribute('autocomplete') || '') };
     },
 
     /* Whether this document still has something from the vault in it: a filled
@@ -796,7 +852,7 @@
           const r = el.getBoundingClientRect();
           ask({
             ref: ref(el),
-            css: window.__conn.cssPath(el),
+            css: this.cssPath(el),
             role: role(el),
             name: label(el),
             tag: el.tagName.toLowerCase(),
@@ -842,6 +898,21 @@
       return { ok: true };
     },
   };
+}
 
-  return 'installed';
-})();
+let helper = null;
+ipcRenderer.on('conn:page', async (e, { method, args, seed, prefix }) => {
+  const [port] = e.ports;
+  let out;
+  try {
+    helper ||= makeHelper({ seed, prefix });
+    out = { v: await helper[method](...args) };
+  } catch (err) {
+    out = { e: String(err?.message || err) };
+  }
+  // Every answer carries the ref count, so the next document starts past
+  // every ref this one handed out.
+  out.c = helper?.refs();
+  try { port.postMessage(out); } catch (err) { port.postMessage({ e: String(err?.message || err), c: out.c }); }
+  port.close();
+});

@@ -1,0 +1,26 @@
+/* Pages that try to steal from Conn's browser pane, in a real Electron: ones
+   that forge the helper the browser tools use, before or after it, at the top
+   and in a frame from another site. Each refusal has the same thing working
+   beside it. Hidden, on a throwaway HOME, localhost only. */
+// Run for a change to 'src/main/browser.js', 'src/main/page-script.js' or 'src/main/pane-session.js' (check.mjs).
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MAIN = path.join(ROOT, 'scripts/fixtures/pane-trust-main.js');
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-trust-'));
+const env = { ...process.env, HOME: home, TMPDIR: home, XDG_SESSION_TYPE: 'x11' };
+delete env.WAYLAND_DISPLAY;
+delete env.ELECTRON_RUN_AS_NODE;
+const electron = createRequire(path.join(ROOT, 'package.json'))('electron');
+const run = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1280x900x24', electron, '--no-sandbox', `--user-data-dir=${path.join(home, 'data')}`,
+  '--host-resolver-rules=MAP *.test 127.0.0.1', MAIN], { env, encoding: 'utf8', timeout: 150_000, killSignal: 'SIGKILL' });
+fs.rmSync(home, { recursive: true, force: true });
+if (run.error) { console.error(String(run.error)); process.exit(1); }
+console.log(run.stdout);
+if (run.status) console.error(run.stderr.slice(-2000));
+process.exit(run.status ? 1 : 0);
