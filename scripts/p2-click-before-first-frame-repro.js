@@ -119,7 +119,9 @@ async function main() {
     await main.run(`(() => {
       const req = process.getBuiltinModule('module').createRequire(${JSON.stringify(path.join(ROOT, 'src/main/index.js'))});
       const { AgentSession } = req('./agent');
-      const { BrowserWindow } = req('electron');
+      const { BrowserWindow, webContents } = req('electron');
+      globalThis.__stall = (url) => webContents.getAllWebContents().find((w) => w.getURL() === url)
+        .executeJavaScriptInIsolatedWorld(999, [{ code: 'window.requestAnimationFrame = () => 0; 1' }]);
       globalThis.__command = (c) => BrowserWindow.getAllWindows()[0].webContents.send('app:command', c);
       AgentSession.prototype.start = async function start() {
         globalThis.__agent = this;
@@ -172,6 +174,9 @@ async function main() {
 
     const stalled = `${origin}stalled`;
     await invoke('navigate', { url: stalled });
+    // Conn's helper has a world of its own (Electron's 999), where the page's
+    // stopped frames do not reach, so its frames are stopped there.
+    await main.run(`globalThis.__stall(${JSON.stringify(stalled)})`);
     const refusal = await invoke('click', { target: '#add' });
     const page = await connect(await target(cdp, (t) => t.type === 'page' && t.url === stalled));
     const events = await page.run('window.__events');
