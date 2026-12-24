@@ -181,22 +181,22 @@ def open_command(scope):
 VIEW = (-5, -11, 74)
 ORANGE = '#ff5a1f'
 INK = '#15140f'
-BODY = 'M16 8h32c6 0 10 4 10 10v26c0 6-4 10-10 10h-1c1 3 3 6 6 8-5 0-10-2-13-8H16c-6 0-10-4-10-10V18c0-6 4-10 10-10Z'
-ANTENNA = 'M32 9V-4'
+BODY = 'M21 7h22c11.5 0 19 7.5 19 19v11c0 8-3.8 14-10 17 .6 3.4 2.4 6 5.4 7.8-6.6.7-12.4-1.6-16-5.8H21C9.5 56 2 48.5 2 37V26C2 14.5 9.5 7 21 7Z'
+ANTENNA = 'M32 9V-3'
 MOUTHS = {
-    'idle': 'M27.5 43q4.5 4 9 0',
-    'happy': 'M25.5 41.5q6.5 7.5 13 0',
-    'sad': 'M27.5 45.5q4.5 -4 9 0',
+    'idle': 'M27 44q5 4.6 10 0',
+    'happy': 'M25.5 42.5q6.5 7.5 13 0',
+    'sad': 'M27 47q5 -4.6 10 0',
 }
-EYES = (23, 41)
+EYES = (21.5, 42.5)
 DRAWN = 720
 
 
 def body_texture(mouth):
     x, y, s = VIEW
-    eyes = ''.join(f'<ellipse cx="{e}" cy="29" rx="7" ry="8.4" fill="#fff"/>' for e in EYES)
+    eyes = ''.join(f'<ellipse cx="{e}" cy="29" rx="8" ry="9.4" fill="#fff"/>' for e in EYES)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{DRAWN}" height="{DRAWN}" viewBox="{x} {y} {s} {s}">'
-           f'<path d="{ANTENNA}" stroke="{INK}" stroke-width="4" stroke-linecap="round"/>'
+           f'<path d="{ANTENNA}" stroke="{INK}" stroke-width="5" stroke-linecap="round"/>'
            f'<path d="{BODY}" fill="{ORANGE}"/>{eyes}'
            f'<path d="{MOUTHS[mouth]}" fill="none" stroke="{INK}" stroke-width="2.8" stroke-linecap="round"/></svg>')
     stream = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(svg.encode()))
@@ -271,17 +271,17 @@ class Bot(Gtk.Widget):
         snap.translate(Graphene.Point().init(-x, -y))
         snap.append_texture(self.textures[self.mood], Graphene.Rect().init(x, y, s, s))
         # The antenna's light beats while there is work going on.
-        beat = 5 + (math.sin(now * 6) * 0.9 if self.busy and self.moves else 0)
-        self.dot(snap, 32, -5.5, beat, beat, ORANGE)
+        beat = 6 + (math.sin(now * 6) * 0.9 if self.busy and self.moves else 0)
+        self.dot(snap, 32, -4.6, beat, beat, ORANGE)
         dx, dy = self.look[0] * 1.8, self.look[1] * 2.6
         blink = self.moves and now % 4.2 < 0.13
         for e in EYES:
             if blink:
-                self.dot(snap, e, 29, 7.4, 8.8, ORANGE)
-                snap.append_color(self.colors[INK], Graphene.Rect().init(e - 5, 28.2, 10, 1.8))
+                self.dot(snap, e, 29, 8.4, 9.8, ORANGE)
+                snap.append_color(self.colors[INK], Graphene.Rect().init(e - 6, 28.2, 12, 1.8))
             else:
-                self.dot(snap, e + 1 + dx, 30 + dy, 4.2, 4.2, INK)
-                self.dot(snap, e + 2.6 + dx, 28 + dy, 1.4, 1.4, '#ffffff')
+                self.dot(snap, e + 0.9 + dx, 30 + dy, 5.4, 5.4, INK)
+                self.dot(snap, e + 2.9 + dx, 27.4 + dy, 1.9, 1.9, '#ffffff')
         snap.restore()
 
 

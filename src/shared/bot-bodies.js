@@ -65,7 +65,7 @@ const BODIES = {
   stack: { d: 'M8 16c0-5 3-8 8-8h32c5 0 8 3 8 8v34c0 7-4 10-10 10H18c-6 0-10-3-10-10Z', top: 8, ears: pair(7, 34, 4.6, 7) },
   // Conn's own bot, first-run setup's guide: a chat bubble, tail and all. Not
   // one of the marks, so no teammate wears it.
-  guide: { feet: 0, d: 'M16 8h32c6 0 10 4 10 10v26c0 6-4 10-10 10h-1c1 3 3 6 6 8-5 0-10-2-13-8H16c-6 0-10-4-10-10V18c0-6 4-10 10-10Z', top: 8 },
+  guide: { feet: 0, d: 'M21 7h22c11.5 0 19 7.5 19 19v11c0 8-3.8 14-10 17 .6 3.4 2.4 6 5.4 7.8-6.6.7-12.4-1.6-16-5.8H21C9.5 56 2 48.5 2 37V26C2 14.5 9.5 7 21 7Z', top: 7 },
 };
 
 // Two small feet under it. `feet` moves them in for a body narrow at the foot.

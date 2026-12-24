@@ -172,4 +172,5 @@ def main():
         print('rendered', job['id'], flush=True)
 
 
-main()
+if __name__ == '__main__':
+    main()

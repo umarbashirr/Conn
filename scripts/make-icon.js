@@ -2,24 +2,25 @@
 // image tooling. Run: npx electron scripts/make-icon.js (xvfb-run is fine).
 // Name files after it to draw only those.
 //
-// One look everywhere: Conn's bot, the orange bubble with a face, on warm
-// paper (site/styles.css --paper). The drawing is shared with the title bar
-// and the site through src/shared/conn-mark.js.
+// One look everywhere: Conn's bot, the 3D one scripts/mascots/mark.mjs renders,
+// on the sky of the site's home page.
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
 const { VIEW, EYES, markSvg } = require('../src/shared/conn-mark');
 
-const PAPER = '#f5f2ea';
+const SKY = ['#a5dcff', '#4fb0ff'];
+const BOT = `data:image/webp;base64,${fs.readFileSync(path.join(__dirname, 'mascots', 'conn-mark.webp')).toString('base64')}`;
 // The view is 74 units square around the bot; a tile is drawn in the same units.
 const [VX, VY, VS] = VIEW.split(' ').map(Number);
 const CX = VX + VS / 2;
 const CY = VY + VS / 2;
 
-const mark = ({ scale = 1, ...look } = {}) =>
-  `<g transform="translate(${CX} ${CY}) scale(${scale}) translate(${-CX} ${-CY})">${markSvg(look)}</g>`;
-const paper = (rx = 0) => `<rect x="${VX}" y="${VY}" width="${VS}" height="${VS}" rx="${rx}" fill="${PAPER}"/>`;
+const mark = (scale = 1) =>
+  `<image href="${BOT}" x="${CX - (VS * scale) / 2}" y="${CY - (VS * scale) / 2}" width="${VS * scale}" height="${VS * scale}"/>`;
+const sky = (rx = 0) => `<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${SKY[0]}"/><stop offset="1" stop-color="${SKY[1]}"/></linearGradient></defs>`
+  + `<rect x="${VX}" y="${VY}" width="${VS}" height="${VS}" rx="${rx}" fill="url(#sky)"/>`;
 
 const svg = (size, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${VIEW}">${body}</svg>`;
@@ -28,24 +29,24 @@ const svg = (size, body) =>
 // eyes cut out.
 const solid = `<mask id="eyes" maskUnits="userSpaceOnUse" x="${VX}" y="${VY}" width="${VS}" height="${VS}">`
   + `<rect x="${VX}" y="${VY}" width="${VS}" height="${VS}" fill="#fff"/>`
-  + EYES.map((x) => `<ellipse cx="${x}" cy="29" rx="7" ry="8.4" fill="#000"/>`).join('')
+  + EYES.map((x) => `<ellipse cx="${x}" cy="29" rx="8" ry="9.4" fill="#000"/>`).join('')
   + `</mask><g transform="translate(${CX} ${CY}) scale(0.55) translate(${-CX} ${-CY})">`
   + `<g mask="url(#eyes)">${markSvg({ ink: '#000', body: '#000', face: false })}</g></g>`;
 const ROOT = path.join(__dirname, '..');
 // A rounded tile for the desktop and the tab icon, where the OS does not shape it.
-const tile = `${paper(VS * 0.225)}${mark({ scale: 0.8 })}`;
+const tile = `${sky(VS * 0.225)}${mark(0.86)}`;
 const OUT = [
   ['build/icon.png', 512, tile],
   ['site/favicon.png', 64, tile],
   ['mobile/assets/favicon.png', 48, tile],
   // iOS and the store want a full square; the OS rounds it.
-  ['mobile/assets/icon.png', 1024, `${paper()}${mark({ scale: 0.7 })}`],
+  ['mobile/assets/icon.png', 1024, `${sky()}${mark(0.76)}`],
   // Android masks the adaptive icon to its own shape and keeps only the middle
-  // two thirds safe, so the foreground mark is smaller and sits on paper.
-  ['mobile/assets/android-icon-background.png', 512, paper()],
-  ['mobile/assets/android-icon-foreground.png', 512, mark({ scale: 0.55 })],
+  // two thirds safe, so the foreground mark is smaller and sits on its own sky.
+  ['mobile/assets/android-icon-background.png', 512, sky()],
+  ['mobile/assets/android-icon-foreground.png', 512, mark(0.56)],
   ['mobile/assets/android-icon-monochrome.png', 432, solid],
-  ['mobile/assets/splash-icon.png', 1024, mark({ scale: 0.6 })],
+  ['mobile/assets/splash-icon.png', 1024, mark(0.6)],
 ];
 
 // The installer window's .exe icon. An .ico is a list of pictures by size, and

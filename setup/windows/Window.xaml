@@ -136,24 +136,24 @@
         <Viewbox.RenderTransform><TranslateTransform x:Name="BotMove" /></Viewbox.RenderTransform>
         <Canvas Width="74" Height="74">
           <Canvas Canvas.Left="5" Canvas.Top="11">
-            <Path Data="M32 9V-4" Stroke="#15140f" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-            <Ellipse Canvas.Left="27" Canvas.Top="-10.5" Width="10" Height="10" Fill="#ff5a1f" RenderTransformOrigin=".5,.5">
+            <Path Data="M32 9V-3" Stroke="#15140f" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            <Ellipse Canvas.Left="26" Canvas.Top="-10.6" Width="12" Height="12" Fill="#ff5a1f" RenderTransformOrigin=".5,.5">
               <Ellipse.RenderTransform><ScaleTransform x:Name="Light" /></Ellipse.RenderTransform>
             </Ellipse>
-            <Path Data="M16 8h32c6 0 10 4 10 10v26c0 6-4 10-10 10h-1c1 3 3 6 6 8-5 0-10-2-13-8H16c-6 0-10-4-10-10V18c0-6 4-10 10-10Z" Fill="#ff5a1f" />
+            <Path Data="M21 7h22c11.5 0 19 7.5 19 19v11c0 8-3.8 14-10 17 .6 3.4 2.4 6 5.4 7.8-6.6.7-12.4-1.6-16-5.8H21C9.5 56 2 48.5 2 37V26C2 14.5 9.5 7 21 7Z" Fill="#ff5a1f" />
             <Canvas>
               <Canvas.RenderTransform><ScaleTransform x:Name="Lids" CenterY="29" /></Canvas.RenderTransform>
-              <Ellipse Canvas.Left="16" Canvas.Top="20.6" Width="14" Height="16.8" Fill="White" />
-              <Ellipse Canvas.Left="34" Canvas.Top="20.6" Width="14" Height="16.8" Fill="White" />
+              <Ellipse Canvas.Left="13.5" Canvas.Top="19.6" Width="16" Height="18.8" Fill="White" />
+              <Ellipse Canvas.Left="34.5" Canvas.Top="19.6" Width="16" Height="18.8" Fill="White" />
               <Canvas>
                 <Canvas.RenderTransform><TranslateTransform x:Name="Look" /></Canvas.RenderTransform>
-                <Ellipse Canvas.Left="19.8" Canvas.Top="25.8" Width="8.4" Height="8.4" Fill="#15140f" />
-                <Ellipse Canvas.Left="37.8" Canvas.Top="25.8" Width="8.4" Height="8.4" Fill="#15140f" />
-                <Ellipse Canvas.Left="24.2" Canvas.Top="26.6" Width="2.8" Height="2.8" Fill="White" />
-                <Ellipse Canvas.Left="42.2" Canvas.Top="26.6" Width="2.8" Height="2.8" Fill="White" />
+                <Ellipse Canvas.Left="17" Canvas.Top="24.6" Width="10.8" Height="10.8" Fill="#15140f" />
+                <Ellipse Canvas.Left="38" Canvas.Top="24.6" Width="10.8" Height="10.8" Fill="#15140f" />
+                <Ellipse Canvas.Left="22.5" Canvas.Top="25.5" Width="3.8" Height="3.8" Fill="White" />
+                <Ellipse Canvas.Left="43.5" Canvas.Top="25.5" Width="3.8" Height="3.8" Fill="White" />
               </Canvas>
             </Canvas>
-            <Path x:Name="Mouth" Data="M27.5 43q4.5 4 9 0" Stroke="#15140f" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            <Path x:Name="Mouth" Data="M27 44q5 4.6 10 0" Stroke="#15140f" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
           </Canvas>
         </Canvas>
       </Viewbox>

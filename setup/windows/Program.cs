@@ -320,7 +320,7 @@ namespace ConnSetup
         public void Mood(string mood, bool working)
         {
             busy = working;
-            mouth.Data = Geometry.Parse(mood == "happy" ? "M25.5 41.5q6.5 7.5 13 0" : mood == "sad" ? "M27.5 45.5q4.5 -4 9 0" : "M27.5 43q4.5 4 9 0");
+            mouth.Data = Geometry.Parse(mood == "happy" ? "M25.5 42.5q6.5 7.5 13 0" : mood == "sad" ? "M27 47q5 -4.6 10 0" : "M27 44q5 4.6 10 0");
             if (mood == "happy") hopAt = clock.Elapsed.TotalSeconds;
         }
 
