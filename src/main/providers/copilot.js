@@ -8,6 +8,7 @@ const { createAcpHistory } = require('./acp-history');
 const { AcpCatalog, run, readJson } = require('./acp-catalog');
 const { modelName } = require('./acp-models');
 const { everyMode } = require('../modes');
+const { handOver } = require('../handover');
 
 const locate = makeLocator(['copilot']);
 
@@ -39,15 +40,19 @@ function modelsFromHelp(text) {
 // session/new ("Rejecting non-http/sse MCP server" in ~/.copilot/logs), and
 // every server Conn hands an agent is stdio. --additional-mcp-config is read in
 // --acp mode too, and lasts as long as the process, which is one chat.
-const mcpArgv = (servers) => (!servers.length ? [] : ['--additional-mcp-config', JSON.stringify({
-  mcpServers: Object.fromEntries(servers.map(({ name, command, args, env }) => [name, {
-    type: 'local',
-    command,
-    args,
-    env: Object.fromEntries(Object.entries(env || {}).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])),
-    tools: ['*'],
-  }])),
-})]);
+const mcpArgv = (servers) => {
+  if (!servers.length) return { argv: [], done() {} };
+  const { file, done } = handOver({
+    mcpServers: Object.fromEntries(servers.map(({ name, command, args, env }) => [name, {
+      type: 'local',
+      command,
+      args,
+      env: Object.fromEntries(Object.entries(env || {}).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])),
+      tools: ['*'],
+    }])),
+  });
+  return { argv: ['--additional-mcp-config', `@${file}`], done };
+};
 
 /* The MCP servers Copilot would load from the person's config and the
    folder's, which bot mode switches off by name (spec 17). */

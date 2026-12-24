@@ -21,6 +21,7 @@
    Screenshots go to SHOT_DIR (default /tmp/handoff-verify/thread). */
 import { drive, safeBoot, watchNet, cleanupShims, providerAddresses, requireRoot } from './handoff-harness.mjs';
 import { spawn } from 'node:child_process';
+import { connServerOf } from './lib/conn-server-of.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -115,24 +116,6 @@ const codexUserTexts = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').
     ...(r?.seen?.injectedAhead ? [r.seen.handed] : []),
     ...(Array.isArray(r?.body?.input) ? r.body.input : []).filter((x) => x.role === 'user').map((x) => (x.content || []).map((c) => c.text || '').join('\n')),
   ]);
-// The codex app-server processes this app started, oldest first, each as its argv.
-const codexLaunches = () => {
-  const out = [];
-  for (const pid of fs.readdirSync('/proc').filter((p) => /^\d+$/.test(p))) {
-    try {
-      const env = `\0${fs.readFileSync(`/proc/${pid}/environ`, 'utf8')}`;
-      if (!env.includes(`\0HOME=${s.home}\0`)) continue;
-      const argv = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean);
-      if (argv.includes('app-server') && argv.some((x) => x.startsWith('mcp_servers.conn.'))) out.push({ pid: Number(pid), argv });
-    } catch {}
-  }
-  return out.sort((a, b) => a.pid - b.pid);
-};
-const connOf = (argv) => {
-  const conf = Object.fromEntries(argv.filter((a) => a.startsWith('mcp_servers.conn.')).map((a) => { const at = a.indexOf('='); return [a.slice('mcp_servers.conn.'.length, at), JSON.parse(a.slice(at + 1))]; }));
-  if (!conf.command) return null;
-  return { command: conf.command, args: conf.args, env: Object.fromEntries(Object.entries(conf).filter(([k]) => k.startsWith('env.')).map(([k, v]) => [k.slice(4), v])) };
-};
 const callAsGiven = async (server, id) => {
   const client = new Client({ name: 'thread-read-repro', version: '0' });
   await client.connect(new StdioClientTransport({ command: server.command, args: server.args, env: { PATH: process.env.PATH, HOME: s.home, ...server.env } }));
@@ -176,9 +159,8 @@ try {
   const idA = leftOut(handedA);
   check('A: what codex is handed leaves items out and says which', !!idA, handedA.slice(0, 400));
   check('A: and names conn_thread_read', /Read any of them with conn_thread_read/.test(handedA), handedA.slice(0, 400));
-  const launchA = codexLaunches().at(-1);
-  const serverA = launchA && connOf(launchA.argv);
-  check('A: the codex session is launched with the conn server and a chat key', !!serverA?.env?.CONN_CHAT, launchA?.argv?.filter((x) => /mcp_servers\.conn/.test(x)));
+  const serverA = connServerOf(s.home);
+  check('A: the codex session is launched with the conn server and a chat key', !!serverA?.env?.CONN_CHAT, serverA?.args);
   const readA = serverA ? await callAsGiven(serverA, idA) : null;
   check('A: that server lists conn_thread_read and returns the left-out item', !!readA?.listed && readA.text.includes(`id="${idA}"`) && !!markOf(readA.text), (readA?.text || '').slice(0, 300));
   console.log(`NOTE A: ${idA} is ${markOf(readA?.text)}, chat ${serverA?.env?.CONN_CHAT}`);
@@ -191,8 +173,7 @@ try {
   await sleep(1500);
   await send('thrA AGAIN');
   check('A: after a reload codex answers in the reopened chat', !!(await waitText('codex heard: thrA AGAIN')));
-  const relaunchA = codexLaunches().at(-1);
-  const serverA2 = relaunchA && connOf(relaunchA.argv);
+  const serverA2 = connServerOf(s.home);
   const readA2 = serverA2 ? await callAsGiven(serverA2, idA) : null;
   check('A: its new session reads the same id as the same item', !!readA2 && readA2.text.includes(`id="${idA}"`) && markOf(readA2.text) === markOf(readA?.text),
     { before: markOf(readA?.text), after: markOf(readA2?.text), chat: serverA2?.env?.CONN_CHAT });
