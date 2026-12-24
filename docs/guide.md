@@ -252,7 +252,8 @@ browser, wired in already: no MCP config, no restart, no setup step.
   and does not edit, run a command, or change the page. Ask looks and reads, and shows a card before
   an edit, a command, or a page change. Auto runs edits, ordinary commands, and the preview, and
   stops on a short list of known-dangerous commands (a forced `rm`, `sudo`, a git history rewrite,
-  and the like). That list is a convenience, not a sandbox. It cannot catch everything a command
+  sending a file to a website, and the like) and on a Codex command that would leave Codex's sandbox.
+  That list is a convenience, not a sandbox. It cannot catch everything a command
   could do, so anyone who needs real isolation should run the CLI inside an OS-level sandbox instead.
   Full bypass asks for nothing and checks nothing. Looking at the preview does not ask in any mode.
   That covers snapshot, text, screenshot, record, console, and network. Changing the page follows the chat

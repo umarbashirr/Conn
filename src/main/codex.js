@@ -1154,14 +1154,16 @@ class CodexSession extends EventEmitter {
     const input = this.#askInput(spec, params);
     // A write into one of a teammate's projects is refused whatever the mode.
     if (spec.tool === 'Edit' && guardRefusal(this.guard, 'Edit', input, this.cwd)) return respond(answer.deny(params));
-    const verdict = decideCodex(this.mode, spec.tool, input);
+    // Codex runs a command by itself while it stays in the sandbox, so one it
+    // asks about is one that would leave it.
+    const verdict = decideCodex(this.mode, spec.tool, input, { leavesSandbox: spec.tool === 'Bash' });
     if (verdict.action === 'allow') return respond(answer.allow(params));
     if (verdict.action === 'deny') return respond(answer.deny(params));
 
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     this.pending.set(id, { respond, answer, params, input, tool: spec.tool });
     this.emit('permission', {
-      id, tool: spec.tool, input, reason: params.reason || verdict.reason, agent: null, forId: params.itemId || null,
+      id, tool: spec.tool, input, reason: [verdict.reason, params.reason].filter(Boolean).join('; '), agent: null, forId: params.itemId || null,
     });
   }
 

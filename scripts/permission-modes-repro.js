@@ -272,9 +272,9 @@ async function checkCodex() {
   check('codex-ask-shows-card', ask.cards.length === 1 && asked.decision === 'decline', JSON.stringify(asked));
 
   const auto = await codex('auto');
-  check('codex-auto-runs-plain-shell', (await approve(auto, 'ls')).decision === 'accept' && auto.cards.length === 0);
-  await approve(auto, 'rm -rf build');
-  check('codex-auto-carded-risky-shell', auto.cards.length === 1, auto.cards.length);
+  // Codex asks only about a command that would leave its sandbox.
+  await approve(auto, 'ls');
+  check('codex-auto-cards-leaving-the-sandbox', auto.cards.length === 1, auto.cards.length);
 
   const plan = await codex('plan');
   const planStart = plan.rpc.sent.find((r) => r.method === 'thread/start').params;

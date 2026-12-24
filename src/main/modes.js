@@ -13,6 +13,7 @@ const { recallTool } = require('../shared/recall-tool');
 const { actionTool } = require('../shared/action-tool');
 const { workTool, STATUS: WORK_STATUS } = require('../shared/work-tool');
 const { hireTool } = require('../shared/hire-tool');
+const { riskOf } = require('./command-risk');
 
 // Matches bare browser_* names and mcp__(preview|conn)__browser_* only.
 const CONN_BROWSER_MCP = /^(?:mcp__(?:preview|conn)__)?(browser_\w+)$/;
@@ -89,37 +90,6 @@ const READ_ONLY = new Set(['Read', 'Glob', 'Grep', 'NotebookRead', 'TodoWrite', 
 // File writes. Auto runs these. Plan refuses them. Ask waits for a card.
 const WRITES = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 
-// Shell that can lose work, reach outside the project, or be seen by someone
-// else. Auto mode runs everything else without asking and stops on these.
-// A regex list can never name every dangerous command, so this does not try:
-// it is a convenience that catches the common ones, not a sandbox. Whoever
-// needs a real boundary around what a command can touch should run under an
-// OS-level sandbox instead.
-const RISKY = [
-  [/(^|[\s;&|(])sudo\s/, 'runs as root'],
-  [/(^|[\s;&|(])rm\s[^|;&]*-[a-z]*[rf]/, 'deletes recursively or by force'],
-  [/(^|[\s;&|(])(shutdown|reboot|halt|mkfs\S*|fdisk)\b/, 'acts on the machine itself'],
-  [/(^|[\s;&|(])dd\s[^|;&]*of=/, 'writes a raw device'],
-  [/(^|[\s;&|(])(chown|chmod)\s[^|;&]*\s\//, 'changes permissions outside the project'],
-  [/\bgit\s+(push|reset\s+--hard|clean\s+-[a-z]*f|filter-branch)/, 'publishes or rewrites git history'],
-  [/\b(npm|pnpm|yarn|bun)\s+(publish|unpublish)/, 'publishes a package'],
-  [/\b(npm|pnpm|yarn|bun)\s[^|;&]*\s(-g|--global)\b/, 'installs globally'],
-  [/\b(curl|wget)\b[^|;&]*\|\s*(ba|z|fi)?sh/, 'pipes a download straight into a shell'],
-  [/\bdocker\s+(system\s+prune|rm\b|rmi\b|volume\s+rm)/, 'removes containers, images or volumes'],
-  [/\bkubectl\s+delete\b/, 'deletes cluster resources'],
-  [/\bdrop\s+(table|database|schema)\b/i, 'drops a database object'],
-  [/(^|[\s;&|(])>{1,2}\s*\/(dev|etc|usr|bin|boot|var)\//, 'writes outside the project'],
-  [/\bfind\s[^|;&]*-delete\b/, 'deletes every file it finds'],
-  [/(^|[\s;&|(])shred\s/, 'destroys a file beyond recovery'],
-  [/\btruncate\s[^|;&]*-s\s*0\b/, 'empties a file in place'],
-];
-
-// The reason to stop, or null when the command reads as ordinary work.
-function riskOf(command) {
-  for (const [re, why] of RISKY) if (re.test(command)) return why;
-  return null;
-}
-
 const ALLOW = { action: 'allow' };
 const ask = (reason) => ({ action: 'ask', reason });
 const deny = (reason) => ({ action: 'deny', reason });
@@ -129,8 +99,11 @@ const deny = (reason) => ({ action: 'deny', reason });
  * The same answer for every agent. Claude's SDK still swallows some of these
  * before they arrive (plan refuses a write, bypass never asks), so the callers
  * that do not have that layer, Codex and the ACP CLIs, rely on this entirely.
+ *
+ * `reach` is what the caller found out about the call before asking:
+ * `leavesSandbox`, that Codex wants to run it outside its own sandbox.
  */
-function decide(mode, tool, input) {
+function decide(mode, tool, input, reach = {}) {
   // The agent asking the human something is the one call no mode may answer on
   // their behalf. Full bypass is the exception the SDK makes for us: it never
   // calls canUseTool at all, so the question resolves unanswered.
@@ -201,11 +174,13 @@ function decide(mode, tool, input) {
     return deny(browser ? 'plan mode only looks at the page' : 'plan mode only reads');
   }
 
+  if (reach.leavesSandbox) return ask('runs outside Codex\'s sandbox');
+
   if (mode === 'auto') {
     if (browser) return ALLOW;
     if (WRITES.has(tool)) return ALLOW;
     if (tool === 'Bash') {
-      const why = riskOf(String(input?.command || ''));
+      const why = riskOf(input?.command);
       return why ? ask(why) : ALLOW;
     }
   }
@@ -214,8 +189,8 @@ function decide(mode, tool, input) {
 }
 
 // Codex has no SDK layer in front of this, so it uses the same decision.
-function decideCodex(mode, tool, input) {
-  return decide(mode, tool, input);
+function decideCodex(mode, tool, input, reach) {
+  return decide(mode, tool, input, reach);
 }
 
 module.exports = {
