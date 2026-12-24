@@ -33,6 +33,12 @@ export function permPreview(label, input = {}, { rowShown = false } = {}) {
     ].filter(Boolean);
     return lines.length ? { kind: 'command', command: lines.join('\n'), description: 'A new teammate on your team, who you and the lead can message' } : null;
   }
+  // Project work in a freer mode: the whole task, since the session acts on it.
+  if (label === 'start_project_work') {
+    return typeof input.task === 'string' && input.task.trim()
+      ? { kind: 'command', command: input.task.trim(), description: 'A separate session in the project does this, in the mode above' }
+      : null;
+  }
   if (rowShown) return null;
   const hunks = editHunks(label, input);
   if (!hunks?.length) return null;

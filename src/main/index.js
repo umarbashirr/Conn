@@ -2460,6 +2460,7 @@ function askBridge(chat, tool, args, { reason, signal, batch, app }) {
       input: args,
       reason,
       ...(app && { title: app.title }),
+      ...(app?.once && { once: true }),
       agent: { id: 'bridge', label: app?.name || 'preview' },
       batch,
     });
@@ -3379,6 +3380,11 @@ const delegations = createDelegations({
   agents: () => providerStates(),
   sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
   originOf: (chat) => teamMessages.originOf(chat),
+  // Always is not offered: each piece of work is its own question.
+  confirm: ({ chat, mode, project, title, task }) => askBridge(chat, workTools.START, { project, mode, title, task }, {
+    reason: `${workTools.MODE_LABEL[mode]} is freer than this chat or the project is set to`,
+    app: { name: teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.name, once: true, always: () => {} },
+  }),
   relay: workRelay,
   report: (payload) => teamRelay.forward(payload),
   interrupt: async (chat) => {

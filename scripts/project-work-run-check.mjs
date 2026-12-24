@@ -1,7 +1,7 @@
 /* A teammate chooses the agent, model and mode its project work runs on: an
-   installed agent, a model that agent lists, and any mode when the person
-   asked in their own message. Work a routine or another teammate set going
-   stays within the mode the person set for the project or teammate. */
+   installed agent, a model that agent lists, and a mode. One freer than its
+   chat or than the person set the project to takes a card, whoever set the
+   turn going, and a routine, with nobody there to answer, is refused it. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,8 +32,9 @@ const AGENTS = [
   { id: 'claude', installed: true }, { id: 'codex', installed: true }, { id: 'cursor', installed: false },
 ];
 
-function setup({ chatMode = 'ask', origin = null } = {}) {
+function setup({ chatMode = 'ask', origin = null, say = true, modes = {} } = {}) {
   const sent = [];
+  const cards = [];
   const mate = {
     id: 'tm_ada0001', name: 'Ada', provider: 'claude', model: 'opus', mode: 'ask',
     projects: [
@@ -48,16 +49,17 @@ function setup({ chatMode = 'ask', origin = null } = {}) {
     teammates: { get: () => mate, list: () => [mate] },
     teammateOf: () => mate,
     projectsOf: (m) => m.projects,
-    modeOf: () => chatMode,
+    modeOf: (chat) => modes[chat] || (chat === 'ada-chat' ? chatMode : sent.at(-1)?.mode),
     models: () => MODELS,
     labelOf: (id) => ({ claude: 'Claude', codex: 'Codex', cursor: 'Cursor' }[id] || id),
     agents: () => AGENTS,
     originOf: () => origin,
+    confirm: async (card) => { cards.push(card); return say; },
     isDir: () => true,
-    relay: { forward: async (p) => { sent.push(p); n += 1; return { ok: true, chat: `chat-${n}`, session: `s-${n}` }; } },
+    relay: { forward: async (p) => { sent.push(p); n += 1; return { ok: true, chat: p.chat || `chat-${n}`, session: `s-${n}` }; } },
   });
   const start = (args) => d.start({ chat: 'ada-chat', args: { task: 'Do the thing.', ...args } });
-  return { d, sent, start, mate };
+  return { d, sent, start, mate, cards };
 }
 
 await check('left out, the work runs as the person set it up', async () => {
@@ -115,36 +117,64 @@ await check('a lower mode is taken', async () => {
   assert.match(res.text, /plan mode/);
 });
 
-await check('the person can ask for any mode, bypass included', async () => {
-  for (const [project, mode] of [['shop', 'auto'], ['shop', 'bypass'], ['docs', 'auto']]) {
-    const { sent, start } = setup();
-    const res = await start({ project, mode });
+await check('a mode freer than the chat or the project is the person\'s to allow, whoever set the turn going', async () => {
+  for (const origin of [null, { chain: 'c1', depth: 0, request: null }, { request: 'q1', chain: 'c1', depth: 1 }]) {
+    for (const [args, chatMode, mode] of [
+      [{ project: 'shop', mode: 'auto' }, 'ask', 'auto'], [{ project: 'shop', mode: 'bypass' }, 'ask', 'bypass'], [{ project: 'shop', mode: 'bypass' }, 'auto', 'bypass'],
+      [{ project: 'api' }, 'ask', 'bypass'], [{ project: 'docs', mode: 'auto' }, 'bypass', 'auto'],
+    ]) {
+      const no = setup({ origin, chatMode, say: false });
+      const res = await no.start(args);
+      assert.equal(no.cards.length, 1, `${JSON.stringify(args)} from ${chatMode} showed no card`);
+      assert.deepEqual([no.cards[0].chat, no.cards[0].mode, no.cards[0].project, no.cards[0].task], ['ada-chat', mode, args.project, 'Do the thing.']);
+      assert.equal(res.isError, true);
+      assert.match(res.text, /^Not started: the person did not allow/);
+      assert.equal(no.sent.length, 0);
+      assert.match(no.d.status({ chat: 'ada-chat' }).text, /no open or recent/, 'nothing is left waiting to start');
+      const yes = setup({ origin, chatMode });
+      assert.ok(!(await yes.start(args)).isError);
+      assert.equal(yes.sent[0]?.mode, mode);
+    }
+  }
+});
+
+await check('work no freer than its chat and its project shows no card', async () => {
+  for (const [args, chatMode] of [[{ project: 'shop' }, 'ask'], [{ project: 'shop' }, 'bypass'], [{ project: 'shop', mode: 'auto' }, 'auto'], [{ project: 'docs' }, 'ask'], [{ project: 'api', mode: 'ask' }, 'ask'], [{ project: 'api' }, 'bypass']]) {
+    const { sent, start, cards } = setup({ chatMode, say: false });
+    const res = await start(args);
     assert.ok(!res.isError, res.text);
-    assert.equal(sent[0]?.mode, mode);
+    assert.equal(cards.length, 0, JSON.stringify(args));
+    assert.equal(sent.length, 1);
   }
 });
 
-await check('a routine or teammate stays within the mode the person set, never bypass', async () => {
-  for (const origin of [{ routine: 'r1' }, { request: 'q1', chain: 'c1', depth: 1 }]) {
-    const { sent, start } = setup({ origin });
-    const docs = await start({ project: 'docs', mode: 'ask' });
-    assert.equal(docs.isError, true, 'docs is set to plan');
-    assert.match(docs.text, /plan mode at most/);
-    const shop = await start({ project: 'shop', mode: 'bypass' });
-    assert.equal(shop.isError, true, 'shop and Ada are set to ask');
-    assert.match(shop.text, /ask mode at most/);
-    const lower = await start({ project: 'api', mode: 'auto' });
-    assert.ok(!lower.isError, lower.text);
-    assert.equal(sent[0]?.mode, 'auto', 'a bypass project can be lowered');
+await check('a routine is refused a freer mode with a reason, and runs in its chat\'s mode when it names none', async () => {
+  const { sent, start, cards } = setup({ origin: { routine: 'r1' } });
+  for (const args of [{ project: 'docs', mode: 'ask' }, { project: 'shop', mode: 'bypass' }, { project: 'api', mode: 'auto' }]) {
+    const res = await start(args);
+    assert.equal(res.isError, true, JSON.stringify(args));
+    assert.match(res.text, /nobody is here to allow it/);
   }
+  assert.ok(!(await start({ project: 'api' })).isError);
+  assert.equal(sent[0]?.mode, 'ask', 'the project is set to Full bypass, the chat to Ask');
+  assert.ok(!(await start({ project: 'shop', mode: 'plan' })).isError);
+  assert.equal(cards.length, 0);
 });
 
-await check('with no mode set anywhere, a routine is capped at auto', async () => {
-  const { sent, start, mate } = setup({ origin: { routine: 'r1' } });
-  mate.mode = '';
-  assert.ok(!(await start({ project: 'shop', mode: 'auto' })).isError);
-  assert.equal((await start({ project: 'shop', mode: 'bypass' })).isError, true);
-  assert.equal(sent.length, 1);
+await check('a follow-up to a session freer than the chat asks too, in the mode it runs in now', async () => {
+  const modes = {};
+  const { sent, start, cards } = setup({ modes });
+  const id = W.idOf((await start({ project: 'shop' })).text);
+  assert.ok(!(await start({ work: id, task: 'And this.' })).isError);
+  assert.equal(cards.length, 0, 'an Ask session from an Ask chat');
+  modes['chat-1'] = 'bypass';
+  await start({ work: id, task: 'And that.' });
+  assert.deepEqual(cards.map((c) => [c.mode, c.task]), [['bypass', 'And that.']]);
+  assert.equal(sent.length, 3);
+  const no = setup({ modes: { 'chat-1': 'auto' }, say: false });
+  const mine = W.idOf((await no.start({ project: 'shop' })).text);
+  assert.match((await no.start({ work: mine })).text, /^Not sent: the person did not allow Auto/);
+  assert.equal(no.sent.length, 1);
 });
 
 await check('an installed agent runs the work, its model checked against that agent', async () => {

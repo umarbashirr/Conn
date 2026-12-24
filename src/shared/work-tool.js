@@ -36,17 +36,18 @@ const ID = /^dlg_[0-9a-f]{8}$/;
 
 // The modes a teammate may ask its project work to run in, from the one that
 // lets the session do least on its own to the one that lets it do most.
-// Bypass is the person's to give: a bot passes it on only when the person
-// asked for it in their own message (see runOf in main/delegations.js).
+// One freer than the chat asking, or than the person set the project to, takes
+// a card (see mayRun in main/delegations.js).
 const WORK_MODES = ['plan', 'ask', 'auto', 'bypass'];
 const AGENTS = ['claude', 'codex', 'opencode', 'cursor', 'grok', 'copilot'];
 const MODE_RANK = { plan: 0, ask: 1, auto: 2, bypass: 3 };
+const MODE_LABEL = { plan: 'Plan', ask: 'Ask', auto: 'Auto', bypass: 'Full bypass' };
 
 const DESCRIPTIONS = {
   [START]: 'Start engineering work in one of your projects: a separate session works in that project\'s folder with the task you give it. '
     + 'It returns at once; the session\'s result comes back to you as a new message. Give the whole task, with everything the session needs. '
     + 'Leave agent, model and mode out to run it as the person set the project up. When the person tells you which agent, model or mode to use, pass exactly that; '
-    + 'you may also lower the mode yourself, such as plan to investigate without changing anything, but never pick a freer mode than they asked for. '
+    + 'you may also lower the mode yourself, such as plan to investigate without changing anything, but never pick a freer mode than they asked for. The person is shown a card for a mode freer than this chat\'s or the project\'s. '
     + 'Pass work (a dlg_ id) to send a follow-up to the same session instead.',
   [STATUS]: 'How your project work stands: one piece by its dlg_ id, or all your open and recent work.',
   [STOP]: 'Stop a piece of project work by its dlg_ id: its running turn stops, or it leaves the queue.',
@@ -64,8 +65,8 @@ function schema(name, z) {
     model: z.string().optional().describe('The model the session runs on, by id or name as its agent lists it, such as "sonnet" or "claude-opus-5-5". '
       + 'Checked against the agent above when you name one. Default: the one set for this project, else yours (another agent starts on its own default). New work only.'),
     mode: z.enum(WORK_MODES).optional().describe('The session\'s permission mode: plan (reads and plans, changes nothing), ask (asks the person before changes), auto (accepts edits) or bypass (asks nothing). '
-      + 'Default: the one set for this project, else yours. Pass a freer mode only when the person asked for it in their message; '
-      + 'work started for a routine or another teammate stays within the project\'s or your own mode, and never bypass. New work only.'),
+      + 'Default: the one set for this project, else yours. Pass a freer mode only when the person asked for it in their message. '
+      + 'One freer than this chat\'s or the project\'s shows the person a card first, and a routine cannot use one. New work only.'),
     work: z.string().optional().describe('A dlg_ id to continue that work in the same session.'),
   };
 }
@@ -117,7 +118,8 @@ const REFUSE = {
   undelivered: (p, why) => notStarted(`Conn could not open ${p} (${why}).`),
   model: (want, agent, models) => notStarted(`${agent} has no model "${want}". Its models: ${models.join(', ')}. Leave model out for the project's own.`),
   mode: (want) => notStarted(`mode is one of ${WORK_MODES.join(', ')}, not "${want}".`),
-  modeAbove: (want, most, project, origin) => notStarted(`work a ${origin === 'routine' ? 'routine' : 'teammate'} sets going in ${project} runs in ${most} mode at most, so it cannot start in ${want}. Leave mode out or pick one up to ${most}; only the person, in their own message, can ask for a freer mode, or they can change the project's or your mode.`),
+  unattended: (mode, project) => notStarted(`${MODE_LABEL[mode]} in ${project} is freer than this chat or the project is set to, and a routine started this, so nobody is here to allow it. Pick a lower mode, or say in your reply what the person should start.`),
+  declined: (mode, project) => notStarted(`the person did not allow ${MODE_LABEL[mode]} in ${project}. Ask them what they want instead, and do not try again on your own.`),
   agent: (want, installed) => notStarted(`there is no agent "${want}". Installed: ${installed.join(', ') || 'none'}. Leave agent out for the project's own.`),
   notInstalled: (want, installed) => notStarted(`${want} is not installed on this computer. Installed: ${installed.join(', ') || 'none'}. Leave agent out for the project's own.`),
   setAtStart: () => `${NOT_SENT}agent, model and mode are set when work starts. Leave them out to continue this work, or start new work.`,
@@ -226,8 +228,8 @@ function workNote({ projects = [], prefix = '' } = {}) {
 }
 
 module.exports = {
-  START, STATUS, STOP, NAMES, ROUTES, WORK_ROUTE, LIMITS, ID, WORK_MODES, MODE_RANK, DESCRIPTIONS, schema, workTool, matchProject, baseName,
-  NOT_STARTED, notStarted, isRefusal, REFUSE, startedText, queuedText, continuedText, idOf, STATE_WORDS, statusText,
+  START, STATUS, STOP, NAMES, ROUTES, WORK_ROUTE, LIMITS, ID, WORK_MODES, MODE_RANK, MODE_LABEL, DESCRIPTIONS, schema, workTool, matchProject, baseName,
+  NOT_STARTED, NOT_SENT, notStarted, isRefusal, REFUSE, startedText, queuedText, continuedText, idOf, STATE_WORDS, statusText,
   wrapTask, splitTask, reportBody, wrapReport, splitReport, workNote,
   TASK_TAG: TASK, REPORT_TAG: REPORT,
 };

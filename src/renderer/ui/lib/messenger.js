@@ -9,7 +9,7 @@
    a paused team) and failures. Everything else a turn did is hidden from the
    stream and kept for the Steps sheet on its message. */
 import { actionTool } from '../../../shared/action-tool.js';
-import { workTool, START, STOP } from '../../../shared/work-tool.js';
+import { workTool, START, STOP, MODE_LABEL } from '../../../shared/work-tool.js';
 import { teamTool } from '../../../shared/team-message.js';
 import { routineTool, CREATE, UPDATE } from '../../../shared/routine-tool.js';
 import { skillTool, SAVE } from '../../../shared/skill-tool.js';
@@ -214,6 +214,7 @@ export function plainAsk(tool, input = {}) {
       if (/^browser_navigate$/.test(name)) return `open ${host(input.url)}`;
       if (/^browser_/.test(name)) return 'use the browser';
       if (/routine/.test(name)) return 'set up a routine';
+      if (name === 'start_project_work') return `start work in ${input.project || 'a project'}${MODE_LABEL[input.mode] ? ` in ${MODE_LABEL[input.mode]}` : ''}`;
       if (name === 'create_teammate') return `add ${input.name || 'a teammate'} to the team`;
       if (name === 'vault_request') return 'use something from your vault';
       if (name === 'vault_fill') return 'fill a form from your vault';
