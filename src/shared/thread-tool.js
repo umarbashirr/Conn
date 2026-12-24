@@ -10,6 +10,10 @@
 const { tokens, CONTEXT } = require('./handoff');
 
 const NAME = 'conn_thread_read';
+// The names it arrives under, as team-message.js has them for message_teammate:
+// another server's tool that ends the same way is not Conn's.
+const THREAD_NAME = /^(?:mcp__(?:preview|conn)__|conn-|conn_)?conn_thread_read$/;
+const threadTool = (name) => (typeof name === 'string' && THREAD_NAME.test(name) ? NAME : null);
 const CAP = 8000;
 const LIMIT = 20;
 const MAX_LIMIT = 50;
@@ -126,4 +130,4 @@ const countOf = (text) => {
   return m ? Number(m[1]) : null;
 };
 
-module.exports = { NAME, CAP, LIMIT, DESCRIPTION, schema, pick, answer, countOf, tokens };
+module.exports = { NAME, threadTool, CAP, LIMIT, DESCRIPTION, schema, pick, answer, countOf, tokens };

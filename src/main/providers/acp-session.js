@@ -8,6 +8,7 @@ const { isMode, normalizeMode, decideCodex, browserTool } = require('../modes');
 const { READS } = require('../pane-lease');
 const { INSTRUCTIONS, BROWSER_BY_TITLE } = require('../../shared/browser-tools');
 const { refusal: guardRefusal } = require('../../shared/project-guard');
+const { threadTool } = require('../../shared/thread-tool');
 const { teamTool } = require('../../shared/team-message');
 const { routineTool } = require('../../shared/routine-tool');
 const { memoryTool } = require('../../shared/memory-tool');
@@ -141,7 +142,7 @@ function callInput(update) {
    only (teammates phase 3), and so are the routine tools (phase 4) and the
    memory tools (phase 5), the skill tools (phase 6) and the history tools
    (phase 5b). */
-const OWN_NAME = /^(?:mcp__conn__|conn-|conn_)(browser_\w+|message_teammate|create_routine|list_routines|update_routine|create_teammate|remember|update_memory|list_memories|list_skills|read_skill|save_skill|search_history|read_history|work|ask_person|start_project_work|project_work_status|stop_project_work|github_read|gmail_read|vault_list|vault_request|vault_fill)$/;
+const OWN_NAME = /^(?:mcp__conn__|conn-|conn_)(browser_\w+|conn_thread_read|message_teammate|create_routine|list_routines|update_routine|create_teammate|remember|update_memory|list_memories|list_skills|read_skill|save_skill|search_history|read_history|work|ask_person|start_project_work|project_work_status|stop_project_work|github_read|gmail_read|vault_list|vault_request|vault_fill)$/;
 const HOST_KINDS = new Set(['execute', 'edit', 'delete', 'move']);
 function ownTool(call) {
   const kind = call?.kind || call?._meta?.['x.ai/tool']?.kind;
@@ -150,7 +151,7 @@ function ownTool(call) {
   for (const n of [call?.title, raw?.name, raw?.tool, raw?.toolName, raw?.mcpTool]) {
     const m = typeof n === 'string' ? OWN_NAME.exec(n) : null;
     if (!m) continue;
-    if (browserTool(m[1]) || BROWSER_NAME.test(m[1]) || teamTool(m[1]) || routineTool(m[1]) || hireTool(m[1]) || memoryTool(m[1]) || skillTool(m[1]) || recallTool(m[1]) || actionTool(m[1]) || workTool(m[1]) || githubTool(m[1]) || gmailTool(m[1])) return m[1];
+    if (browserTool(m[1]) || BROWSER_NAME.test(m[1]) || threadTool(m[1]) || teamTool(m[1]) || routineTool(m[1]) || hireTool(m[1]) || memoryTool(m[1]) || skillTool(m[1]) || recallTool(m[1]) || actionTool(m[1]) || workTool(m[1]) || githubTool(m[1]) || gmailTool(m[1])) return m[1];
   }
   return null;
 }
@@ -165,7 +166,7 @@ function permissionOf(mode, call, ownCalls = new Map()) {
   const kind = call?.kind || call?._meta?.['x.ai/tool']?.kind;
   const own = ownTool(call) || (!HOST_KINDS.has(kind) && call?.toolCallId ? ownCalls.get(call.toolCallId) : null) || null;
   const shown = toolOf(call);
-  const looksOurs = browserTool(shown) || BROWSER_NAME.test(shown) || teamTool(shown) || routineTool(shown) || hireTool(shown) || memoryTool(shown) || skillTool(shown) || githubTool(shown) || gmailTool(shown);
+  const looksOurs = browserTool(shown) || BROWSER_NAME.test(shown) || threadTool(shown) || teamTool(shown) || routineTool(shown) || hireTool(shown) || memoryTool(shown) || skillTool(shown) || githubTool(shown) || gmailTool(shown);
   const tool = own || (looksOurs ? ((kind && kind !== 'other' && KIND_TOOL[kind]) || 'Tool') : shown);
   const input = callInput(call);
   const verdict = decideCodex(mode, tool, input);
