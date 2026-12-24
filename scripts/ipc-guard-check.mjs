@@ -13,9 +13,11 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
 const check = (name, ok) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
 
-// Every handler index.js registers goes through the guard.
+// Every handler index.js registers goes through the guard, and the window that
+// holds Conn's own API is sandboxed.
 const main = fs.readFileSync(path.join(ROOT, 'src/main/index.js'), 'utf8');
 check('index.js registers nothing past the guard', /const ipcMain = guardIpc\(anyIpc,/.test(main) && main.match(/\banyIpc\b/g).length === 2);
+check('no window in index.js is unsandboxed', !/sandbox: false/.test(main));
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ipc-guard-'));
 const env = { ...process.env, HOME: home, TMPDIR: home, XDG_SESSION_TYPE: 'x11' };

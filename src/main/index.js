@@ -2876,7 +2876,7 @@ async function createWindow() {
       preload: path.join(ROOT, 'src', 'preload', 'index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       // A hidden window still runs routines: its timers and streaming must
       // not stall (spec section 7.1). The end of a run never waits on it.
       backgroundThrottling: false,
@@ -2895,12 +2895,11 @@ async function createWindow() {
   // or the Browser pane. The one window the shell opens itself is the blank
   // one it floats the chat box in, and that goes in a view, not a window.
   win.webContents.setWindowOpenHandler(({ frameName, url }) => (frameName.startsWith(`${FLOAT_NAME}-`) && url === 'about:blank'
-    // Electron 45 sandboxes a popup from an unsandboxed window by default,
-    // which puts it in its own process and hands the shell a null window.
-    // This one has to share the shell's process to be drawn into.
+    // Sandboxed as the shell is: it has to share the shell's process to be
+    // drawn into, and one that differs gets its own and a null window.
     ? {
       action: 'allow',
-      overrideBrowserWindowOptions: { webPreferences: { sandbox: false, contextIsolation: true, nodeIntegration: false } },
+      overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } },
       createWindow: (options) => composerFloat.adopt(win, options.webContents, frameName),
     }
     : { action: 'deny' }));
