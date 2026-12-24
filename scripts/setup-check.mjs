@@ -71,7 +71,7 @@ case $url in
   */releases/latest|*/releases/tags/*) printf '{\\n"tag_name": "v9.9.9",\\n"digest": "sha256:${DIGEST}",\\n"browser_download_url": "https://x/conn-9.9.9-x86_64.AppImage"\\n}\\n' ;;
   */install.sh) if [ -n "$PINNED" ]; then printf '#!/bin/sh\necho "got: $*"\n'; else cat '${INSTALL}'; fi ;;
   */setup/linux/conn-setup.py) echo window ;;
-  *.AppImage) cp '${APPIMAGE}' "$out" ;;
+  *.AppImage) cat '${APPIMAGE}' ;;
   *) exit 22 ;;
 esac`);
 tool('sudo', `echo "$@" >> '${scratch}/sudo.log'; exit 1`);

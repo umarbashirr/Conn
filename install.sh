@@ -103,8 +103,8 @@ fetch() {
 }
 
 download() {
-  if have curl; then curl -fL --progress-bar -o "$2" "$1"
-  else wget -O "$2" "$1"
+  if have curl; then curl -fL --progress-bar "$1"
+  else wget -O - "$1"
   fi
 }
 
@@ -278,11 +278,11 @@ install_tree() {
   fi
 
   step "Unpacking"
-  chmod +x "$FILE"
-  ( cd "$TMP" && "$FILE" --appimage-extract >/dev/null ) || die "could not unpack the AppImage"
+  $SUDO chmod 755 "$FILE"
+  $SUDO sh -c 'cd "$1" && "$2" --appimage-extract >/dev/null' sh "$TMP" "$FILE" || die "could not unpack the AppImage"
   SRC=$TMP/squashfs-root
-  [ -x "$SRC/conn" ] || die "the AppImage did not hold what was expected"
-  printf '%s' "$LATEST" > "$SRC/.conn-version"
+  $SUDO test -x "$SRC/conn" || die "the AppImage did not hold what was expected"
+  printf '%s' "$LATEST" | $SUDO tee "$SRC/.conn-version" >/dev/null
 
   step "Installing to $PREFIX"
   $SUDO rm -rf "$PREFIX.old"
@@ -291,7 +291,7 @@ install_tree() {
   $SUDO mv "$SRC" "$PREFIX"
   # squashfs carries its own modes, and some of those directories come out
   # readable only by whoever unpacked them.
-  $SUDO chmod -R a+rX "$PREFIX"
+  $SUDO chmod -R a+rX,go-w "$PREFIX"
   if [ "$ROOT" = yes ]; then
     $SUDO chown -R root:root "$PREFIX"
     # Chromium aborts unless its sandbox helper is root-owned and setuid, which
@@ -381,11 +381,18 @@ there yet: npm install -g @anthropic-ai/claude-code
 EOF
 }
 
+# Everything from the download on happens in here. With root it is root's own
+# folder, so nobody can change a file between the check and the install, or put
+# one among those that become root's.
 scratch() {
   # /tmp is a RAM disk on many systems and unpacking needs about a gigabyte.
-  TMP=$(mktemp -d "${TMPDIR:-/var/tmp}/conn-install.XXXXXX")
-  trap 'rm -rf "$TMP"' EXIT INT TERM
-  chmod 755 "$TMP"
+  BASE=${TMPDIR:-/var/tmp}
+  if [ "$ROOT" = yes ]; then BASE=/var/tmp; fi
+  TMP=$($SUDO mktemp -d "$BASE/conn-install.XXXXXX")
+  trap '$SUDO rm -rf "$TMP"' EXIT
+  trap 'exit 1' INT TERM
+  # Readable, because apt reads a package as a user of its own.
+  $SUDO chmod 755 "$TMP"
 }
 
 # ------------------------------------------------------ a file already here
@@ -407,8 +414,8 @@ if [ -n "$LOCAL" ]; then
   # Copied first, so what was checked is what gets installed: the file belongs
   # to whoever downloaded it, and they can still change it.
   FILE=$TMP/$(basename "$LOCAL")
-  cp -- "$LOCAL" "$FILE" || die "could not read $LOCAL"
-  chmod 644 "$FILE"
+  $SUDO cp -- "$LOCAL" "$FILE" || die "could not read $LOCAL"
+  $SUDO chmod 644 "$FILE"
   if [ "$NEEDS_SHA" = yes ]; then verify; fi
   say "Installing Conn $LATEST from $LOCAL"
   case $KIND in
@@ -490,9 +497,9 @@ scratch
 FILE=$TMP/$(basename "$ASSET")
 
 step "Downloading"
-download "$ASSET" "$FILE" || die "the download failed"
+download "$ASSET" | $SUDO tee "$FILE" >/dev/null || die "the download failed"
+$SUDO chmod 644 "$FILE"
 verify
-chmod 644 "$FILE"
 
 case $KIND in
   deb) install_deb ;;
