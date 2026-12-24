@@ -1,8 +1,8 @@
 'use strict';
 
 /* What the phone may not do, however its frame is written. A phone can be
-   lost or taken, and it shows less than the window does, so it never runs a
-   turn in Full bypass and it answers questions without rewriting them. */
+   lost or taken, and it shows less than the window does, so nothing it says
+   runs in Full bypass and it answers questions without rewriting them. */
 
 const ANSWER_MAX = 4000;
 const isRecord = (v) => !!v && typeof v === 'object' && !Array.isArray(v);

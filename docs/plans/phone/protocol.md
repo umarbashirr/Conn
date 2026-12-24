@@ -308,7 +308,7 @@ Plain chat in a project, on Sonnet in plan mode:
 
 `sessionId` may be null until the agent starts; it then arrives on `live` `agent:ready`. New: `teammate` (when sent to one) and `project` (the folder it runs in). The chat is filed under the teammate on the desktop once its first session starts. Error: `{ "op": "ack", "of": "send", "chat": "phone-k1", "nonce": "n1", "error": "That teammate is no longer on your team." }`; also `"That folder is not open in Conn."`, `"bad send"`, `"blank text"`, `"chat matches session"`.
 
-No turn from the phone runs in Full bypass. A send to a chat that is in it moves the chat to `auto`, says so with an assistant message on `agent:message`, and then runs. If that chat is in the middle of a turn the send comes back with an `error` that says so, and nothing changes.
+No message sent from the phone runs in Full bypass. A send to a chat that is in it moves the chat to `auto`, says so with an assistant message on `agent:message`, and then runs. If that chat is in the middle of a turn the send comes back with an `error` that says so, and nothing changes.
 
 ### `decide`
 
@@ -358,7 +358,7 @@ Keys: `op`, `id`, `labels`, `other`, `dismissed`, `nonce`. Answers an `ask_perso
 
 ### `run` (new)
 
-Keys: `op`, `routine`, `nonce`. Runs a routine now.
+Keys: `op`, `routine`, `nonce`. Runs a routine now, in the mode the person gave it on the desktop, Full bypass included: the phone cannot change what it says.
 
 ```json
 { "op": "run", "routine": "rt_b6bc086d6503", "nonce": "r1" }
