@@ -28,6 +28,7 @@ const { configuredServers } = require('./codex-catalog');
 const botMode = require('../shared/bot-mode');
 const { INSTRUCTIONS, TOOL_PREFIX } = require('../shared/browser-tools');
 const { CODEX_MODE, isMode, normalizeMode, decideCodex } = require('./modes');
+const { createReach } = require('./reach');
 const { refusal: guardRefusal, within } = require('../shared/project-guard');
 const { classify } = require('../shared/turn-error');
 const { codexFiles } = require('../shared/unified-diff');
@@ -180,7 +181,7 @@ class CodexSession extends EventEmitter {
   // Tests shorten it; see scripts/handoff-inject-repro.mjs.
   static injectMs = INJECT_MS;
 
-  constructor({ cwd, resume, model, mode, effort, bridgeEnv, env, previews, shared, server, instructions, pane, guard, cwdOf, bot }) {
+  constructor({ cwd, resume, model, mode, effort, bridgeEnv, env, previews, shared, server, instructions, pane, guard, reach, cwdOf, bot }) {
     super();
     // How a server is made, which a plain-node check swaps for a fake one.
     this.server = server || ((o) => new AppServer(o));
@@ -200,6 +201,8 @@ class CodexSession extends EventEmitter {
     this.pane = pane !== false;
     // A teammate's projects' folders, where it may not write (project-guard.js).
     this.guard = Array.isArray(guard) ? guard : [];
+    // The chat's folders (reach.js).
+    this.reach = createReach(reach);
     this.shared = shared || [];
     this.mode = normalizeMode(mode);
     this.preface = null;
@@ -1154,14 +1157,16 @@ class CodexSession extends EventEmitter {
     const input = this.#askInput(spec, params);
     // A write into one of a teammate's projects is refused whatever the mode.
     if (spec.tool === 'Edit' && guardRefusal(this.guard, 'Edit', input, this.cwd)) return respond(answer.deny(params));
-    const verdict = decideCodex(this.mode, spec.tool, input);
+    // Codex runs a command by itself while it stays in the sandbox, so one it
+    // asks about is one that would leave it.
+    const verdict = decideCodex(this.mode, spec.tool, input, { ...this.reach.of(spec.tool, input, this.cwd), leavesSandbox: spec.tool === 'Bash' });
     if (verdict.action === 'allow') return respond(answer.allow(params));
     if (verdict.action === 'deny') return respond(answer.deny(params));
 
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     this.pending.set(id, { respond, answer, params, input, tool: spec.tool });
     this.emit('permission', {
-      id, tool: spec.tool, input, reason: params.reason || verdict.reason, agent: null, forId: params.itemId || null,
+      id, tool: spec.tool, input, reason: [verdict.reason, params.reason].filter(Boolean).join('; '), agent: null, forId: params.itemId || null,
     });
   }
 
@@ -1263,7 +1268,8 @@ class CodexSession extends EventEmitter {
      edit in front of them. */
   #askInput(spec, params) {
     if (spec.tool === 'Edit') {
-      return { files: this.edits.get(params.itemId) || [] };
+      const files = this.edits.get(params.itemId) || Object.keys(params.fileChanges || {}).map((file) => ({ path: file }));
+      return { files, ...(params.grantRoot && { path: params.grantRoot }) };
     }
     if (spec.tool === 'Permissions') return { permissions: params.permissions, cwd: params.cwd };
     if (spec.tool === 'MCP') return { server: params.serverName, message: params.message, url: params.url };

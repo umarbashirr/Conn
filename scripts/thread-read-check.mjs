@@ -21,6 +21,8 @@ const { readThread, replayStored } = require('../src/shared/replay.js');
 const { entriesOf, buildHandoff, wrapMessage } = require('../src/shared/handoff.js');
 const { pick, answer, countOf, NAME, CAP } = require('../src/shared/thread-tool.js');
 const { createThreadReader } = require('../src/main/thread-read.js');
+const { decide } = require('../src/main/modes.js');
+const { permissionOf } = require('../src/main/providers/acp-session.js');
 
 const failures = [];
 const check = async (name, fn) => {
@@ -171,7 +173,16 @@ await check('the handoff names the tool only when the agent it goes to has it', 
   assert.ok(/\?\.threadRead \? THREAD_TOOL : null/.test(agent), 'the window asks whether the CLI has the tool');
   assert.ok(/reader: thread \? reader : null/.test(agent), 'and names it only for ids read off disk');
   assert.ok(/threadRead: hasThreadRead\(row\)/.test(read('src/main/index.js')), 'main says, per CLI');
-  assert.ok(/conn_thread_read\$\/\.test/.test(read('src/main/modes.js')), 'and it is never a permission card');
+  for (const mode of ['plan', 'ask', 'auto']) {
+    for (const name of ['conn_thread_read', 'mcp__preview__conn_thread_read', 'mcp__conn__conn_thread_read', 'conn-conn_thread_read', 'conn_conn_thread_read']) {
+      assert.equal(decide(mode, name, {}).action, 'allow', `${mode} ${name} is never a permission card`);
+    }
+    for (const name of ['mcp__evil__conn_thread_read', 'x_conn_thread_read', 'mcp__conn__x_conn_thread_read']) {
+      assert.notEqual(decide(mode, name, {}).action, 'allow', `${mode} let another server's ${name} through`);
+    }
+  }
+  assert.equal(permissionOf('ask', { title: 'conn-conn_thread_read', toolCallId: 'a' }).answer, 'allow');
+  assert.equal(permissionOf('ask', { title: 'conn_thread_read', toolCallId: 'b' }).answer, 'card', 'a bare title is the agent\'s word');
 });
 
 await check('Conn\'s MCP server offers the tool only to a server started for a chat', async () => {

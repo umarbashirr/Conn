@@ -119,7 +119,9 @@ const { isMode, normalizeMode, decide } = require('./modes');
 const { createChatPrefs } = require('./chat-prefs');
 const { reuseLive } = require('../shared/run-choice');
 const { accentHex } = require('../shared/accents');
-const { ensurePrivateDir } = require('./private-dir');
+const { ensurePrivateDir, privateDir } = require('./private-dir');
+const { repoFolders } = require('./reach');
+const { attachedPaths } = require('../shared/attachments');
 const { createUsageLedger } = require('./usage-ledger');
 const { createTracer, createTraceStore } = require('./run-trace');
 const { nextModel, autoModel, createOutages } = require('./backup-models');
@@ -786,6 +788,8 @@ function forgetChat(chat) {
   chatProjects.delete(chat);
   chatPrefs.forget(chat);
   router.forgetChat(chat);
+  chatFiles.delete(chat);
+  chatHosts.delete(chat);
 }
 
 function stopAllChats() {
@@ -1696,6 +1700,40 @@ function isRepo(dir) {
 function guardOf(chat, resume) {
   return offersWork(chat, resume) ? projectsOf(teammateOfChat(chat, resume)).map(({ dir, name }) => ({ dir, name })) : [];
 }
+/* What a chat may read and write without a card in the modes that ask
+   (reach.js), and the websites it was let onto. Kept by the chat's key, since
+   its session is parked and started again under it. */
+const chatFiles = new Map(); // chat -> the files the person attached in it
+const chatHosts = new Map(); // chat -> websites
+function reachOf(chat, resume) {
+  if (!chatHosts.has(chat)) chatHosts.set(chat, new Set());
+  return {
+    hosts: chatHosts.get(chat),
+    unattended: () => unattended(chat),
+    folders: () => {
+      const mate = teammateOfChat(chat, sessions.get(chat)?.sessionId || resume);
+      const claude = shellEnv.env().CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+      const cwd = cwdOfChat(chat);
+      return {
+        write: [cwd, mate?.dir, ...(mate ? projectsOf(mate) : []).map((p) => p.dir)],
+        read: () => [
+          ...repoFolders(cwd),
+          ...(chatFiles.get(chat) || []),
+          ...['conn-attachments', 'conn-shots', 'conn-recordings'].map(privateDir),
+          library.dir,
+          mate && path.join(projects.DIR, 'teammates', mate.id),
+          ...['skills', 'plugins', 'commands', 'agents'].map((d) => path.join(claude, d)),
+          path.join(os.homedir(), '.agents', 'skills'),
+        ],
+      };
+    },
+  };
+}
+/* Whether a routine set the chat's turn going, itself or through the work or
+   the message it led to: nobody is there to answer a card. */
+function unattended(chat) {
+  return !!(teamMessages.originOf(chat)?.routine || delegations.get(delegations.runningIn(chat))?.run);
+}
 /* What the lead's chat is told about adding teammates, with the tool named
    the way this agent sees it, or '' for any other chat. A lead alone on its
    team has it too: that is when it is needed most. */
@@ -1845,6 +1883,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // Its projects' folders, where its writes are refused: a change there
     // goes to a project session (project-guard.js).
     guard: guardOf(chat, resume),
+    reach: reachOf(chat, resume),
     actions: !!messengerNote,
     work: workOn,
     team: !!teamNote,
@@ -2355,6 +2394,18 @@ function modeOfChat(chat) {
   return normalizeMode(raw);
 }
 
+/* The freest mode a message to a teammate could run in. The window puts it in
+   one of the teammate's chats it has, else the newest one off disk, which
+   comes back in the mode Settings gives new chats, else a new one. A chat
+   only the phone has (h:) is not the window's. */
+function mateMode(mate) {
+  const freest = (list) => list.map(normalizeMode).sort((a, b) => workTools.MODE_RANK[b] - workTools.MODE_RANK[a])[0];
+  const here = [...new Set([...sessions.keys(), ...chatPrefs.chatsOf(mate.id)])]
+    .filter((chat) => !chat.startsWith('h:') && teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.id === mate.id);
+  if (here.length) return freest(here.map(modeOfChat));
+  return freest([mate.mode || chosenMode, ...(teammateLatest()[mate.id] ? [chosenMode] : [])]);
+}
+
 // The preview call arrived from a project. Use the chat on screen when that
 // chat is in the project, otherwise the live session working in it.
 function chatForTool(cwd) {
@@ -2422,6 +2473,7 @@ function askBridge(chat, tool, args, { reason, signal, batch, app }) {
       input: args,
       reason,
       ...(app && { title: app.title }),
+      ...(app?.once && { once: true }),
       agent: { id: 'bridge', label: app?.name || 'preview' },
       batch,
     });
@@ -3021,6 +3073,13 @@ const teamMessages = createTeamMessages({
   sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
   dirOf: (chat) => chatProjects.get(chat) || null,
   modeOf: (chat) => modeOfChat(chat),
+  receivesIn: (mate) => mateMode(mate),
+  // Always is not offered: each message is its own question. A terminal has
+  // no chat, so its card shows in the one on screen.
+  confirm: ({ chat, from, to, mode, own, text }) => askBridge(chat || chatForTool(null), TEAM_ROUTE, { to, mode, text }, {
+    reason: `${to} works in ${workTools.MODE_LABEL[mode]}, which is freer than ${from ? 'this chat' : 'a terminal agent'} (${workTools.MODE_LABEL[own]})`,
+    app: { name: from || 'a terminal agent', once: true, always: () => {}, ...(!from && { title: `Let a terminal agent message ${to}?` }) },
+  }),
   // The sessions other windows are running, so a message does not resume a
   // second agent on the same transcript here.
   elsewhere: () => peers.sessions(),
@@ -3341,6 +3400,11 @@ const delegations = createDelegations({
   agents: () => providerStates(),
   sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
   originOf: (chat) => teamMessages.originOf(chat),
+  // Always is not offered: each piece of work is its own question.
+  confirm: ({ chat, mode, project, title, task }) => askBridge(chat, workTools.START, { project, mode, title, task }, {
+    reason: `${workTools.MODE_LABEL[mode]} is freer than this chat or the project is set to`,
+    app: { name: teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.name, once: true, always: () => {} },
+  }),
   relay: workRelay,
   report: (payload) => teamRelay.forward(payload),
   interrupt: async (chat) => {
@@ -4047,6 +4111,11 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
     const workId = !phone && typeof work?.id === 'string' && workTools.ID.test(work.id) ? work.id : null;
     const reportId = teamId && workTools.ID.test(teamId) ? teamId : null;
     const idle = !(agent.working ?? agent.busy);
+    // What the person attached is theirs to have read, wherever it lies.
+    if (!teamId && !runId && !workId) {
+      const files = attachedPaths(splitInstructions(unwrapHandoff(text).text).text);
+      if (files.length) chatFiles.set(target, new Set([...(chatFiles.get(target) || []), ...files]));
+    }
     if (runId) {
       teamMessages.started({ chat: target, team: null, routine: runId });
       routines.started({ chat: target, run: runId });

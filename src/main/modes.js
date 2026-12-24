@@ -2,6 +2,7 @@
 const { TOOLS } = require('./tools');
 const { READS } = require('./pane-lease');
 const { BRIDGE_TOOL } = require('../shared/browser-tools');
+const { threadTool } = require('../shared/thread-tool');
 const { teamTool } = require('../shared/team-message');
 const { routineTool, LIST: LIST_ROUTINES } = require('../shared/routine-tool');
 const { memoryTool } = require('../shared/memory-tool');
@@ -13,6 +14,7 @@ const { recallTool } = require('../shared/recall-tool');
 const { actionTool } = require('../shared/action-tool');
 const { workTool, STATUS: WORK_STATUS } = require('../shared/work-tool');
 const { hireTool } = require('../shared/hire-tool');
+const { riskOf } = require('./command-risk');
 
 // Matches bare browser_* names and mcp__(preview|conn)__browser_* only.
 const CONN_BROWSER_MCP = /^(?:mcp__(?:preview|conn)__)?(browser_\w+)$/;
@@ -37,7 +39,9 @@ function browserTool(tool) {
 const SDK_MODE = {
   plan: 'plan',                    // the SDK stops every write itself
   ask: 'default',
-  auto: 'acceptEdits',             // edits pass, shell is filtered below
+  // Not acceptEdits: with it the CLI also runs rm, mv, cp and sed in the
+  // project by itself, a forced rm included, and never asks here.
+  auto: 'default',
   bypass: 'bypassPermissions',
 };
 
@@ -83,42 +87,13 @@ function normalizeMode(m) {
   return DEFAULT_MODE;
 }
 
-// Tools that only read. Every mode lets these through.
+// Tools that only read. Every mode lets these through, but Plan and Ask show a
+// card for a file outside the chat's folders and for a website new to the chat.
 const READ_ONLY = new Set(['Read', 'Glob', 'Grep', 'NotebookRead', 'TodoWrite', 'WebFetch', 'WebSearch']);
 
-// File writes. Auto runs these. Plan refuses them. Ask waits for a card.
+// File writes. Auto runs these in the chat's folders and shows a card for any
+// other. Plan refuses them. Ask waits for a card.
 const WRITES = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
-
-// Shell that can lose work, reach outside the project, or be seen by someone
-// else. Auto mode runs everything else without asking and stops on these.
-// A regex list can never name every dangerous command, so this does not try:
-// it is a convenience that catches the common ones, not a sandbox. Whoever
-// needs a real boundary around what a command can touch should run under an
-// OS-level sandbox instead.
-const RISKY = [
-  [/(^|[\s;&|(])sudo\s/, 'runs as root'],
-  [/(^|[\s;&|(])rm\s[^|;&]*-[a-z]*[rf]/, 'deletes recursively or by force'],
-  [/(^|[\s;&|(])(shutdown|reboot|halt|mkfs\S*|fdisk)\b/, 'acts on the machine itself'],
-  [/(^|[\s;&|(])dd\s[^|;&]*of=/, 'writes a raw device'],
-  [/(^|[\s;&|(])(chown|chmod)\s[^|;&]*\s\//, 'changes permissions outside the project'],
-  [/\bgit\s+(push|reset\s+--hard|clean\s+-[a-z]*f|filter-branch)/, 'publishes or rewrites git history'],
-  [/\b(npm|pnpm|yarn|bun)\s+(publish|unpublish)/, 'publishes a package'],
-  [/\b(npm|pnpm|yarn|bun)\s[^|;&]*\s(-g|--global)\b/, 'installs globally'],
-  [/\b(curl|wget)\b[^|;&]*\|\s*(ba|z|fi)?sh/, 'pipes a download straight into a shell'],
-  [/\bdocker\s+(system\s+prune|rm\b|rmi\b|volume\s+rm)/, 'removes containers, images or volumes'],
-  [/\bkubectl\s+delete\b/, 'deletes cluster resources'],
-  [/\bdrop\s+(table|database|schema)\b/i, 'drops a database object'],
-  [/(^|[\s;&|(])>{1,2}\s*\/(dev|etc|usr|bin|boot|var)\//, 'writes outside the project'],
-  [/\bfind\s[^|;&]*-delete\b/, 'deletes every file it finds'],
-  [/(^|[\s;&|(])shred\s/, 'destroys a file beyond recovery'],
-  [/\btruncate\s[^|;&]*-s\s*0\b/, 'empties a file in place'],
-];
-
-// The reason to stop, or null when the command reads as ordinary work.
-function riskOf(command) {
-  for (const [re, why] of RISKY) if (re.test(command)) return why;
-  return null;
-}
 
 const ALLOW = { action: 'allow' };
 const ask = (reason) => ({ action: 'ask', reason });
@@ -129,8 +104,14 @@ const deny = (reason) => ({ action: 'deny', reason });
  * The same answer for every agent. Claude's SDK still swallows some of these
  * before they arrive (plan refuses a write, bypass never asks), so the callers
  * that do not have that layer, Codex and the ACP CLIs, rely on this entirely.
+ *
+ * `reach` is what the caller found out about the call before asking (reach.js):
+ * `outside`, the file outside the chat's folders it would touch; `host`, the
+ * website it would fetch from for the first time in this chat; `unattended`,
+ * that a routine started this and nobody is there to answer; and
+ * `leavesSandbox`, that Codex wants to run it outside its own sandbox.
  */
-function decide(mode, tool, input) {
+function decide(mode, tool, input, reach = {}) {
   // The agent asking the human something is the one call no mode may answer on
   // their behalf. Full bypass is the exception the SDK makes for us: it never
   // calls canUseTool at all, so the question resolves unanswered.
@@ -138,17 +119,24 @@ function decide(mode, tool, input) {
 
   const browser = browserTool(tool);
   const looking = browser && READS.has(browser);
+  // Auto's shell can read and fetch anything, so a card here would only be for
+  // show. In Plan and Ask these are the only way out, for a secret or its thief.
+  if (READ_ONLY.has(tool) && (mode === 'plan' || mode === 'ask')) {
+    if (reach.outside && reach.unattended) return deny(`nobody is watching this run, so it reads only its own folders, not ${reach.outside}`);
+    if (reach.outside) return ask(`reads outside this chat's folders: ${reach.outside}`);
+    if (reach.host && !reach.unattended) return ask(`new website for this chat: ${reach.host}`);
+  }
   if (looking || READ_ONLY.has(tool)) return ALLOW;
   // Reading this chat's own earlier items changes nothing, plan mode included.
-  if (/conn_thread_read$/.test(String(tool))) return ALLOW;
+  if (threadTool(tool)) return ALLOW;
   // A batch does nothing of its own. Each of its steps is put to this same
   // question as it comes up, so asking about the batch as well would only
   // ask twice, and in plan mode would refuse the steps that only look.
   if (browser === 'batch') return ALLOW;
   // A message to a teammate hands work on rather than doing any here, so it
-  // asks nobody in Ask (the owner's decision): the guard rails in
-  // team-messages.js are its brake, and whatever the receiver does is put to
-  // the receiver's own mode and cards. Plan hands out nothing.
+  // asks nobody in Ask (the owner's decision): whatever the receiver does is
+  // put to the receiver's own mode and cards, and team-messages.js shows a
+  // card of its own when that mode is freer. Plan hands out nothing.
   if (teamTool(tool)) return mode === 'plan' ? deny('plan mode does not hand out work') : ALLOW;
   // Routines (teammates phase 4). Listing them changes nothing. Setting one up
   // or changing it makes something that runs later with nobody watching, so
@@ -188,7 +176,8 @@ function decide(mode, tool, input) {
   // every mode, Plan included. Project work's status only reads. Starting
   // or stopping work hands it on rather than doing any here, like a message
   // to a teammate: the project session's own mode and cards judge what it
-  // does, and the limits in delegations.js are the brake. Plan starts none.
+  // does, and delegations.js shows a card when that mode is freer than this
+  // chat's. Plan starts none.
   if (actionTool(tool)) return ALLOW;
   const work = workTool(tool);
   if (work === WORK_STATUS) return ALLOW;
@@ -201,21 +190,23 @@ function decide(mode, tool, input) {
     return deny(browser ? 'plan mode only looks at the page' : 'plan mode only reads');
   }
 
+  if (reach.leavesSandbox) return ask('runs outside Codex\'s sandbox');
+
   if (mode === 'auto') {
     if (browser) return ALLOW;
-    if (WRITES.has(tool)) return ALLOW;
+    if (WRITES.has(tool) && !reach.outside) return ALLOW;
     if (tool === 'Bash') {
-      const why = riskOf(String(input?.command || ''));
+      const why = riskOf(input?.command);
       return why ? ask(why) : ALLOW;
     }
   }
 
-  return ask();
+  return ask(WRITES.has(tool) && reach.outside ? `writes outside this chat's folders: ${reach.outside}` : undefined);
 }
 
 // Codex has no SDK layer in front of this, so it uses the same decision.
-function decideCodex(mode, tool, input) {
-  return decide(mode, tool, input);
+function decideCodex(mode, tool, input, reach) {
+  return decide(mode, tool, input, reach);
 }
 
 module.exports = {

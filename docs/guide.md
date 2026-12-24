@@ -211,8 +211,10 @@ the conversation list, or **New → New teammate**.
 - **Teammates talk to each other.** One teammate can message another and gets the reply back in its
   own chat. Mark one as the lead to plan and hand out work. A hop limit, an hourly budget and loop
   detection keep two teammates from talking forever, and a teammate never answers another's
-  permission cards. Give a teammate projects in its editor, and it can hand work to a project chat
-  and report back.
+  permission cards. A message to a teammate in a freer mode shows you a card first. Give a teammate
+  projects in its editor, and it can hand work to a project chat and report back. Work in a mode freer
+  than the teammate's chat, or than you set the project to, shows a card that names the mode. A
+  routine is refused both, since nobody is there to answer.
 - **Routines.** A routine is a prompt on a schedule, such as weekdays at 9:00. Make one from the
   Profile, the **Schedule** page in the rail, or by asking the teammate. Each run starts a new chat,
   and **Run now** starts one straight away. Routines run only while Conn is running: turn on
@@ -250,9 +252,14 @@ browser, wired in already: no MCP config, no restart, no setup step.
 - **Permission modes** on the composer, in the order Shift+Tab walks them: Plan, Ask, Auto, Full
   bypass. The same four apply to Claude, ChatGPT, Cursor, Grok, OpenCode, and Copilot. Plan looks and reads,
   and does not edit, run a command, or change the page. Ask looks and reads, and shows a card before
-  an edit, a command, or a page change. Auto runs edits, ordinary commands, and the preview, and
+  an edit, a command, or a page change. Both show a card before reading a file outside the chat's
+  own folders, and the first time a chat fetches from a website. Those folders are the project, a
+  teammate's folder and projects, files you attached, and your skills. A routine nobody is watching is
+  refused such a file and fetches without a card. Auto runs edits, ordinary commands, and the preview,
+  shows a card before writing a file outside those folders, and
   stops on a short list of known-dangerous commands (a forced `rm`, `sudo`, a git history rewrite,
-  and the like). That list is a convenience, not a sandbox. It cannot catch everything a command
+  sending a file to a website, and the like) and on a Codex command that would leave Codex's sandbox.
+  That list is a convenience, not a sandbox. It cannot catch everything a command
   could do, so anyone who needs real isolation should run the CLI inside an OS-level sandbox instead.
   Full bypass asks for nothing and checks nothing. Looking at the preview does not ask in any mode.
   That covers snapshot, text, screenshot, record, console, and network. Changing the page follows the chat

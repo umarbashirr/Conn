@@ -20,13 +20,20 @@ function safeToUse(dir) {
   return !st.isSymbolicLink() && ownedByUs(st);
 }
 
+const privatePath = (name) => path.join(os.tmpdir(), uid == null ? name : `${name}-${uid}`);
+
+// The dir `name` already has, or null when there is none that is ours.
+function privateDir(name) {
+  try { return safeToUse(privatePath(name)) ? privatePath(name) : null; } catch { return null; }
+}
+
 // A private scratch dir for `name`, one per OS user so two accounts on the
 // same box never fight over the same path in shared /tmp. A dir already there
 // under someone else's ownership, or a symlink aimed elsewhere, is never
 // reused or chmod'ed through: either falls back to a fresh mkdtemp dir that
 // only we could have just created.
 function ensurePrivateDir(name) {
-  const dir = path.join(os.tmpdir(), uid == null ? name : `${name}-${uid}`);
+  const dir = privatePath(name);
   try {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!safeToUse(dir)) throw new Error(`${dir} is not safe to reuse`);
@@ -39,4 +46,4 @@ function ensurePrivateDir(name) {
   }
 }
 
-module.exports = { ensurePrivateDir };
+module.exports = { ensurePrivateDir, privateDir };

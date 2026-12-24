@@ -26,6 +26,7 @@ const { claudeBinary, takesThinkingDisplay, mcpServersDelivery, settingsDelivery
 const { claudeNotice } = require('../shared/cli-notice');
 const { formOf } = require('../shared/mcp-form');
 const { SDK_MODE, isMode, normalizeMode, decide } = require('./modes');
+const { createReach } = require('./reach');
 const { ruleFor, hookWatch, toolLists } = require('./permission-rules');
 const shellEnv = require('./shell-env');
 
@@ -51,7 +52,7 @@ const FULL_TOOLS = [
 ];
 
 class AgentSession extends EventEmitter {
-  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, env, vault, guard, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
+  constructor({ cwd, invoke, resume, model, mode, effort, settings, mcpOff, shared, cliVersion, instructions, env, vault, guard, reach, team, routines, hire, memory, recall, skills, plugins, actions, work, github, gmail, light, bot, suggest }) {
     super();
     this.cwd = cwd;
     this.invoke = invoke;              // (bridgeTool, args, actor) => Promise<result>
@@ -63,7 +64,7 @@ class AgentSession extends EventEmitter {
     this.closed = false;
     this.busy = false;
     this.pending = new Map();          // permission id -> resolve
-    this.grants = new Set();           // browser tools the human chose Always for
+    this.grants = new Set();           // browser tools and edits the human chose Always for
     // Aborted by interrupt() and stop(). A running batch checks it between
     // steps, because the CLI does not abort a tool call it stops the turn on.
     this.halt = new AbortController();
@@ -73,6 +74,8 @@ class AgentSession extends EventEmitter {
     this.mode = normalizeMode(mode);
     // A teammate's projects' folders, where it may not write (project-guard.js).
     this.guard = Array.isArray(guard) ? guard : [];
+    // The chat's folders and the websites it was let onto (reach.js).
+    this.reach = createReach(reach);
     this.permissionMode = this.#sdkMode(this.mode);
     this.preface = null;
     // Chosen from the cached catalogue before any session existed, so the first
@@ -177,7 +180,9 @@ class AgentSession extends EventEmitter {
 
     this.abort = new AbortController();
     const bot = this.bot ? botMode.claudeOptions(this.plugins.flatMap(viewSkills)) : {};
-    const settings = this.settings || bot.settings ? { ...this.settings, ...bot.settings } : null;
+    // Left to itself the CLI hands Plan's calls to a classifier of its own, which
+    // lets a read or a fetch through without ever asking canUseTool.
+    const settings = { ...this.settings, ...bot.settings, useAutoModeDuringPlan: false };
     this.query = sdk.query({
       prompt: this.#input(),
       options: {
@@ -203,7 +208,8 @@ class AgentSession extends EventEmitter {
         mcpServersDelivery: mcpServersDelivery(this.cliVersion),
         systemPrompt: { type: 'preset', preset: 'claude_code', ...(this.#appended() ? { append: this.#appended() } : {}) },
         permissionMode: this.permissionMode,
-        ...(settings ? { settings, settingsDelivery: settingsDelivery(this.cliVersion) } : {}),
+        settings,
+        settingsDelivery: settingsDelivery(this.cliVersion),
         // Off, an MCP server that asks the person something is turned away.
         onElicitation: (request, { signal } = {}) => this.elicit(request, signal),
         ...(this.suggest ? { promptSuggestions: true } : {}),
@@ -590,20 +596,22 @@ class AgentSession extends EventEmitter {
   // `agentID` is the subagent's id, the same value task_started calls task_id,
   // so a permission card can say which agent is asking. `title` and
   // `displayName` are the CLI's own wording for the prompt.
-  /* The SDK's mode for a composer mode. Auto and Full bypass let the CLI
-     pass edits without asking canUseTool, so a guarded chat runs them as
-     Ask: every edit comes here, the guard sees it, and decide() lets through
-     what the mode would have. */
+  /* The SDK's mode for a composer mode. Full bypass lets the CLI pass edits
+     without asking canUseTool, so a guarded chat runs it as Ask: every edit
+     comes here, the guard sees it, and decide() lets through the rest. */
   #sdkMode(mode) {
-    return this.guard.length && (mode === 'auto' || mode === 'bypass') ? SDK_MODE.ask : SDK_MODE[mode];
+    return this.guard.length && mode === 'bypass' ? SDK_MODE.ask : SDK_MODE[mode];
   }
 
   canUse(name, input, { suggestions, agentID, title, displayName, toolUseID } = {}) {
     if (agentID && toolUseID) this.#setOwner(toolUseID, agentID);
     const guarded = guardRefusal(this.guard, name, input, this.cwd);
     if (guarded) return Promise.resolve({ behavior: 'deny', message: guarded });
-    const verdict = decide(this.mode, name, input);
-    if (verdict.action === 'allow') {
+    const reach = this.reach.of(name, input, this.cwd);
+    const verdict = decide(this.mode, name, input, reach);
+    // What Always on an edit covers: the chat's folders, or that one file outside.
+    const edit = /^(Edit|MultiEdit|Write|NotebookEdit)$/.test(name) ? `edit:${reach.outside || ''}` : null;
+    if (verdict.action === 'allow' || (verdict.action === 'ask' && this.grants.has(edit))) {
       return Promise.resolve({ behavior: 'allow', updatedInput: input });
     }
     if (verdict.action === 'deny') {
@@ -613,7 +621,7 @@ class AgentSession extends EventEmitter {
       });
     }
     return this.#ask(name, input, {
-      suggestions, reason: verdict.reason, title, displayName, toolUseID,
+      suggestions, reason: verdict.reason, title, displayName, toolUseID, host: reach.host, edit,
       from: agentID ? this.#actor(agentID) : null,
     });
   }
@@ -621,10 +629,10 @@ class AgentSession extends EventEmitter {
   // A card for the human, answered through decide(). One a stopped batch was
   // waiting on is denied, as interrupt() denies the rest. A batch step's card
   // says which step of which batch, so the transcript marks the batch's row.
-  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal }) {
+  #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal, host, edit }) {
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve) => {
-      this.pending.set(id, { resolve, input, suggestions, tool: name });
+      this.pending.set(id, { resolve, input, suggestions, tool: name, host, edit });
       signal?.addEventListener('abort', () => {
         // Withdrawn rather than answered, so the card on screen is told.
         if (this.decide(id, 'deny')) this.emit('decided', { id, decision: 'deny' });
@@ -691,8 +699,19 @@ class AgentSession extends EventEmitter {
     if (decision === 'always' && entry.tool?.startsWith('mcp__preview__browser_')) this.grants.add(entry.tool);
     if (decision === 'allow') entry.resolve({ behavior: 'allow', updatedInput });
     else if (decision === 'always') {
-      entry.resolve({ behavior: 'allow', updatedInput, updatedPermissions: entry.suggestions });
+      // For an edit the CLI suggests acceptEdits, in which it would also run a
+      // forced rm by itself, so Conn keeps that answer.
+      if (entry.edit) this.grants.add(entry.edit);
+      entry.resolve({ behavior: 'allow', updatedInput, updatedPermissions: entry.suggestions?.filter((s) => s.type !== 'setMode') });
     } else entry.resolve({ behavior: 'deny', message: 'The human declined this action.' });
+
+    // Once per website: the other cards waiting on this one are answered too.
+    if (entry.host && decision !== 'deny') {
+      this.reach.letOnto(entry.host);
+      for (const [other, e] of [...this.pending]) {
+        if (e.host === entry.host && this.decide(other, 'allow')) this.emit('decided', { id: other, decision: 'allow' });
+      }
+    }
 
     // Approving the plan is how the SDK leaves plan mode. It does not tell us,
     // so the composer would go on claiming Plan while writes sailed through.

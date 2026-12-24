@@ -38,6 +38,7 @@ function create({ cacheDir, settings }) {
       routines: opts.routines,
       hire: opts.hire,
       guard: opts.guard,
+      reach: opts.reach,
       memory: opts.memory,
       recall: opts.recall,
       skills: opts.skills,

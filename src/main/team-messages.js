@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const {
   LIMITS, TEXT_MAX, PREVIEW_MAX, REFUSE, notSent, ago, sentText, wrapTeamMessage, replyBody, signature,
 } = require('../shared/team-message');
+const { MODE_RANK } = require('../shared/work-tool');
 
 const KEEP = 1000;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
@@ -133,6 +134,9 @@ function createTeamMessages({
   // Project work (phase 6c): whether work started while answering a request
   // is still out, and which request a work report's turn answers.
   workOwedFor = () => false, workRequestOf = () => null,
+  // The mode a teammate would take a message in, and the card that asks the
+  // person about one freer than the sender's.
+  receivesIn = (mate) => mate.mode || 'ask', confirm = async () => false,
 } = {}) {
   let ledger = readLedger(file, now());
   // Ours to settle no longer: their window is gone, and its queues with it.
@@ -252,6 +256,18 @@ function createTeamMessages({
     });
   }
 
+  /* A message to a teammate in a freer mode is the person's to allow each
+     time, since the receiver would do what the sender may not. A terminal
+     counts as Ask. The verdict that stops it, or null to go ahead. */
+  async function mayReach({ chat, origin, me, to, text }) {
+    const mode = receivesIn(to);
+    const own = chat ? modeOf(chat) : 'ask';
+    if (MODE_RANK[mode] <= MODE_RANK[own]) return null;
+    if (origin.routine) return { rule: 'mode', why: REFUSE.unattended(to.name, mode, own) };
+    const ok = await confirm({ chat, from: me?.name || null, to: to.name, mode, own, text });
+    return ok ? null : { rule: 'mode', why: REFUSE.declined(to.name) };
+  }
+
   function pause(chat, origin, verdict, me, to) {
     if (!chat) return;
     for (const p of pauses.values()) if (p.chat === chat && p.chain === origin.chain && p.rule === verdict.rule) return;
@@ -271,7 +287,6 @@ function createTeamMessages({
     ledger: () => ledger.map((e) => ({ ...e })),
 
     async send({ chat = null, args } = {}) {
-      const t = now();
       const fail = (why) => ({ text: notSent(why), isError: true });
       if (!settings()?.messaging) return fail(REFUSE.off());
       const me = chat ? teammateOf(chat) : null;
@@ -293,7 +308,11 @@ function createTeamMessages({
         if (chat) origins.set(chat, origin);
       }
       const sig = signature(text);
-      const verdict = judge(ledger, origin, { from: me?.id || null, to: to.id, toName: to.name, sig }, t, limits(), forgiven);
+      const weigh = () => judge(ledger, origin, { from: me?.id || null, to: to.id, toName: to.name, sig }, now(), limits(), forgiven);
+      let verdict = weigh() || await mayReach({ chat, origin, me, to, text });
+      // The card may have waited minutes: what held before it is asked again.
+      if (!settings()?.messaging) return fail(REFUSE.off());
+      verdict ||= weigh();
       const from = {
         teammate: me?.id || null,
         chat,
@@ -303,7 +322,7 @@ function createTeamMessages({
       };
       const entry = {
         id: newId(),
-        at: t,
+        at: now(),
         kind: 'request',
         // A chain a routine run started is marked, so a held reply still
         // finds its way and phase 8 can count what routines cost.
