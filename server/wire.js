@@ -15,6 +15,8 @@ const ACCEPT_MS = 10_000;
 // One phone is linked at a time. The rest is room for one that is moving
 // between networks while its old socket has yet to die.
 const PHONES_PER_ROOM = 4;
+const MAX_ROOMS = 10_000;
+const SOCKETS_PER_ADDRESS = 100;
 
 // A phone names the room it wants. The computer does too, so that a server
 // made of many machines can send both to the same one; the secret that owns
@@ -37,6 +39,21 @@ function same(a, b) {
   return crypto.timingSafeEqual(digest(a), digest(b));
 }
 
+// Who an address counts as. A home is handed a whole /64 of IPv6 addresses, so
+// all of it is one, or each address in it would have limits of its own.
+function placeOf(address) {
+  const v4 = /^::ffff:([\d.]+)$/i.exec(address);
+  if (v4) return v4[1];
+  if (!address.includes(':')) return address;
+  const [head, tail] = address.split('%')[0].split('::').map((part) => part.split(':').filter(Boolean));
+  const zeros = tail ? Math.max(0, 8 - head.length - tail.length) : 0;
+  const groups = [...head, ...Array(zeros).fill('0'), ...(tail || [])];
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
+}
+
+const keyOf = (env) => env.CONN_SERVER_KEY?.trim() || '';
+const NO_KEY = 'CONN_SERVER_KEY is not set, so anyone who finds this address can use this server. See "Limit who can use it" in README.md.';
+
 // A code a socket may close with. The reserved ones only ever describe a
 // close that had no code, and sending one is refused.
 function sendable(code) {
@@ -51,5 +68,6 @@ function firstFrame(text) {
 }
 
 module.exports = {
-  MAX_FRAME, MAX_BODY, FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, SOCKET, TOKEN, CLOSE, roomOf, same, sendable, firstFrame,
+  MAX_FRAME, MAX_BODY, FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, MAX_ROOMS, SOCKETS_PER_ADDRESS,
+  SOCKET, TOKEN, CLOSE, NO_KEY, keyOf, placeOf, roomOf, same, sendable, firstFrame,
 };

@@ -5,7 +5,7 @@ const { WebSocketServer } = require('ws');
 const { createRelay } = require('./relay');
 const { createConnect, fromEnv } = require('./connect');
 const { perMinute } = require('./limits');
-const { MAX_FRAME, MAX_BODY, SOCKET, TOKEN, same } = require('./wire');
+const { MAX_FRAME, MAX_BODY, SOCKETS_PER_ADDRESS, SOCKET, TOKEN, NO_KEY, keyOf, placeOf, same } = require('./wire');
 
 // Matched as written: nothing here needs a path resolved or decoded.
 const pathOf = (req) => String(req.url).split('?')[0];
@@ -32,7 +32,7 @@ function readJson(req) {
 
 function startServer({
   port = 8787, host = '0.0.0.0', key = '', trustProxy = false,
-  clients = {}, providers, maxRooms, dialsPerMinute = 120, tokensPerMinute = 30, socketsPerAddress = 100,
+  clients = {}, providers, maxRooms, dialsPerMinute = 120, tokensPerMinute = 30, socketsPerAddress = SOCKETS_PER_ADDRESS,
 } = {}) {
   const relay = createRelay({ key, maxRooms });
   const connect = createConnect({ clients, providers });
@@ -44,7 +44,7 @@ function startServer({
   // saw. Any before it are whatever the caller wrote.
   function addressOf(req) {
     const said = trustProxy && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
-    return said || req.socket.remoteAddress || '';
+    return placeOf(said || req.socket.remoteAddress || '');
   }
 
   const server = http.createServer(async (req, res) => {
@@ -106,14 +106,16 @@ function startServer({
 if (require.main === module) {
   const { env } = process;
   const clients = fromEnv(env);
+  const key = keyOf(env);
   startServer({
     port: Number(env.PORT) || 8787,
     host: env.HOST || '0.0.0.0',
-    key: env.CONN_SERVER_KEY?.trim() || '',
+    key,
     trustProxy: env.TRUST_PROXY === '1',
     clients,
   }).then((running) => {
-    console.log(`Conn server on port ${running.port}. Sign-ins: ${Object.keys(clients).join(', ') || 'none'}. ${env.CONN_SERVER_KEY ? 'A key is needed.' : 'Open to any Conn.'}`);
+    console.log(`Conn server on port ${running.port}. Sign-ins: ${Object.keys(clients).join(', ') || 'none'}.${key ? ' A key is needed.' : ''}`);
+    if (!key) console.warn(NO_KEY);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => running.stop().then(() => process.exit(0)));
   }, (err) => {
     console.error(`Could not start: ${err.message}`);

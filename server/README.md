@@ -14,11 +14,11 @@ It does not run agents, store chats, or keep accounts. The computer must be on w
 | Phone link | The network addresses of the phone and the computer, when they talk, and how much | Chats, names, photos, and the pairing token. The phone and the computer encrypt them with a key the server never gets. |
 | Google and GitHub sign-in | The sign-in code, and the access and refresh tokens, as it passes them between Conn and the provider | Your files, mail, calendar and code. Conn talks to Google and GitHub directly for those. |
 
-The server writes none of this to disk or to its log. It holds network addresses in memory to limit how often each one may connect.
+The server writes none of this to its log. It counts what each network address has open, to limit it. On your own machine that count is in memory only. On Cloudflare it is in the Worker's storage, as a list of open connections under a scrambled form of the address, and each entry goes when its connection closes.
 
 ## Run it on Cloudflare
 
-This is how `https://api.useconn.dev` runs. It needs a Cloudflare account and no machine. The free plan is enough for a small group: each computer has a room of its own that sleeps while nobody talks.
+This is how `https://api.useconn.dev` runs. It needs a Cloudflare account and no machine. The free plan is enough for a small group: each computer has a room of its own that sleeps while nobody talks. Set an access key too, unless you mean to run it for everyone. See [Limit who can use it](#limit-who-can-use-it).
 
 1. In `wrangler.jsonc`, change `api.useconn.dev` to a name on a domain in your account. Without a domain, delete the `routes` line and set `workers_dev` to `true`.
 2. In this folder, sign in and publish:
@@ -77,7 +77,9 @@ To ship builds of Conn that already know the address, set `CONN_SERVER_URL` when
 
 ## Limit who can use it
 
-Without an access key, any Conn can use the server. To keep it to people you choose, make a key:
+Without an access key, anyone who finds the address can use the server: their computers take up its rooms, and on Cloudflare their traffic counts toward your plan. They cannot read your chats or reach your computer. The server prints a warning when it starts without a key. On Cloudflare, `npx wrangler tail` shows it with the first request.
+
+To keep the server to people you choose, make a key:
 
 ```sh
 openssl rand -hex 24
@@ -124,4 +126,5 @@ Computers reconnect by themselves after the restart.
 
 - On your own machine, the server is one process and keeps its connections in memory. Do not run two copies behind one address.
 - One phone is linked to a computer at a time.
+- One network address can hold 100 connections, and one server 10,000 computers. An IPv6 network (a /64) counts as one address. The numbers are in `wire.js`.
 - The computer must be on, awake, and running Conn.

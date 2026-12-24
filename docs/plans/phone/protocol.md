@@ -94,7 +94,7 @@ The server's own close codes:
 | `4404` | `away` | No desktop holds that room, or it did not take the phone in time. |
 | `4429` | `busy` | The room already has four phone sockets, or the server is full. |
 
-An address that dials too often gets HTTP `429` in place of the upgrade. The server pings every socket every 30 seconds and drops one that misses a whole interval. When the control socket drops, the desktop dials again after about 1 second, then waits longer each time, up to about 45 seconds.
+An address that dials too often, or already holds 100 sockets, gets HTTP `429` in place of the upgrade. An IPv6 `/64` counts as one address. The server pings every socket every 30 seconds and drops one that misses a whole interval. When the control socket drops, the desktop dials again after about 1 second, then waits longer each time, up to about 45 seconds.
 
 ## Pushes (desktop to phone)
 
