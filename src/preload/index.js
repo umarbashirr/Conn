@@ -165,6 +165,8 @@ contextBridge.exposeInMainWorld('conn', {
     // the chat an agent has to be working for to drive it.
     show: (tab, project, chat) => ipcRenderer.send('browser:show', { tab, project, chat }),
     closeTab: (tab) => ipcRenderer.send('browser:closeTab', { tab }),
+    // A small picture of a page that is not on screen, or null.
+    peek: (tab) => ipcRenderer.invoke('browser:peek', tab),
     onState: on('browser:state'),
     onConsole: on('browser:console'),
     onRecorded: on('browser:recorded'),

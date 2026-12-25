@@ -5924,6 +5924,8 @@ function registerIpc() {
     }
     applyShown();
   });
+  // Never makes a page or wakes one that was let go: no page, no picture.
+  ipcMain.handle('browser:peek', (_e, tab) => panes.get(tab)?.pane.peek() ?? null);
   ipcMain.on('browser:closeTab', (_e, { tab } = {}) => { if (tab) dropPane(tab); });
   ipcMain.handle('browser:action', async (_e, { action, arg, tab, project }) => {
     // Needs no page, and must not make one just to ask.

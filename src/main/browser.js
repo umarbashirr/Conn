@@ -200,6 +200,8 @@ class BrowserPane extends EventEmitter {
     this.visible = false;           // born parked; the window says when it is in the box
     this.box = { x: 4000, y: 40, width: 1280, height: 800 }; // where the window wants the view
     this.borrowed = false;          // #awake has the view; the window's moves wait for it
+    this.peeking = null;            // peek() has the view, until this settles
+    this.acting = 0;                // clicks and drags under way, which peek() keeps out of
     this.holds = 0;                 // agent tool calls in flight on this tab
     this.heldUntil = 0;             // and a grace after the last, so a turn's next call finds timers running
     this.throttled = true;
@@ -1209,12 +1211,19 @@ class BrowserPane extends EventEmitter {
   // event. A tab still parked after the window's own move only draws while
   // #awake shows it.
   async #input(what, fn) {
-    if (await this.#drawn()) return fn();
-    if (this.visible) throw new Error(`the page has not drawn a frame in 2 s, so the ${what} was not sent`);
-    return this.#awake(async () => {
-      if (!await this.#drawn()) throw new Error(`the page has not drawn a frame in 2 s, so the ${what} was not sent`);
-      return fn();
-    });
+    this.acting += 1;
+    try {
+      // A page a peek woke stops drawing when the peek ends, mid-click.
+      await this.peeking;
+      if (await this.#drawn()) return await fn();
+      if (this.visible) throw new Error(`the page has not drawn a frame in 2 s, so the ${what} was not sent`);
+      return await this.#awake(async () => {
+        if (!await this.#drawn()) throw new Error(`the page has not drawn a frame in 2 s, so the ${what} was not sent`);
+        return fn();
+      });
+    } finally {
+      this.acting -= 1;
+    }
   }
 
   // A point in the viewport, from a ref, a selector or { x, y }, with the
@@ -1444,24 +1453,30 @@ class BrowserPane extends EventEmitter {
   /* A parked view draws no frames, so there is nothing to copy a screenshot
      from and nothing to hit-test a mouse or key event against, and a tab
      parked behind another is exactly what an agent working off screen drives.
-     For the length of one capture or input the view is shown one pixel large
-     in the window's corner, laid out at its own size, so the renderer draws it
-     and nobody sees it. Shown under the pane in the box
+     For the length of one capture or input the view is shown at its own size
+     with only its first pixel inside the window's bottom corner, so the
+     renderer draws it and nobody sees it. Shown under the pane in the box
      instead, it drew one frame and then stopped as occluded; off the window it
-     never drew at all.
+     never drew at all; and shrunk to one pixel, the page heard itself resized
+     and stayed one pixel wide once it was parked again.
 
      The window can move the tab into the box mid-capture. A size it gave the
-     view while the override held was lost when the override went, and the
-     page stayed laid out at one pixel. So while the view is borrowed the
-     window's moves are only noted, and land once the override is gone. */
+     view while the override held was lost when the override went. So while the
+     view is borrowed the window's moves are only noted, and land once the
+     override is gone. */
   async #awake(fn) {
+    await this.peeking;
+    return this.#lend(fn);
+  }
+
+  async #lend(fn) {
     if (this.visible || !this.debuggerAttached) return fn(false);
-    // A screencast keeps the view drawing at its own size. Shrinking it to one
-    // pixel for the capture would put that size in the video.
+    // A screencast keeps the view drawing where it is.
     if (this.recorder.recording) return fn(true);
     const { width, height } = this.viewport || this.box;
     this.borrowed = true;
-    this.view.setBounds({ x: 0, y: 0, width: 1, height: 1 });
+    const { width: right, height: bottom } = this.win.getContentBounds();
+    this.view.setBounds({ ...this.box, x: right - 1, y: bottom - 1 });
     this.view.setVisible(true);
     try {
       await this.wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height,
@@ -1497,6 +1512,33 @@ class BrowserPane extends EventEmitter {
       width: Math.max(1, Math.min(width - x, Math.round(clip.width * k))),
       height: Math.max(1, Math.min(height - y, Math.round(clip.height * k))),
     });
+  }
+
+  /* A small picture of a page nobody has on screen, for the person's chat
+     while an agent works on it. It gives way to everything: a tab that is on
+     screen, recording, being clicked or typed in, or let go answers null, and
+     the agent's next input waits the moment this takes. Nothing lands on disk
+     and no agent is sent it. */
+  async peek() {
+    if (this.disposed || this.discarded || this.reviving || this.wc.isDestroyed()) return null;
+    if (this.visible || this.borrowed || this.peeking || this.acting || this.recorder.recording || !this.debuggerAttached) return null;
+    // Nobody is looking, and a window that is away may never draw the frame.
+    if (!this.win.isVisible() || this.win.isMinimized()) return null;
+    if (/^(about:blank)?$/.test(this.wc.getURL())) return null;
+    let over;
+    this.peeking = new Promise((done) => { over = done; });
+    try {
+      const shot = await this.#lend(() => Promise.race([
+        this.wc.debugger.sendCommand('Page.captureScreenshot', { format: 'jpeg', quality: PEEK.quality }),
+        sleep(PEEK.ms),
+      ]));
+      return shot?.data ? `data:image/jpeg;base64,${shot.data}` : null;
+    } catch {
+      return null;
+    } finally {
+      this.peeking = null;
+      over();
+    }
   }
 
   // `clip` is a box in the viewport, { x, y, w, h }, for an area picked by hand.
@@ -1738,6 +1780,8 @@ function wrapEvaluate(code) {
 // the PNG rather than resized off the capture, so the sizes are the file's own
 // pixels whatever the display's scale factor.
 const SHOT_QUALITY = 78;
+// The chat's picture of a working page: how good, and how long it may take.
+const PEEK = { quality: 55, ms: 1500 };
 const modelPath = (png) => png.replace(/\.png$/, '.sent.jpg');
 
 function modelCopy(png, file, opts) {

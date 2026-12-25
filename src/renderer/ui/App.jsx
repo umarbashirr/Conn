@@ -125,9 +125,9 @@ import { project as focusedDir } from '../project.js';
 import { ActionCard, actionChip } from '@/components/action-card';
 import { VaultAskCard, isVaultAsk, vaultAskOutcome } from '@/components/vault-ask-card';
 import { WorkLine } from '@/components/work-line';
-import { TypingBubble } from '@/components/typing-bubble';
+import { TeammateAtWork } from '@/components/teammate-at-work';
 import { StepsSheet } from '@/components/steps-sheet';
-import { messengerRows, plainAsk, presenceOf, PRESENCE_WORD, activityOf, hiddenTarget } from '@/lib/messenger';
+import { messengerRows, plainAsk, presenceOf, PRESENCE_WORD, hiddenTarget } from '@/lib/messenger';
 import { actionCard, answerCard, getActionsVersion, loadActions, subscribeActions } from './shell/actions-store.js';
 import { getWorkVersion, loadWork, openWork as openWorkList, subscribeWork, workEntry, delegatedBy } from './shell/work-store.js';
 import { openWork, openWorkLine } from './shell/team-jump.js';
@@ -979,7 +979,7 @@ export default function App() {
         {messenger && !empty && <WorkAskCards agent={agent} who={who} />}
         {/* Not while a card waits: it is the person's turn, not the bot's.
             Anywhere else the transcript draws its own live line. */}
-        {messenger && agent.busy && !blockedIn(agent.items) && <TypingBubble avatar={<TeammateAvatar teammate={teammate} size={40} state="working" />} word={agent.busy ? activityOf(agent.items) : PRESENCE_WORD[presence] || 'working…'} since={agent.busy ? agent.startedAt : 0} />}
+        {messenger && agent.busy && !blockedIn(agent.items) && <TeammateAtWork key={agent.activeKey} chat={agent.activeKey} teammate={teammate} items={agent.items} since={agent.startedAt} />}
       </ConversationContent>
       {!empty && <ChatOutline items={agent.items} />}
       {!empty && (
@@ -990,7 +990,7 @@ export default function App() {
       )}
       {stepsOf && <StepsSheet title={stepsOf.title} items={stepsOf.items} agent={agent} Items={Items} onClose={() => setStepsOf(null)} />}
     </Conversation>
-  ), [agent, empty, teammate, who, view, messenger, presence, peeking, working, stepsOf]);
+  ), [agent, empty, teammate, who, view, messenger, peeking, working, stepsOf]);
 
   const dialogs = useMemo(() => (
     <>

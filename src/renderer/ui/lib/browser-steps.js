@@ -68,6 +68,9 @@ export function browserActions(items) {
 
 const verb = (tool, now) => (VERB[tool] || [tool.replace(/_/g, ' '), tool.replace(/_/g, ' ')])[now ? 1 : 0];
 
+// One step under way ("clicking"), or '' for one with no words of its own.
+export const stepWord = (tool) => VERB[bare(tool)]?.[1] || '';
+
 /* The line. `running` puts the last step in the present tense, and that step
    is never folded into a repeat before it, so the line moves as it does. */
 export function browserSentence(items, { running = false } = {}) {

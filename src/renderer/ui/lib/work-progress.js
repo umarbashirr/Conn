@@ -3,7 +3,8 @@
    chat: the steps in a few plain lines ("read 4 files", "edited README.md",
    "ran 2 commands"), the step it is on now, and the files it changed.
    Conn writes these itself, so watching costs no model turns. */
-import { activityOf } from './messenger';
+import { browserSentence, isBrowser } from './browser-steps.js';
+import { activityOf } from './messenger.js';
 
 const base = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
 const fileOf = (input) => base(input?.file_path || input?.path || input?.notebook_path || input?.filePath);
@@ -14,6 +15,7 @@ const short = (s, n = 48) => {
 
 // The kind of step a tool call is, and what it touched.
 function stepOf(item) {
+  if (isBrowser(item)) return { verb: 'browser', what: item };
   const name = String(item.name || '').replace(/^mcp__[^_]+__/, '');
   const input = item.input && typeof item.input === 'object' ? item.input : {};
   switch (name) {
@@ -39,6 +41,11 @@ function stepOf(item) {
 // One line for a run of steps of the same kind.
 function lineOf(group) {
   const { verb, items } = group;
+  if (verb === 'browser') {
+    const running = items.some((s) => s.running);
+    const said = browserSentence(items.map((s) => s.what), { running });
+    return { text: said[0].toLowerCase() + said.slice(1), verb, failed: items[items.length - 1].failed, running };
+  }
   const names = [...new Set(items.map((s) => s.what))];
   const failed = items.some((s) => s.failed);
   let text;
@@ -60,6 +67,25 @@ export function workProgress(chat, id, taskOf) {
     if (items[i].kind === 'user' && taskOf(items[i]) === id) { start = i; break; }
   }
   const run = start >= 0 ? items.slice(start + 1) : items;
+  const groups = groupsOf(run);
+  const edited = [...new Set(groups.filter((g) => g.verb === 'edited').flatMap((g) => g.items.map((s) => s.what)))];
+  return {
+    steps: groups.map(lineOf),
+    edited,
+    now: chat.busy ? activityOf(run) : '',
+    startedAt: chat.busy ? chat.startedAt || 0 : 0,
+    asks: run.filter((it) => it.kind === 'perm' && !it.decided),
+  };
+}
+
+// The same lines for the turn a chat is on: what it did since the person's
+// last message.
+export function turnSteps(items = []) {
+  const start = items.findLastIndex((it) => it.kind === 'user' && !it.parent);
+  return groupsOf(items.slice(start + 1)).map(lineOf);
+}
+
+function groupsOf(run) {
   const groups = [];
   for (const it of run) {
     if (it.kind !== 'tool' || it.parent) continue;
@@ -72,13 +98,5 @@ export function workProgress(chat, id, taskOf) {
     if (last && last.verb === step.verb) last.items.push(entry);
     else groups.push({ verb: step.verb, items: [entry] });
   }
-  const steps = groups.map(lineOf);
-  const edited = [...new Set(groups.filter((g) => g.verb === 'edited').flatMap((g) => g.items.map((s) => s.what)))];
-  return {
-    steps,
-    edited,
-    now: chat.busy ? activityOf(run) : '',
-    startedAt: chat.busy ? chat.startedAt || 0 : 0,
-    asks: run.filter((it) => it.kind === 'perm' && !it.decided),
-  };
+  return groups;
 }

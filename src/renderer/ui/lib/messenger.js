@@ -8,6 +8,7 @@
    saved skill, project work), cards (ask_person, its own permission requests,
    a paused team) and failures. Everything else a turn did is hidden from the
    stream and kept for the Steps sheet on its message. */
+import { stepWord } from './browser-steps.js';
 import { actionTool } from '../../../shared/action-tool.js';
 import { workTool, START, STOP, MODE_LABEL } from '../../../shared/work-tool.js';
 import { teamTool } from '../../../shared/team-message.js';
@@ -156,17 +157,18 @@ export const PRESENCE_WORD = { typing: 'typing…', working: 'working…', idle:
    words ("reading index.html", "opening example.com"). A slow model can take
    a minute over a turn, and a bare "working…" for all of it reads as stuck;
    this changes as each step does. The gap between two steps is the model
-   deciding what to do next, so it reads as thinking. */
-export function activityOf(items = []) {
+   deciding what to do next, so it reads as thinking. `browserTool` is the
+   browser step under way, which a batch of them does not say itself. */
+export function activityOf(items = [], { browserTool = '' } = {}) {
   const top = items.filter(isTop);
   const last = top[top.length - 1];
   if (last?.kind === 'assistant' && last.streaming) return 'typing…';
-  if (last?.kind === 'tool' && (last.state === 'input-available' || last.state === 'input-streaming')) return `${doing(last.name, last.input)}…`;
+  if (last?.kind === 'tool' && (last.state === 'input-available' || last.state === 'input-streaming')) return `${doing(last.name, last.input, browserTool)}…`;
   if (last?.kind === 'agent' && last.status === 'running') return 'handing off a task…';
   return 'thinking…';
 }
 
-function doing(tool, raw) {
+function doing(tool, raw, browserTool) {
   const input = raw && typeof raw === 'object' ? raw : {};
   const name = String(tool || '').replace(/^mcp__[^_]+__/, '').replace(/^conn[-_]/, '');
   const file = base(input.file_path || input.path || input.notebook_path || input.filePath);
@@ -183,14 +185,23 @@ function doing(tool, raw) {
     case 'message_teammate': return input.to ? `messaging ${input.to}` : 'messaging a teammate';
     case 'start_project_work': return input.project ? `handing work to ${input.project}` : 'handing off work';
     case 'create_teammate': return input.name ? `adding ${input.name}` : 'adding a teammate';
+    case 'ToolSearch': return 'getting its tools ready';
+    case 'TodoWrite': case 'todowrite': return 'planning the steps';
+    case 'vault_list': case 'vault_fill': case 'vault_request': return 'using the vault';
     case 'remember': case 'update_memory': return 'remembering';
     case 'search_history': case 'read_history': return 'looking back through past chats';
     default:
       if (name === 'browser_navigate' && input.url) return `opening ${host(input.url)}`;
-      if (/^browser_/.test(name)) return 'using the browser';
+      if (/^browser_/.test(name)) return (name === 'browser_batch' ? stepWord(browserTool) : stepWord(name)) || 'using the browser';
       if (/routine/.test(name)) return 'setting up a routine';
-      return 'working';
+      return outside(tool) || 'working';
   }
+}
+
+// Somebody else's MCP server is named; Conn's own have words above.
+function outside(tool) {
+  const server = /^mcp__(.+?)__/.exec(String(tool || ''))?.[1].replace(/^claude_ai_/, '').replace(/_+/g, ' ');
+  return server && !/^(conn\b|preview$)/.test(server) ? `using ${server}` : '';
 }
 
 const base = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';

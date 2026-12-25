@@ -237,6 +237,8 @@ the conversation list, or **New → New teammate**.
   Skills live in Conn's own library (Marketplace → Skills), not in each CLI's.
 - **The browser.** A teammate opens websites in Conn's browser, in background tabs of its own, and never
   replaces the page you have open. The tabs are in the browser pane of its chat, where you can watch.
+  With the side panel shut, the chat itself shows a live picture of the page and the steps so far while
+  the teammate works. Click the picture to open that page in the side panel.
 - **Apps and the Vault.** Marketplace → Apps connects **GitHub** (read issues and pull requests from
   one repository) and **Gmail** (search and read one mailbox, read-only), and you choose which
   teammates may use each. Secrets go in the **Vault** (Settings → Vault), encrypted with the

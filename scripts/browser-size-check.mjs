@@ -3,12 +3,13 @@
    screenshot is the size it asked for, a picture of an element is that element,
    and a click, a hover and a drag land where the page says things are. In the
    pane at a size shrunk to fit and one that is not, with the pane shut, and
-   with no size at all. Run for a change to 'src/main/browser.js' or
+   with no size at all. Taking pictures of a page with the pane shut costs it
+   neither its size nor a click. Run for a change to 'src/main/browser.js' or
    'src/main/tools.js' (check.mjs). Starts a hidden Conn. */
 import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
-import { boot, invoke, stop } from '../.claude/skills/verify/drive.mjs';
+import { boot, evaluate, invoke, stop } from '../.claude/skills/verify/drive.mjs';
 
 const sharp = createRequire(import.meta.url)('sharp');
 const PAGE = `<!doctype html><body style="margin:0;height:560px;overflow:hidden">
@@ -52,6 +53,34 @@ try {
     const dragged = await heard();
     check(`${name}-drag-lands`, dragged.includes('mousedown from') && dragged.includes('mouseup to'), dragged);
   }
+
+  // With the pane shut and no size asked for, the page is not told it changed
+  // size when a picture is taken, and keeps its size after.
+  await invoke(s, 'clearViewport');
+  for (const open of [true, false]) {
+    await invoke(s, 'preview', { open });
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  const size = () => invoke(s, 'evaluate', { code: 'innerWidth' }).then(Number);
+  const wide = await size();
+  await invoke(s, 'evaluate', { code: "window.sizes = []; addEventListener('resize', () => sizes.push(innerWidth)); 1" });
+  fs.rmSync((await invoke(s, 'screenshot')).path, { force: true });
+  await new Promise((r) => setTimeout(r, 300));
+  const told = String(await invoke(s, 'evaluate', { code: "sizes.join() || 'nothing'" }));
+  check('pane-shut-page-hears-no-resize', wide > 100 && told === 'nothing' && await size() === wide, `was ${wide}, heard ${told}, now ${await size()}`);
+
+  // The chat's picture of a working page, taken as fast as it comes, never
+  // costs the agent a click or a key.
+  const tab = (await invoke(s, 'tabs')).current;
+  await evaluate(s, `window.__peeks = 0; window.__peeking = true; (async () => { while (window.__peeking) { if (await window.conn.browser.peek(${JSON.stringify(tab)})) window.__peeks++; else await new Promise((r) => setTimeout(r, 20)); } })(); 1`);
+  await heard();
+  let landed = 0;
+  for (let i = 0; i < 12; i++) {
+    await invoke(s, 'click', { target: '#to' });
+    if ((await heard()).endsWith('mousedown to,mouseup to,click to')) landed++;
+  }
+  const peeks = Number(await evaluate(s, 'window.__peeking = false, window.__peeks'));
+  check('clicks-land-while-the-chat-peeks', landed === 12 && peeks > 5, `${landed} of 12 clicks, ${peeks} pictures`);
 } finally {
   await stop(s);
   server.close();
