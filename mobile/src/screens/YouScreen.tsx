@@ -65,10 +65,12 @@ export function YouScreen() {
             </View>
             <Btn label="Pair again" kind="quiet" onPress={() => go.pairing(true)} />
           </View>
-          <View style={styles.set}>
-            <Text style={[styles.setText, styles.grow]}>Folder on the link</Text>
-            <Text style={styles.value}>{info?.folder ?? '—'}</Text>
-          </View>
+          {info?.folder ? (
+            <View style={styles.set}>
+              <Text style={styles.setText}>Folder on the link</Text>
+              <Text style={styles.value} numberOfLines={1}>{info.folder}</Text>
+            </View>
+          ) : null}
         </Rows>
       </View>
 
@@ -109,16 +111,16 @@ export function YouScreen() {
 }
 
 const styles = themed(() => StyleSheet.create({
-  close: { width: 38, height: 38, borderRadius: 99, backgroundColor: zinc.raisedFill, alignItems: 'center', justifyContent: 'center' },
+  close: { width: 38, height: 38, borderRadius: 99, backgroundColor: zinc.tile, alignItems: 'center', justifyContent: 'center' },
   set: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingHorizontal: 14, minHeight: 52 },
   grow: { flex: 1, minWidth: 0 },
   strong: { color: zinc.fg, fontWeight: '700', fontSize: 15 },
   note: { color: zinc.fg2, fontSize: 12.5, marginTop: 1 },
   setText: { color: zinc.fg, fontSize: 15 },
-  value: { color: zinc.fg2, fontSize: 13.5 },
+  value: { flex: 1, textAlign: 'right', color: zinc.fg2, fontSize: 13.5 },
   seg: { flexDirection: 'row', backgroundColor: zinc.raisedFill, borderRadius: 99, padding: 3 },
   segBtn: { height: 30, paddingHorizontal: 12, borderRadius: 99, justifyContent: 'center' },
-  segOn: { backgroundColor: zinc.sheet, boxShadow: '0 1px 3px rgba(0,0,0,0.25)' },
+  segOn: { backgroundColor: zinc.fg },
   segText: { fontSize: 13, color: zinc.fg2 },
-  segTextOn: { color: zinc.fg },
+  segTextOn: { color: zinc.ground, fontWeight: '600' },
 }));

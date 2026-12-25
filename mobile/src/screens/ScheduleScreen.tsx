@@ -84,6 +84,7 @@ export function ScheduleScreen() {
               <Row key={routine.id}>
                 {art(routine)}
                 <RowBody
+                  lines={2}
                   title={routine.name}
                   line={[routine.going ? 'Running now' : routine.on === false ? 'Off' : until(routine.nextAt, now), routine.every].filter(Boolean).join(' · ')}
                   tone={routine.going ? 'working' : undefined}
@@ -105,6 +106,7 @@ export function ScheduleScreen() {
                 <Row key={routine.id} onPress={mate?.chat ? () => openChat(mate.chat) : undefined} label={routine.name}>
                   {art(routine)}
                   <RowBody
+                    lines={2}
                     title={routine.name}
                     when={ago(last.at, now)}
                     line={[LAST_SAY[last.state] ?? 'Done', last.line].filter(Boolean).join(' · ')}

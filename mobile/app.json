@@ -30,7 +30,8 @@
         {
           "faceIDPermission": false
         }
-      ]
+      ],
+      "./plugins/window-ground"
     ],
     "ios": {
       "supportsTablet": true,

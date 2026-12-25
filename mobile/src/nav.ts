@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 /* Where the person is, outside a chat: which tab, whether You, a project
    or the pairing screen is over it, and which sheet is up. The chat store
@@ -35,6 +35,29 @@ export function useNav(): Nav {
 
 export function peekNav(): Nav {
   return nav;
+}
+
+// What is drawn over the screen it is on: a sheet, a menu. Android's back
+// closes the newest of these before it leaves the screen under them.
+const over: { close: () => void }[] = [];
+
+export function useOver(open: boolean, close: () => void): void {
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    if (!open) return undefined;
+    const entry = { close: () => latest.current() };
+    over.push(entry);
+    return () => {
+      over.splice(over.indexOf(entry), 1);
+    };
+  }, [open]);
+}
+
+export function closeOver(): boolean {
+  const top = over[over.length - 1];
+  top?.close();
+  return top !== undefined;
 }
 
 export const go = {

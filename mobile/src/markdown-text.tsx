@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { Linking, Platform, Text } from 'react-native';
+import { Linking, Platform, ScrollView, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import Markdown, { MarkdownIt, type RenderRules } from 'react-native-markdown-display';
 import multimdTable from 'markdown-it-multimd-table';
 import { currentScheme, zinc } from './theme/zinc';
@@ -57,17 +57,19 @@ function palette(tone: Tone) {
   const fontSize = tone === 'faint' ? 13.5 : 16;
   const lineHeight = tone === 'faint' ? 19 : 23;
   const text = { color, fontSize, lineHeight };
+  // The space under every block, so a list, a table and a fence do not touch.
+  const under = tone === 'faint' ? 4 : 10;
   return {
     body: text,
     text,
     textgroup: text,
     paragraph: {
       marginTop: 0,
-      marginBottom: tone === 'faint' ? 4 : 8,
+      marginBottom: under,
     },
-    heading1: { ...text, fontSize: 21, lineHeight: 27, fontWeight: '600' as const, marginTop: 8, marginBottom: 4 },
-    heading2: { ...text, fontSize: 18, lineHeight: 24, fontWeight: '600' as const, marginTop: 8, marginBottom: 4 },
-    heading3: { ...text, fontSize: 16, lineHeight: 22, fontWeight: '600' as const, marginTop: 6, marginBottom: 2 },
+    heading1: { ...text, fontSize: 21, lineHeight: 27, fontWeight: '600' as const, marginTop: 10, marginBottom: 6 },
+    heading2: { ...text, fontSize: 18, lineHeight: 24, fontWeight: '600' as const, marginTop: 10, marginBottom: 6 },
+    heading3: { ...text, fontSize: 16, lineHeight: 22, fontWeight: '600' as const, marginTop: 6, marginBottom: 4 },
     heading4: { ...text, fontWeight: '600' as const },
     heading5: text,
     heading6: text,
@@ -75,12 +77,15 @@ function palette(tone: Tone) {
     em: { fontStyle: 'italic' as const },
     s: { textDecorationLine: 'line-through' as const },
     link: { color: zinc.working, textDecorationLine: 'underline' as const },
+    bullet_list: { marginBottom: under },
+    ordered_list: { marginBottom: under },
     blockquote: {
       backgroundColor: 'transparent',
       borderColor: zinc.border,
       borderLeftWidth: 2,
       marginLeft: 0,
       paddingHorizontal: 10,
+      marginBottom: under,
     },
     hr: { backgroundColor: zinc.border, height: 1, marginVertical: 8 },
     bullet_list_icon: { color, marginLeft: 2, marginRight: 8, fontSize, lineHeight },
@@ -88,7 +93,7 @@ function palette(tone: Tone) {
     list_item: text,
     code_inline: {
       fontFamily: mono,
-      backgroundColor: zinc.secondary,
+      backgroundColor: zinc.tile,
       color: zinc.text,
       borderWidth: 0,
       padding: 0,
@@ -116,10 +121,10 @@ function palette(tone: Tone) {
       fontSize: 13.5,
       lineHeight: 20,
     },
-    table: { borderColor: zinc.border, borderWidth: 1 },
+    table: { flexGrow: 1, borderColor: zinc.border, borderWidth: 1, borderRadius: 10 },
     tr: { borderColor: zinc.border },
-    th: { padding: 6, fontWeight: '600' as const },
-    td: { padding: 6 },
+    th: { padding: 8, fontWeight: '600' as const },
+    td: { padding: 8 },
   };
 }
 
@@ -134,6 +139,19 @@ function fenceBody(content: string): string {
   return content.endsWith('\n') ? content.slice(0, -1) : content;
 }
 
+const COLUMN = 118;
+const FILL = { minWidth: '100%' } as const;
+const UNDER = { marginBottom: 10 } as const;
+const BOX = { borderRadius: 10, marginBottom: 10 } as const;
+
+function Code({ text, style }: { text: string; style: StyleProp<TextStyle> }): ReactElement {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[BOX, { backgroundColor: zinc.raised }]} contentContainerStyle={FILL}>
+      <Text selectable style={style}>{fenceBody(text)}</Text>
+    </ScrollView>
+  );
+}
+
 // What an agent wrote may come from a page it read. A link in it opens a web
 // page, never another app or a pairing code.
 const isWeb = (url: string): boolean => /^https?:\/\//i.test(url);
@@ -144,16 +162,19 @@ const rules: RenderRules = {
       {children as ReactNode}
     </Text>
   ),
-  fence: (node, _children, _parent, styles, inherited) => (
-    <Text key={node.key} selectable style={[inherited, styles.fence]}>
-      {fenceBody(node.content)}
-    </Text>
-  ),
-  code_block: (node, _children, _parent, styles, inherited) => (
-    <Text key={node.key} selectable style={[inherited, styles.code_block]}>
-      {fenceBody(node.content)}
-    </Text>
-  ),
+  // Code keeps its lines and scrolls sideways: wrapped at phone width it no
+  // longer reads as code.
+  fence: (node, _children, _parent, styles, inherited) => <Code key={node.key} text={node.content} style={[inherited, styles.fence]} />,
+  code_block: (node, _children, _parent, styles, inherited) => <Code key={node.key} text={node.content} style={[inherited, styles.code_block]} />,
+  // A table wider than the phone scrolls rather than breaking its words.
+  table: (node, children, _parent, styles) => {
+    const columns = node.children[0]?.children[0]?.children.length ?? 1;
+    return (
+      <ScrollView key={node.key} horizontal showsHorizontalScrollIndicator={false} style={UNDER} contentContainerStyle={FILL}>
+        <View style={[styles.table, { minWidth: columns * COLUMN }]}>{children}</View>
+      </ScrollView>
+    );
+  },
   // Never fetched: the address alone would tell its server what an agent put
   // in it. The person opens it if they want to see it.
   image: (node, _children, _parent, styles) => {

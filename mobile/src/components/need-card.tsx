@@ -174,7 +174,7 @@ export function NeedCard({ need, teammate, gone, now, index, onOpen, onLeft }: {
                   key={item.key}
                   label={item.label}
                   kind={item.kind}
-                  tint={item.kind === 'primary' ? tint : undefined}
+                  tint={item.kind !== 'primary' ? undefined : need.kind === 'permission' ? zinc.working : tint}
                   wide={item.wide}
                   busy={phase.kind === 'busy' && phase.key === item.key}
                   locked={phase.kind === 'busy' && phase.key !== item.key}

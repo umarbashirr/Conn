@@ -7,6 +7,9 @@ type Palette = {
   ground: string;
   sheet: string;
   raisedFill: string;
+  // A filled shape lying straight on the ground: your own message, a round
+  // button in a header.
+  tile: string;
   hover: string;
   line: string;
   line2: string;
@@ -48,6 +51,7 @@ const dark: Palette = {
   ground: '#0B0B0C',
   sheet: '#141415',
   raisedFill: '#1C1C1E',
+  tile: '#1C1C1E',
   hover: '#232326',
   line: '#262629',
   line2: '#323236',
@@ -58,7 +62,7 @@ const dark: Palette = {
   needs: '#F6B04A',
   failed: '#F2555A',
   info: '#5B9DFF',
-  bar: 'rgba(28, 28, 30, 0.92)',
+  bar: '#1C1C1E',
   code: '#0F0F10',
   shadow: '0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05)',
   text: '#EDEDED',
@@ -88,6 +92,7 @@ const light: Palette = {
   ground: '#EFEFED',
   sheet: '#FFFFFF',
   raisedFill: '#F3F3F2',
+  tile: '#E1E1DD',
   hover: '#ECECEA',
   line: '#E6E6E3',
   line2: '#D9D9D5',
@@ -98,7 +103,7 @@ const light: Palette = {
   needs: '#D97706',
   failed: '#DC2626',
   info: '#2563EB',
-  bar: 'rgba(255, 255, 255, 0.94)',
+  bar: '#FFFFFF',
   code: '#F7F7F6',
   shadow: '0 12px 32px rgba(20, 20, 20, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.06)',
   text: '#18181A',

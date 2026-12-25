@@ -105,13 +105,13 @@ export function Scan({ onText, onCancel }: ScanProps): ReactElement {
   const steps = ['Open Conn on your computer', 'Settings › Phone', 'Point this at the code'];
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+    <KeyboardAvoidingView style={[styles.screen, { paddingTop: insets.top }]} behavior="padding">
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingTop: insets.top + 50, paddingBottom: insets.bottom + 40 }]}
+        contentContainerStyle={[styles.body, { paddingTop: 50, paddingBottom: insets.bottom + 40 }]}
         keyboardShouldPersistTaps="handled"
       >
         {onCancel ? (
-          <Press onPress={onCancel} accessibilityRole="button" accessibilityLabel="Back" style={[styles.back, { top: insets.top + 8 }]} scale={0.9}>
+          <Press onPress={onCancel} accessibilityRole="button" accessibilityLabel="Back" style={styles.back} scale={0.9}>
             <Icon name="back" size={19} width={2.2} />
           </Press>
         ) : null}
@@ -191,7 +191,7 @@ export function Scan({ onText, onCancel }: ScanProps): ReactElement {
 const styles = themed(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: zinc.ground },
   body: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 28 },
-  back: { position: 'absolute', left: 12, width: 38, height: 38, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
+  back: { position: 'absolute', top: 8, left: 12, width: 38, height: 38, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
   finder: {
     width: 230,
@@ -211,7 +211,7 @@ const styles = themed(() => StyleSheet.create({
   scanline: { position: 'absolute', top: 0, left: 30, right: 30, height: 2, borderRadius: 9 },
   stepper: { alignSelf: 'stretch', gap: 10, paddingHorizontal: 20 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  num: { width: 24, height: 24, borderRadius: 99, backgroundColor: zinc.raisedFill, alignItems: 'center', justifyContent: 'center' },
+  num: { width: 24, height: 24, borderRadius: 99, backgroundColor: zinc.tile, alignItems: 'center', justifyContent: 'center' },
   numText: { color: zinc.fg, fontSize: 12, fontWeight: '600' },
   stepText: { color: zinc.fg2, fontSize: 14 },
   spacer: { flexGrow: 1, minHeight: 32 },

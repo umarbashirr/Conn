@@ -1,5 +1,6 @@
 import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { Animated, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { chat, Covered, peekScreen, useInChat } from '../chat';
 import { adoptTicket } from '../conn-live';
 import { LinkBanner, SyncBar } from '../components/link-banner';
@@ -7,7 +8,7 @@ import { NewChatSheet } from '../components/new-chat-sheet';
 import { TabBar } from '../components/tab-bar';
 import { useLink, useSyncing } from '../model';
 import { useLinger, useOpen } from '../motion';
-import { go, peekNav, useNav } from '../nav';
+import { closeOver, go, peekNav, useNav } from '../nav';
 import { zinc } from '../theme/zinc';
 import { ChatScreen } from './ChatScreen';
 import { HomeScreen } from './HomeScreen';
@@ -60,13 +61,14 @@ export function Shell(): ReactElement {
   const syncing = useSyncing();
   const project = useLinger(nav.project, 300);
   const inChat = useInChat();
+  const insets = useSafeAreaInsets();
 
   // Android's back: closes the top thing first.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       const now = peekNav();
+      if (closeOver()) return true;
       if (peekScreen().name === 'chat') chat.back();
-      else if (now.sheet) go.sheet(null);
       else if (now.project) go.project(null);
       else if (now.you) go.you(false);
       else if (now.pairing) go.pairing(false);
@@ -95,6 +97,8 @@ export function Shell(): ReactElement {
       {/* A reply streaming into the open chat does not redraw these. */}
       <Covered.Provider value={inChat}>
         <Tabs />
+        {/* What scrolls up goes under this, not under the clock. */}
+        <View pointerEvents="none" style={[styles.clock, { height: insets.top, backgroundColor: zinc.ground }]} />
         <TabBar />
         <Slide open={nav.project !== null} z={9}>
           {project ? <ProjectScreen dir={project} /> : null}
@@ -114,5 +118,6 @@ export function Shell(): ReactElement {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  clock: { position: 'absolute', top: 0, left: 0, right: 0 },
   top: { ...StyleSheet.absoluteFill, zIndex: 20 },
 });

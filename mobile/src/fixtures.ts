@@ -184,7 +184,16 @@ const TRANSCRIPTS: Record<string, unknown[]> = {
     a('c3', [tx('The check compares the typed code to `SAVE10` exactly. I normalised it before the lookup:\n\n```js\nconst code = input.value.trim().toUpperCase();\nif (COUPONS[code]) apply(COUPONS[code]);\n```')]),
     { type: 'result' },
   ],
-  [CHATS.s3]: [u('e1', 'Add free-shipping banner'), a('e2', [tx('Done. Ask a follow-up to carry on from here.')])],
+  // Every kind of text an agent writes, to see it all at phone width.
+  [CHATS.s3]: [u('e1', 'Add free-shipping banner'), a('e2', [tx([
+    '## What changed',
+    'The banner shows on **every page** once a cart passes `$50`. Three things to know:',
+    '1. It reads the total from `src/cart/totals.js`, so tax is *not* counted.\n2. It is dismissed for a day, kept in `localStorage`.\n3. Screen readers hear it once.',
+    '- Works at 320 px\n  - and with the menu open\n- See https://example.com/docs/shipping/thresholds-and-how-they-are-counted',
+    '| Region | Threshold | Carrier | Days |\n| --- | --- | --- | --- |\n| Pakistan | Rs 5,000 | TCS | 2 to 3 |\n| United States | $50 | UPS Ground | 3 to 5 |\n| Germany | €45 | DHL | 1 to 2 |',
+    '```js\nexport const showBanner = (cart, now = Date.now()) => cart.total >= THRESHOLDS[cart.region] && now > dismissedUntil();\n```',
+    '> Nothing is committed yet.',
+  ].join('\n\n'))])],
 };
 
 const SCRIPTS: Record<string, { steps: [string, Record<string, unknown>][]; text: string }[]> = {

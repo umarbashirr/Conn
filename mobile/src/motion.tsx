@@ -115,14 +115,34 @@ type PressProps = Omit<PressableProps, 'style' | 'children'> & {
   children: ReactNode;
 };
 
+/* Where a button sits among its neighbours is the touch target's to know;
+   how it looks is the face's, inside it. Left on the face, `flex` and
+   `alignSelf` did nothing, and an absolute button sat outside its own target,
+   where Android gives it no touches. */
+const PLACE = new Set([
+  'position', 'top', 'right', 'bottom', 'left', 'zIndex', 'alignSelf', 'flex', 'flexGrow', 'flexShrink', 'flexBasis', 'maxWidth',
+  'margin', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'marginHorizontal', 'marginVertical',
+]);
+
+function placed(style: StyleProp<ViewStyle>): { place: ViewStyle; face: ViewStyle } {
+  const all = Object.entries(StyleSheet.flatten(style) ?? {});
+  return {
+    place: Object.fromEntries(all.filter(([key]) => PLACE.has(key))),
+    face: Object.fromEntries(all.filter(([key]) => !PLACE.has(key))),
+  };
+}
+
 // A button that gives under the finger: it shrinks a little while held.
 export function Press({ style, pressedStyle, scale = 0.97, children, onPressIn, onPressOut, ...rest }: PressProps) {
   const s = useRef(new Animated.Value(1)).current;
   const [down, setDown] = useState(false);
+  const { place, face } = placed(style);
   const to = (v: number) => Animated.timing(s, { toValue: v, duration: 120, easing: ease, useNativeDriver: native }).start();
   return (
     <Pressable
+      hitSlop={4}
       {...rest}
+      style={place}
       onPressIn={(e) => {
         setDown(true);
         to(scale);
@@ -134,7 +154,7 @@ export function Press({ style, pressedStyle, scale = 0.97, children, onPressIn, 
         onPressOut?.(e);
       }}
     >
-      <Animated.View style={[style, down && pressedStyle, { transform: [{ scale: s }] }]}>{children}</Animated.View>
+      <Animated.View style={[face, down && pressedStyle, { transform: [{ scale: s }] }]}>{children}</Animated.View>
     </Pressable>
   );
 }
@@ -181,7 +201,7 @@ export function Skeleton({ height, width, radius = 18, style }: {
           top: 0,
           bottom: 0,
           width: w * 0.5,
-          backgroundColor: zinc.raisedFill,
+          backgroundColor: zinc.tile,
           opacity: 0.9,
           transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-w * 0.5, w] }) }],
         }}

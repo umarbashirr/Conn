@@ -102,7 +102,7 @@ const styles = themed(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: zinc.ground },
   path: { fontSize: 12.5, color: zinc.fg2 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4, marginBottom: 2 },
-  fact: { height: 30, paddingHorizontal: 10, borderRadius: 99, backgroundColor: zinc.raisedFill, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  fact: { height: 30, paddingHorizontal: 10, borderRadius: 99, backgroundColor: zinc.tile, flexDirection: 'row', alignItems: 'center', gap: 6 },
   factText: { color: zinc.fg2, fontSize: 12.5 },
   newchat: {
     flexDirection: 'row',

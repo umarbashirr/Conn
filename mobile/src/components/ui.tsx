@@ -13,7 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Breathe, Pop, Press, Rise, Spinner, stagger, useOpen } from '../motion';
 import { useLink } from '../model';
-import { go } from '../nav';
+import { go, useOver } from '../nav';
 import { alpha, themed, type as typeRamp, zinc } from '../theme/zinc';
 import { Icon, RoundIcon } from './icons';
 
@@ -150,17 +150,19 @@ export function Row({ onPress, children, label, style }: {
   );
 }
 
-export function RowBody({ title, when, line, tone, role }: {
+export function RowBody({ title, when, line, tone, role, lines = 1 }: {
   title: string;
   when?: string;
   line?: string;
   tone?: 'needs' | 'working' | 'failed';
   role?: string;
+  // How many lines the title and the line under it may each take.
+  lines?: number;
 }) {
   return (
     <View style={styles.body}>
       <View style={styles.rowTop}>
-        <Text style={styles.rowTitle} numberOfLines={1}>
+        <Text style={styles.rowTitle} numberOfLines={lines}>
           {title}
           {role ? <Text style={styles.role}>{`  ${role}`}</Text> : null}
         </Text>
@@ -169,7 +171,7 @@ export function RowBody({ title, when, line, tone, role }: {
       {line ? (
         <Text
           style={[styles.line, tone === 'needs' && styles.lineNeeds, tone === 'working' && styles.lineWorking, tone === 'failed' && styles.lineFailed]}
-          numberOfLines={1}
+          numberOfLines={lines}
         >
           {line}
         </Text>
@@ -216,7 +218,7 @@ export function Btn({ label, kind = 'plain', onPress, busy, locked, wide, tint, 
     >
       {busy ? <Spinner size={small ? 13 : 16} color={fg} /> : null}
       {children}
-      <Text style={[styles.btnText, small && styles.btnTextSmall, { color: fg }]} numberOfLines={1}>
+      <Text style={[styles.btnText, small && styles.btnTextSmall, { color: fg }]} numberOfLines={2}>
         {label}
       </Text>
     </Press>
@@ -277,6 +279,7 @@ export function Sheet({ open, onClose, children, title }: {
   const t = useOpen(open, 300);
   const [shown, setShown] = useState(open);
   const [height, setHeight] = useState(600);
+  useOver(open, onClose);
   useEffect(() => {
     if (open) {
       setShown(true);
@@ -362,9 +365,11 @@ const styles = themed(() => StyleSheet.create({
   lineFailed: { color: zinc.failed },
   card: { backgroundColor: zinc.sheet, borderWidth: 1, borderColor: zinc.line, borderRadius: 18, padding: 14 },
   btn: {
+    maxWidth: '100%',
     minHeight: 40,
     paddingHorizontal: 16,
-    borderRadius: 99,
+    paddingVertical: 6,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: zinc.line2,
     flexDirection: 'row',
@@ -374,7 +379,7 @@ const styles = themed(() => StyleSheet.create({
   },
   btnSmall: { minHeight: 34, paddingHorizontal: 12 },
   btnQuiet: { borderColor: 'transparent', paddingHorizontal: 10 },
-  btnText: { fontWeight: '600', fontSize: 14 },
+  btnText: { flexShrink: 1, fontWeight: '600', fontSize: 14 },
   btnTextSmall: { fontSize: 13 },
   wide: { flexGrow: 1, flexBasis: 0 },
   locked: { opacity: 0.35 },

@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { MARKS } from '../../../src/shared/provider-marks.js';
 import { alpha, mix, providerHue, providerName, zinc } from '../theme/zinc';
 
 /* The prototype's line icons, drawn once here. 24 by 24, stroked in the
@@ -153,12 +154,10 @@ function draw(name: IconName, c: string, line: Line) {
   }
 }
 
-const GLYPHS: Record<string, string> = { claude: '✳', codex: '◎', opencode: '▣' };
-
 // A plain chat's badge: the agent it runs on, in that agent's hue.
 export function AgentBadge({ provider, size = 40 }: { provider: string; size?: number }) {
   const hue = providerHue(provider || 'claude');
-  const glyph = GLYPHS[provider] ?? (providerName(provider || 'claude').charAt(0) || '?');
+  const mark = (MARKS as Record<string, { d: string; rule?: 'evenodd' | 'nonzero' }>)[provider || 'claude'];
   return (
     <View
       accessibilityElementsHidden
@@ -172,7 +171,13 @@ export function AgentBadge({ provider, size = 40 }: { provider: string; size?: n
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: hue, fontWeight: '700', fontSize: size * 0.38 }}>{glyph}</Text>
+      {mark ? (
+        <Svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24">
+          <Path d={mark.d} fill={hue} fillRule={mark.rule ?? 'evenodd'} />
+        </Svg>
+      ) : (
+        <Text style={{ color: hue, fontWeight: '700', fontSize: size * 0.38 }}>{providerName(provider).charAt(0) || '?'}</Text>
+      )}
     </View>
   );
 }
@@ -185,7 +190,7 @@ export function RoundIcon({ name, size = 38, fill, color }: { name: IconName; si
         width: size,
         height: size,
         borderRadius: size,
-        backgroundColor: fill ?? zinc.raisedFill,
+        backgroundColor: fill ?? zinc.tile,
         alignItems: 'center',
         justifyContent: 'center',
       }}

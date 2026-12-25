@@ -23,6 +23,7 @@ import { NeedCard } from '../components/need-card';
 import { answerNeed, preferStart, sameBlock, stopChat, useChatModel, useNow, type Block, type ChangedFiles, type ChatModel, type Step } from '../model';
 import { Breathe, Check, Pop, Press, Rise, Skeleton, Spinner, Typing, useOpen, wait } from '../motion';
 import { photoFromDataUrl } from '../photos';
+import { useOver } from '../nav';
 import { haptic } from '../prefs';
 import { QuestionCard } from '../question-card';
 import { mix, mono, providerHue, providerName, themed, useScheme, zinc } from '../theme/zinc';
@@ -282,11 +283,13 @@ function ChatBody({ model }: { model: ChatModel }) {
   const [sheet, setSheet] = useState<{ title: string; steps: readonly Step[] } | null>(null);
   const openSteps = useCallback((title: string, steps: readonly Step[]) => setSheet({ title, steps }), []);
   const [menu, setMenu] = useState(false);
+  useOver(menu, () => setMenu(false));
   // What a chat that has not started will start on. null: the default.
   const [modePick, setModePick] = useState<string | null>(null);
   const [modelPick, setModelPick] = useState<string | null>(null);
   const now = useNow();
   const [composerH, setComposerH] = useState(80);
+  const under = keyboard ? 8 : Math.max(26, insets.bottom + 8);
   const menuT = useOpen(menu, 220);
   const tint = teammate ? botHex(teammate.color) : providerHue(model.provider);
   const name = teammate?.name ?? (view.title === 'New chat' ? 'New chat' : view.title);
@@ -378,152 +381,159 @@ function ChatBody({ model }: { model: ChatModel }) {
           </>
         )}
       />
-      <ScrollView
-        ref={(node) => {
-          list.current = node;
-        }}
-        style={styles.flex}
-        contentContainerStyle={[styles.msgs, empty && styles.msgsEmpty]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-        onScroll={(event) => {
-          const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-          const gap = contentSize.height - layoutMeasurement.height - contentOffset.y;
-          stick.current = gap < 80;
-          setAway(gap > 240);
-        }}
-        scrollEventThrottle={64}
-        onContentSizeChange={() => {
-          if (stick.current) list.current?.scrollToEnd({ animated: !empty });
-        }}
-      >
-        {model.loading ? (
-          <View style={styles.bones}>
-            <Skeleton height={44} width="70%" radius={20} style={styles.boneMe} />
-            <Skeleton height={34} width={180} radius={99} />
-            <Skeleton height={90} radius={14} />
-          </View>
-        ) : empty && model.cards.length === 0 ? (
-          <Rise style={styles.hello}>
-            {teammate ? <Bot mark={teammate.mark} color={teammate.color} props={teammate.props} size={60} /> : <AgentBadge provider={model.provider} size={48} />}
-            <Text style={styles.helloText}>
-              {teammate ? `Start a conversation with ${teammate.name}.` : (
-                <>
-                  A new chat in <Text style={styles.helloStrong}>{folder}</Text>.{'\n'}It starts on the computer when you send.
-                </>
-              )}
-            </Text>
-          </Rise>
-        ) : (
-          blocks.map((block) => (
-            <BlockRow key={block.key} block={block} session={view.id} who={who} tint={tint} onSteps={openSteps} />
-          ))
-        )}
-        {model.loading ? null : model.cards.map((need, index) => (
-          <View key={need.id} style={styles.card}>
-            <NeedCard need={need} {...(teammate ? { teammate } : {})} gone={false} now={now} index={index} onLeft={() => undefined} />
-          </View>
-        ))}
-      </ScrollView>
+      {/* Its own box, so the button and menu placed over the composer count
+          from above the keyboard. */}
+      <View style={styles.flex}>
+        <ScrollView
+          ref={(node) => {
+            list.current = node;
+          }}
+          style={styles.flex}
+          contentContainerStyle={[styles.msgs, empty && styles.msgsEmpty]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          onScroll={(event) => {
+            const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+            const gap = contentSize.height - layoutMeasurement.height - contentOffset.y;
+            stick.current = gap < 80;
+            setAway(gap > 240);
+          }}
+          scrollEventThrottle={64}
+          onLayout={() => {
+            // The keyboard, or a message growing by a line, took some of it.
+            if (stick.current && !empty) list.current?.scrollToEnd({ animated: false });
+          }}
+          onContentSizeChange={() => {
+            if (stick.current) list.current?.scrollToEnd({ animated: !empty });
+          }}
+        >
+          {model.loading ? (
+            <View style={styles.bones}>
+              <Skeleton height={44} width="70%" radius={20} style={styles.boneMe} />
+              <Skeleton height={34} width={180} radius={99} />
+              <Skeleton height={90} radius={14} />
+            </View>
+          ) : empty && model.cards.length === 0 ? (
+            <Rise style={styles.hello}>
+              {teammate ? <Bot mark={teammate.mark} color={teammate.color} props={teammate.props} size={60} /> : <AgentBadge provider={model.provider} size={48} />}
+              <Text style={styles.helloText}>
+                {teammate ? `Start a conversation with ${teammate.name}.` : (
+                  <>
+                    A new chat in <Text style={styles.helloStrong}>{folder}</Text>.{'\n'}It starts on the computer when you send.
+                  </>
+                )}
+              </Text>
+            </Rise>
+          ) : (
+            blocks.map((block) => (
+              <BlockRow key={block.key} block={block} session={view.id} who={who} tint={tint} onSteps={openSteps} />
+            ))
+          )}
+          {model.loading ? null : model.cards.map((need, index) => (
+            <View key={need.id} style={styles.card}>
+              <NeedCard need={need} {...(teammate ? { teammate } : {})} gone={false} now={now} index={index} onLeft={() => undefined} />
+            </View>
+          ))}
+        </ScrollView>
 
-      {away ? (
-        <View style={[styles.downWrap, { bottom: composerH + 12 }]} pointerEvents="box-none">
-          <Pop token="down" onMount>
-            <Press
-              onPress={() => {
-                stick.current = true;
-                list.current?.scrollToEnd({ animated: true });
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Back to the newest"
-              style={styles.down}
-            >
-              <Icon name="down" size={18} />
-            </Press>
-          </Pop>
-        </View>
-      ) : null}
-
-      <View
-        onLayout={(e) => setComposerH(e.nativeEvent.layout.height)}
-        style={[styles.composer, { marginBottom: keyboard ? 8 : Math.max(26, insets.bottom + 8) }]}
-      >
-        {view.photos.length > 0 ? (
-          <View style={styles.thumbs}>
-            {view.photos.map((photo, index) => (
-              <Thumb key={`${photo.uri}:${index}`} uri={photo.uri} onRemove={() => chat.dropPhoto(index)} />
-            ))}
+        {away ? (
+          <View style={[styles.downWrap, { bottom: composerH + under + 12 }]} pointerEvents="box-none">
+            <Pop token="down" onMount>
+              <Press
+                onPress={() => {
+                  stick.current = true;
+                  list.current?.scrollToEnd({ animated: true });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Back to the newest"
+                style={styles.down}
+              >
+                <Icon name="down" size={18} />
+              </Press>
+            </Pop>
           </View>
         ) : null}
-        <TextInput
-          value={view.draft}
-          onChangeText={chat.setDraft}
-          placeholder={teammate ? `Message ${teammate.name}` : empty ? `Plan, build, or ask about ${view.folder === 'Drafts' ? 'this folder' : view.folder}` : `Message ${agent}`}
-          placeholderTextColor={zinc.fg3}
-          accessibilityLabel="Message"
-          multiline
-          style={styles.field}
-        />
-        <View style={styles.cbar}>
-          <CChip label="Attach" onPress={() => view.canAttach && setMenu(true)}>
-            <Icon name="plus" size={14} color={view.canAttach ? zinc.fg2 : zinc.fg3} width={2.2} />
-          </CChip>
-          {mode ? (
-            <CChip label={`Mode ${mode}`} onPress={() => pick(after(model.modes, modePick), modelPick)}>
-              <Icon name="hand" size={14} color={zinc.fg2} />
-              <Text style={styles.cchipText}>{mode}</Text>
-            </CChip>
+
+        <View
+          onLayout={(e) => setComposerH(e.nativeEvent.layout.height)}
+          style={[styles.composer, { marginBottom: under }]}
+        >
+          {view.photos.length > 0 ? (
+            <View style={styles.thumbs}>
+              {view.photos.map((photo, index) => (
+                <Thumb key={`${photo.uri}:${index}`} uri={photo.uri} onRemove={() => chat.dropPhoto(index)} />
+              ))}
+            </View>
           ) : null}
-          <CChip label={`Model ${modelName}`} onPress={model.models.length > 1 ? () => pick(modePick, after(model.models, modelPick)) : undefined}>
-            <Text style={styles.cchipText}>{modelName}</Text>
-          </CChip>
-          {/* Pushes Send to the right edge. Press wraps its child, so a
-              margin on the button itself never reaches the row. */}
-          <View style={styles.cgap} />
-          <Press
-            onPress={send}
-            disabled={view.running ? !model.canStop : !view.canSend}
-            accessibilityRole="button"
-            accessibilityLabel={view.running ? 'Stop' : 'Send'}
-            accessibilityHint={view.running && !model.canStop ? 'Stop the turn on the computer' : undefined}
-            scale={0.9}
-            style={[
-              styles.send,
-              view.running && styles.stop,
-              (view.running ? !model.canStop : !view.canSend) && styles.sendOff,
-            ]}
-          >
-            <Pop token={view.running ? 'stop' : 'send'}>
-              <Icon name={view.running ? 'stop' : 'up'} size={18} color={view.running ? '#FFFFFF' : zinc.ground} width={2.4} />
-            </Pop>
-          </Press>
+          <TextInput
+            value={view.draft}
+            onChangeText={chat.setDraft}
+            placeholder={teammate ? `Message ${teammate.name}` : empty ? `Plan, build, or ask about ${view.folder === 'Drafts' ? 'this folder' : view.folder}` : `Message ${agent}`}
+            placeholderTextColor={zinc.fg3}
+            accessibilityLabel="Message"
+            multiline
+            style={styles.field}
+          />
+          <View style={styles.cbar}>
+            <CChip label="Attach" onPress={() => view.canAttach && setMenu(true)}>
+              <Icon name="plus" size={14} color={view.canAttach ? zinc.fg2 : zinc.fg3} width={2.2} />
+            </CChip>
+            {mode ? (
+              <CChip label={`Mode ${mode}`} onPress={() => pick(after(model.modes, modePick), modelPick)}>
+                <Icon name="hand" size={14} color={zinc.fg2} />
+                <Text style={styles.cchipText}>{mode}</Text>
+              </CChip>
+            ) : null}
+            <CChip label={`Model ${modelName}`} onPress={model.models.length > 1 ? () => pick(modePick, after(model.models, modelPick)) : undefined}>
+              <Text style={styles.cchipText}>{modelName}</Text>
+            </CChip>
+            {/* Pushes Send to the right edge. */}
+            <View style={styles.cgap} />
+            <Press
+              onPress={send}
+              disabled={view.running ? !model.canStop : !view.canSend}
+              accessibilityRole="button"
+              accessibilityLabel={view.running ? 'Stop' : 'Send'}
+              accessibilityHint={view.running && !model.canStop ? 'Stop the turn on the computer' : undefined}
+              scale={0.9}
+              style={[
+                styles.send,
+                view.running && styles.stop,
+                (view.running ? !model.canStop : !view.canSend) && styles.sendOff,
+              ]}
+            >
+              <Pop token={view.running ? 'stop' : 'send'}>
+                <Icon name={view.running ? 'stop' : 'up'} size={18} color={view.running ? '#FFFFFF' : zinc.ground} width={2.4} />
+              </Pop>
+            </Press>
+          </View>
         </View>
+
+        {menu ? <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(false)} accessibilityLabel="Close menu" /> : null}
+        <Animated.View
+          pointerEvents={menu ? 'auto' : 'none'}
+          style={[
+            styles.menu,
+            { bottom: composerH + under + 8 },
+            {
+              opacity: menuT,
+              transform: [
+                { translateX: -95 },
+                { translateY: 70 },
+                { scale: menuT.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) },
+                { translateX: 95 },
+                { translateY: -70 },
+              ],
+            },
+          ]}
+        >
+          <MenuItem icon="camera" label="Take photo" onPress={() => { setMenu(false); chat.attach('camera'); }} />
+          <MenuItem icon="photos" label="Choose photos" onPress={() => { setMenu(false); chat.attach('library'); }} />
+          <MenuItem icon="clipboard" label="Paste from clipboard" onPress={() => void paste()} />
+        </Animated.View>
+
+        <StepsSheet steps={sheet?.steps ?? null} title={sheet?.title ?? ''} onClose={() => setSheet(null)} />
       </View>
-
-      {menu ? <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(false)} accessibilityLabel="Close menu" /> : null}
-      <Animated.View
-        pointerEvents={menu ? 'auto' : 'none'}
-        style={[
-          styles.menu,
-          { bottom: composerH + 30 },
-          {
-            opacity: menuT,
-            transform: [
-              { translateX: -95 },
-              { translateY: 70 },
-              { scale: menuT.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) },
-              { translateX: 95 },
-              { translateY: -70 },
-            ],
-          },
-        ]}
-      >
-        <MenuItem icon="camera" label="Take photo" onPress={() => { setMenu(false); chat.attach('camera'); }} />
-        <MenuItem icon="photos" label="Choose photos" onPress={() => { setMenu(false); chat.attach('library'); }} />
-        <MenuItem icon="clipboard" label="Paste from clipboard" onPress={() => void paste()} />
-      </Animated.View>
-
-      <StepsSheet steps={sheet?.steps ?? null} title={sheet?.title ?? ''} onClose={() => setSheet(null)} />
     </KeyboardAvoidingView>
   );
 }
@@ -592,7 +602,7 @@ const styles = themed(() => StyleSheet.create({
   me: {
     alignSelf: 'flex-end',
     maxWidth: '84%',
-    backgroundColor: zinc.raisedFill,
+    backgroundColor: zinc.tile,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderBottomLeftRadius: 20,
@@ -704,7 +714,7 @@ const styles = themed(() => StyleSheet.create({
     position: 'absolute',
     left: 14,
     width: 230,
-    backgroundColor: zinc.raisedFill,
+    backgroundColor: zinc.bar,
     borderRadius: 18,
     padding: 6,
     boxShadow: zinc.shadow,
