@@ -167,8 +167,14 @@ const rules: RenderRules = {
   },
 };
 
+// The parser's time grows with the square of some texts (markdown-it 10, whose
+// only fixes need a later one than the display library takes), and an agent may
+// be passing on a stranger's. Past this it is shown as it is written.
+const LONGEST = 20_000;
+
 export function MarkdownText({ text, tone = 'prose' }: { text: string; tone?: Tone }): ReactElement {
   const scheme = currentScheme();
+  if (text.length > LONGEST) return <Text selectable style={styleFor(tone, scheme).text}>{text}</Text>;
   return (
     <Markdown markdownit={markdownIt} style={styleFor(tone, scheme)} rules={rules} onLinkPress={isWeb}>
       {text}

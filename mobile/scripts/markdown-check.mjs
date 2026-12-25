@@ -211,4 +211,10 @@ assert.equal(texts(reply('![dot](data:image/png;base64,AAAA)')).map((leaf) => le
 const sent = React.createElement(ChatItemView, { row: { id: 'row', item: { id: 'u', parent: null, kind: 'user', text: 'look', photos: [{ name: 'desk.jpg', media: 'image/jpeg', data: 'aaaa', uri: 'file:///desk.jpg', width: 32, height: 24 }] } } });
 assert.deepEqual(drawn(sent).filter((node) => nameOf(node) === 'Image').map((node) => node.props.source.uri), ['file:///desk.jpg']);
 
+// Text long enough to hold up the parser is shown as written, and soon.
+const hostile = 'http://a.b/('.repeat(20_000);
+const began = performance.now();
+assert.equal(texts(reply(hostile)).map((leaf) => leaf.text).join(''), hostile);
+assert.ok(performance.now() - began < 1000, 'and does not wait for the parser');
+
 console.log('markdown-check ok');
