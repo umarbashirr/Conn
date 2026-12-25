@@ -219,7 +219,7 @@ class CodexSession extends EventEmitter {
     this.block = null;            // { item, kind: 'text' | 'thinking', summaryIndex }: the one block open
     this.streamed = new Set();    // item ids whose text already went out as deltas this turn
     this.openCalls = new Set();
-    this.commands = new Map();    // running command's item id -> { processId, name, text, timer }
+    this.liveCommands = new Map(); // running command's item id -> { processId, name, text, timer }
     this.shells = new Set();      // the ones left running in the background, by item id
     this.stopping = new Set();    // the ones the person is stopping
     this.reviewing = false;       // codex's reviewer is at work, see review()
@@ -680,7 +680,7 @@ class CodexSession extends EventEmitter {
 
   // A command left running in the background, by codex's id for its process.
   async stopTask(processId) {
-    const id = [...this.shells].find((i) => this.commands.get(i)?.processId === processId);
+    const id = [...this.shells].find((i) => this.liveCommands.get(i)?.processId === processId);
     if (!id) return { error: 'that command is not running any more' };
     this.stopping.add(id);
     try {
@@ -737,7 +737,7 @@ class CodexSession extends EventEmitter {
     if (this.closed) return;
     this.closed = true;
     this.busy = false;
-    for (const c of this.commands.values()) clearTimeout(c.timer);
+    for (const c of this.liveCommands.values()) clearTimeout(c.timer);
     this.rpc?.close();
   }
 
@@ -920,7 +920,7 @@ class CodexSession extends EventEmitter {
   }
 
   #output(id, delta) {
-    const c = this.commands.get(id);
+    const c = this.liveCommands.get(id);
     if (!c) return;
     c.text += delta;
     if (c.text.length > LIVE_TAIL * 2) c.text = tailOf(c.text);
@@ -932,7 +932,7 @@ class CodexSession extends EventEmitter {
 
   // Commands codex has a process for, that no answer has come back from.
   #openCommands() {
-    return [...this.openCalls].filter((id) => this.commands.get(id)?.processId && !this.shells.has(id));
+    return [...this.openCalls].filter((id) => this.liveCommands.get(id)?.processId && !this.shells.has(id));
   }
 
   /* The commands still running as their turn ends, or as the model moves on
@@ -943,7 +943,7 @@ class CodexSession extends EventEmitter {
     const listed = await this.rpc.request('thread/backgroundTerminals/list', { threadId: this.sessionId }, SHELLS_MS).catch(() => null);
     const alive = new Set((listed?.data || []).map((t) => t.itemId));
     for (const id of ids) {
-      const c = this.commands.get(id);
+      const c = this.liveCommands.get(id);
       if (!c || !alive.has(id) || this.shells.has(id)) continue;
       this.openCalls.delete(id);
       this.shells.add(id);
@@ -955,19 +955,19 @@ class CodexSession extends EventEmitter {
   // A new server knows nothing of the commands the last one ran, which ended
   // with it.
   #dropCommands() {
-    for (const [id, c] of this.commands) {
+    for (const [id, c] of this.liveCommands) {
       clearTimeout(c.timer);
       if (this.shells.has(id)) this.#emit({ type: 'system', subtype: 'task_notification', task_id: c.processId, tool_use_id: id, status: 'stopped', summary: '' });
     }
-    this.commands.clear();
+    this.liveCommands.clear();
     this.shells.clear();
     this.stopping.clear();
   }
 
   #commandDone(item) {
-    const c = this.commands.get(item.id);
+    const c = this.liveCommands.get(item.id);
     clearTimeout(c?.timer);
-    this.commands.delete(item.id);
+    this.liveCommands.delete(item.id);
     const stopped = this.stopping.delete(item.id);
     const failed = !stopped && item.exitCode !== 0 && item.exitCode != null;
     this.#result(item.id, item.aggregatedOutput ?? c?.text ?? '', failed);
@@ -986,7 +986,7 @@ class CodexSession extends EventEmitter {
     }
     if (item.type === 'reasoning') return this.#open(item.id, 'thinking');
     if (item.type === 'enteredReviewMode') { this.reviewing = true; return; }
-    if (item.type === 'commandExecution') this.commands.set(item.id, { processId: item.processId || null, name: typed(item), text: '', timer: null });
+    if (item.type === 'commandExecution') this.liveCommands.set(item.id, { processId: item.processId || null, name: typed(item), text: '', timer: null });
     // Kept because the approval that follows a file change names the item and
     // says nothing about what is in it. See #askInput.
     if (item.type === 'fileChange') this.edits.set(item.id, codexFiles(item.changes));
@@ -1063,10 +1063,10 @@ class CodexSession extends EventEmitter {
     // cut short (codex 0.158.0), so that row would run for the rest of the chat.
     for (const id of this.openCalls) this.#result(id, 'interrupted', true);
     this.openCalls.clear();
-    for (const [id, c] of this.commands) {
+    for (const [id, c] of this.liveCommands) {
       if (this.shells.has(id)) continue;
       clearTimeout(c.timer);
-      this.commands.delete(id);
+      this.liveCommands.delete(id);
     }
 
     this.busy = false;

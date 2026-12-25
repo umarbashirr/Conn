@@ -41,7 +41,7 @@ export function TeammateWelcome({ mate, onPick }) {
 
   const next = nextRunOf(mate.id);
   const now = routinesState().data?.now || Date.now();
-  const skills = givenTo(mate.id).slice(0, 3).map((s) => titleOf(s) || s.name);
+  const skills = givenTo(mate.id).slice(0, 3).map((s) => titleOf(s.name));
   const notes = mate.memory === false ? 0 : (entriesOf(mate.id) || []).filter((m) => !m.deleted && !m.archived).length;
   const picks = welcomeSuggestions(mate, { next, notes });
 

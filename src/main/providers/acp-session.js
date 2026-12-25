@@ -460,7 +460,7 @@ class AcpSession extends EventEmitter {
   /* Conn's compaction for an ACP agent that offers a compact command
      (section 8.4): sent as a prompt, like a typed /compact; the next usage
      reading gives the size. One that offers none is rolled over instead. */
-  get canCompact() { return Array.isArray(this.commands) && this.commands.includes('compact'); }
+  get canCompact() { return Array.isArray(this.slashNames) && this.slashNames.includes('compact'); }
 
   compact() {
     if (!this.canCompact) throw new Error(`${this.spec?.label || 'this agent'} offers no compact command`);
@@ -592,7 +592,7 @@ class AcpSession extends EventEmitter {
     // whether it can compact is what Conn's session size acts on (phase 5b).
     const said = params?.update || params;
     if (said?.sessionUpdate === 'available_commands_update') {
-      this.commands = (said.availableCommands || []).map((c) => String(c?.name || '').replace(/^\//, '')).filter(Boolean);
+      this.slashNames = (said.availableCommands || []).map((c) => String(c?.name || '').replace(/^\//, '')).filter(Boolean);
       return;
     }
     if (this.loading) return;
