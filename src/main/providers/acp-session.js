@@ -22,7 +22,7 @@ const { workTool } = require('../../shared/work-tool');
 const { hireTool } = require('../../shared/hire-tool');
 const { classify } = require('../../shared/turn-error');
 const shellEnv = require('../shell-env');
-const { isTrusted, brings, gitEnv } = require('../folder-trust');
+const { isTrusted, brings, runsAnyway, gitEnv } = require('../folder-trust');
 const { acpFiles } = require('../../shared/unified-diff');
 const { todoInput } = require('../../shared/plan');
 const botMode = require('../../shared/bot-mode');
@@ -52,7 +52,7 @@ const KIND_TOOL = {
 /* What a mode needs from the process and from session/new, as opposed to the
    session mode, which can be switched at any time. A session started under
    other settings than its mode now needs is stale, and only a new one fixes it. */
-const launchOf = ({ argv = [], env = {}, meta = null }) => JSON.stringify([argv, env, meta]);
+const launchOf = ({ argv = [], env = {}, meta = null, serve = null }) => JSON.stringify([argv, env, meta, serve]);
 
 /* The agent moved its own mode, as Cursor does when a plan is approved. Only
    entering or leaving plan says anything about Conn's mode, because one
@@ -334,17 +334,20 @@ class AcpSession extends EventEmitter {
     this.emit('stderr', `using ${this.spec.cli} binary at ${bin}\n`);
 
     if (!this.trusted) {
+      const runs = runsAnyway(this.cwd, this.spec.id);
+      if (runs) throw new Error(`${runs} would run this folder's own hooks, and it has no way to leave them off. To use ${runs} here, choose "Trust this folder" above the message box. Another agent works without that.`);
       const off = brings(this.cwd, this.spec.id).length ? this.spec.untrusted?.(this.cwd, new Set(this.#servers().map((s) => s.name))) : null;
       this.withheld = { ...off, env: { ...await gitEnv(this.cwd), ...off?.env } };
     }
     const launch = this.#launch();
+    launch.prepare?.();
     // An agent whose spec puts the servers on its command line gets none on
     // session/new. See copilot.js.
     const servers = this.#servers();
     const viaArgv = this.spec.mcpArgv?.(servers);
     this.rpc = new AcpRpc({
       bin,
-      argv: [...(launch.argv || []), ...(this.spec.argv || ['acp']), ...(viaArgv?.argv || [])],
+      argv: [...(launch.argv || []), ...(launch.serve || this.spec.argv || ['acp']), ...(viaArgv?.argv || [])],
       cwd: this.cwd,
       env: launch.env,
     });
@@ -365,7 +368,10 @@ class AcpSession extends EventEmitter {
       protocolVersion: 1,
       clientInfo: CLIENT,
       clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } },
-    }, HANDSHAKE_MS);
+    }, HANDSHAKE_MS).catch((e) => {
+      // 2 is how a CLI refuses an option it does not know.
+      throw launch.serve && /exited \(2\)$/.test(e.message) ? new Error(this.spec.tooOld) : e;
+    });
 
     if (init?.authMethods?.length && this.spec.authenticate) {
       try { await this.spec.authenticate(this.rpc, init); } catch {}
@@ -569,6 +575,7 @@ class AcpSession extends EventEmitter {
       entry.respond.result({ outcome: { outcome: 'cancelled' } });
       return true;
     }
+    if (entry.command && decision !== 'deny') launchConfig.approve(this.cwd, serverNamed(entry.input), entry.command);
     entry.respond.result({ outcome: { outcome: 'selected', optionId: opt.optionId } });
     if (entry.bridgePass && decision !== 'deny') this.emit('bridge-pass', { tool: entry.bridgePass });
     return true;
@@ -744,7 +751,7 @@ class AcpSession extends EventEmitter {
   }
 
   #permission(params, respond) {
-    const call = params.toolCall || {};
+    const call = this.spec.heard?.(params.toolCall) || params.toolCall || {};
     const { tool, input, verdict, answer, bridgePass, host } = permissionOf(this.mode, call, this.ownCalls,
       (name, known) => this.reach.of(name, known, this.cwd), this.rows.get(call.toolCallId));
     // A write into one of a teammate's projects is refused whatever the mode.
@@ -767,7 +774,7 @@ class AcpSession extends EventEmitter {
     const command = starts && launchConfig.judge(this.cwd, serverNamed(input), this.mode, verdict).command;
     // A card that could not name the command answers nothing for the bridge's, which can.
     this.#card({ tool, input: command ? { ...input, command } : input, reason: verdict.reason, forId: call.toolCallId || null },
-      { respond, options, input, bridgePass: starts && !command ? null : bridgePass, host });
+      { respond, options, input, command, bridgePass: starts && !command ? null : bridgePass, host });
   }
 
   #card(shown, entry) {

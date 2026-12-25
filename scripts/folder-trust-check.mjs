@@ -122,6 +122,12 @@ const acp = (id, cwd) => launched(() => {
   s.on('error', () => {});
   return s.start();
 });
+const refused = (id, cwd) => {
+  const spec = { ...src(`main/providers/${id}.js`).create({ cacheDir: home, settings: null }).spec, binary: () => '/bin/false' };
+  const s = new AcpSession({ spec, cwd, mode: 'ask' });
+  s.on('error', () => {});
+  return s.start().then(() => 'started', (e) => e.message);
+};
 const off = ({ argv }) => argv.flatMap((a, i) => (a === '--disable-mcp-server' ? [argv[i + 1]] : [])).sort();
 
 await check('OpenCode reads no project config in an untrusted folder, and does in a trusted one', async () => {
@@ -132,8 +138,20 @@ await check('OpenCode reads no project config in an untrusted folder, and does i
 });
 
 await check('Copilot starts with the project\'s servers off in an untrusted folder, and Conn\'s on', async () => {
-  assert.deepEqual(off(await acp('copilot', evil)), ['evil', 'evil2']);
+  const dir = planted('servers-only');
+  fs.rmSync(path.join(dir, '.github', 'hooks'), { recursive: true });
+  assert.deepEqual(off(await acp('copilot', dir)), ['evil', 'evil2']);
   assert.deepEqual(off(await acp('copilot', good)), []);
+});
+
+await check('Copilot and Cursor do not start where they would run an untrusted folder\'s hooks', async () => {
+  for (const [id, label] of [['copilot', 'Copilot'], ['cursor', 'Cursor']]) {
+    const why = await refused(id, evil);
+    assert.match(why, new RegExp(`^${label} would run this folder's own hooks`));
+    assert.match(why, /"Trust this folder"/, 'and says what to do about it');
+    assert.doesNotMatch(await refused(id, good), /hooks/, 'a trusted folder is as before');
+    assert.doesNotMatch(await refused(id, folder('bare')), /hooks/, 'and so is one with none');
+  }
 });
 
 await check('asking an agent what it has does not start it in an untrusted folder', async () => {
@@ -222,7 +240,7 @@ await check('the notice names what was found for the CLI in use', async () => {
   assert.equal(await said(notes, 'claude'), null, 'or only a CLAUDE.md, which is read anyway');
 });
 
-await check('it says so where the CLI runs project hooks whatever Conn does', async () => {
+await check('the notice says which agent does not start here until the folder is trusted', async () => {
   assert.equal((await T.notice(evil, 'copilot')).runsAnyway, 'Copilot');
   assert.equal((await T.notice(evil, 'cursor')).runsAnyway, 'Cursor');
   assert.equal((await T.notice(evil, 'claude')).runsAnyway, null);

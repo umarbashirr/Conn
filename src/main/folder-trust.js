@@ -143,6 +143,7 @@ const brings = (dir, provider) => BRINGS[provider]?.(dir) || [];
    own help says it should skip, and not the hooks in its settings files.
    Cursor's help lists no switch. */
 const NO_SWITCH = { cursor: ['Cursor', cursorHooks], copilot: ['Copilot', githubHooks] };
+// Conn starts neither in a folder nobody has trusted that has some.
 const runsAnyway = (dir, provider) => (NO_SWITCH[provider]?.[1](dir) ? NO_SWITCH[provider][0] : null);
 
 async function gitBrings(dir) {
@@ -171,4 +172,4 @@ async function notice(dir, provider) {
   return items.length ? { dir, items, runsAnyway: runsAnyway(dir, provider) } : null;
 }
 
-module.exports = { FILE, upToRoot, isTrusted, trust, adopt, brings, gitEnv, notice };
+module.exports = { FILE, upToRoot, isTrusted, trust, adopt, brings, runsAnyway, gitEnv, notice };

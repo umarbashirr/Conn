@@ -121,7 +121,10 @@ async function call(tool, args = {}, signal) {
   // server for a chat; a server started from a shell has none, and the window
   // falls back to the chat on screen. Chat keys built from folder names are
   // not header-safe as they are.
-  if (process.env.CONN_CHAT) headers['x-conn-chat'] = encodeURIComponent(process.env.CONN_CHAT);
+  if (process.env.CONN_CHAT) {
+    headers['x-conn-chat'] = encodeURIComponent(process.env.CONN_CHAT);
+    headers['x-conn-chat-key'] = process.env.CONN_CHAT_KEY || '';
+  }
   if (tool === gmailTool.NAME && gmailCapability) headers['x-conn-gmail-capability'] = gmailCapability;
   if (tool === githubTool.NAME && githubCapability) headers['x-conn-github-capability'] = githubCapability;
   if (vaultTool.isRoute(tool) && vaultCapability) headers['x-conn-vault-capability'] = vaultCapability;

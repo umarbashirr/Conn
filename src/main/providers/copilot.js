@@ -17,10 +17,15 @@ const CATALOG = [{ value: 'auto', displayName: 'Auto' }];
 
 const MODE_URL = 'https://agentclientprotocol.com/protocol/session-modes#';
 
+/* COPILOT_ALLOW_ALL in the person's shell runs every tool without a question,
+   writes outside the folder included, and the temp folder is open to Copilot
+   unless told otherwise. Conn's cards are the gate below bypass (tried with
+   Copilot 1.0.129). */
+const GATED = { argv: ['--disallow-temp-dir'], env: { COPILOT_ALLOW_ALL: 'false' } };
 const MODES = everyMode('copilot', {
-  plan: { session: `${MODE_URL}plan` },
-  ask: { session: `${MODE_URL}agent` },
-  auto: { session: `${MODE_URL}agent` },
+  plan: { session: `${MODE_URL}plan`, ...GATED },
+  ask: { session: `${MODE_URL}agent`, ...GATED },
+  auto: { session: `${MODE_URL}agent`, ...GATED },
   bypass: { session: `${MODE_URL}agent` },
 });
 

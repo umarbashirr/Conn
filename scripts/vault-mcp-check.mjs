@@ -72,7 +72,7 @@ try {
     const bridge = new Bridge({ cwds: [], run: (name, _args, _from, chat, opts) => { ran.push([name, chat, opts.vaultCapability]); return 'ran'; } });
     await bridge.start();
     try {
-      const post = (name) => fetch(`${bridge.url}/tool/${name}`, { method: 'POST', body: '{}', headers: { 'x-conn-token': bridge.token, 'x-conn-chat': 'ada', 'x-conn-vault-capability': 'cap' } });
+      const post = (name) => fetch(`${bridge.url}/tool/${name}`, { method: 'POST', body: '{}', headers: { 'x-conn-token': bridge.token, 'x-conn-chat': 'ada', 'x-conn-chat-key': bridge.env('ada').CONN_CHAT_KEY, 'x-conn-vault-capability': 'cap' } });
       for (const name of [...vaultTool.NAMES, ...WORK_ROUTES]) assert.equal((await post(name)).status, 200, name);
       assert.deepEqual(ran.map((r) => r[0]), [...vaultTool.NAMES, ...WORK_ROUTES]);
       assert.ok(ran.every(([name, chat, cap]) => chat === 'ada' && cap === (vaultTool.isRoute(name) ? 'cap' : undefined)));

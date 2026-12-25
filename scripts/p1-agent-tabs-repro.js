@@ -236,7 +236,7 @@ async function main() {
     check('terminal-caller-keeps-the-fallback', terminal.status === 200 && landed?.url === at('terminal'), `${terminal.status} ${JSON.stringify(terminal.body)}; on-screen chat reads ${landed?.url}`);
     await B.call('browser_navigate', { url: at('research') });
     const unknown = await post(B.env, 'navigate', { url: at('nope') }, { 'x-conn-chat': 'c-never-seen' });
-    check('unknown-chat-refused', unknown.status === 500 && /c-never-seen/.test(unknown.body?.error || ''), JSON.stringify(unknown));
+    check('unknown-chat-refused', unknown.status === 403 && /names a chat/.test(unknown.body?.error || ''), JSON.stringify(unknown));
 
     const tools = (await A.client.listTools()).tools.map((t) => t.name);
     const TAB_TOOLS = ['browser_tabs', 'browser_tab_new', 'browser_tab_select', 'browser_tab_close'];

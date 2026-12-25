@@ -25,7 +25,7 @@ const CATALOG = [
 // asks in its reply or on Conn's own ask_person card. opencode 2.0.15 reads
 // `question: 'deny'` as a `question * deny` rule after its agents' own.
 const permission = (rule) => ({
-  OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { edit: rule, bash: rule, webfetch: rule, question: 'deny' } }),
+  OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { edit: rule, bash: rule, webfetch: rule, external_directory: rule, question: 'deny' } }),
 });
 
 // Its session modes are build and plan. Everything but Plan works in build.

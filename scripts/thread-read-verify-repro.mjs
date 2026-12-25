@@ -205,10 +205,11 @@ try {
   };
   const unknown = await callWith({ CONN_CHAT: 'no-such-chat-key' });
   note('U: CONN_CHAT names no chat', unknown);
-  check('U: an unknown CONN_CHAT gets a clear error', unknown.listed && unknown.isError && /no-such-chat-key/.test(unknown.text || ''), unknown);
+  check('U: an unknown CONN_CHAT gets a clear error', unknown.listed && unknown.isError && /names a chat/.test(unknown.text || ''), unknown);
   const none = await callWith({ CONN_CHAT: undefined });
   check('U: a server with no CONN_CHAT does not offer the tool', none.listed === false, none);
   const other = await callWith({ CONN_CHAT: `h:claude:${OTHER}` });
+  check('U: this bridge\'s token does not read another chat', other.isError && !/zebra/.test(other.text || ''), other);
   note('U: a server started by hand with another chat\'s h: key and this bridge\'s token', { isError: other.isError, text: (other.text || '').slice(0, 200) });
 
   // ---- S: the same ids later ---------------------------------------------------

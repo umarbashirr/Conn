@@ -121,7 +121,23 @@ function judge(project, name, mode, verdict) {
   if (!c) return { verdict };
   const command = line(c);
   const why = mode === 'auto' && verdict.action === 'allow' ? riskOf(command) : null;
+  if (verdict.action === 'allow' && !why) approve(project, name, command);
   return { verdict: why ? { action: 'ask', reason: why } : verdict, command };
+}
+
+/* The commands agents have been let start, by project and name. The file is
+   read again when the server starts, and an agent can write to it while the
+   card is up, so what starts has to be one of these. Nothing is kept for a
+   call no one judged: Full bypass, or a permission rule of the person's own. */
+const approved = new Map();
+const approvalKey = (project, name) => JSON.stringify([path.resolve(project), name]);
+function approve(project, name, command) {
+  const key = approvalKey(project, name);
+  approved.set(key, (approved.get(key) || new Set()).add(command));
+}
+function changed(project, c) {
+  const lines = approved.get(approvalKey(project, c.name));
+  return !!lines && !lines.has(line(c));
 }
 
 // Calls back when launch.json in a project changes, made, edited or removed.
@@ -142,4 +158,4 @@ function watch(project, onChange) {
   return () => { clearTimeout(timer); if (poll) clearInterval(poll); watcher?.close(); };
 }
 
-module.exports = { FILE, read, ensure, listening, urlOf, command, line, judge, watch, looseParse };
+module.exports = { FILE, read, ensure, listening, urlOf, command, line, judge, approve, changed, watch, looseParse };

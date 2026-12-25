@@ -77,13 +77,12 @@ async function main() {
     await shot(s, SHOT('permission'));
     check('permission-notifies-naming-the-tool', got.length === 1 && /Bash/.test(got[0].body), J(got));
 
-    const chat = await evaluate(s, 'window.__perms.at(-1)?.chat');
     const info = await evaluate(s, 'window.conn.bridgeInfo()', { awaitPromise: true });
     const abort = new AbortController();
     n0 = await shownCount();
     const called = fetch(`${info.url}/tool/click`, {
       method: 'POST',
-      headers: { 'x-conn-token': info.token, 'x-conn-chat': encodeURIComponent(chat) },
+      headers: { 'x-conn-token': info.token },
       body: J({ target: 'e1' }),
       signal: abort.signal,
     }).catch(() => null);

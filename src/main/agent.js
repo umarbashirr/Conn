@@ -667,7 +667,7 @@ class AgentSession extends EventEmitter {
   #ask(name, input, { suggestions, reason, title, displayName, toolUseID, from, batch, signal, host, edit, command }) {
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve) => {
-      this.pending.set(id, { resolve, input, suggestions, tool: name, host, edit });
+      this.pending.set(id, { resolve, input, suggestions, tool: name, host, edit, command });
       signal?.addEventListener('abort', () => {
         // Withdrawn rather than answered, so the card on screen is told.
         if (this.decide(id, 'deny')) this.emit('decided', { id, decision: 'deny' });
@@ -729,6 +729,7 @@ class AgentSession extends EventEmitter {
     if (!entry) return false;
     this.pending.delete(id);
     if (decision === 'always' && asksEachTime(entry.tool)) decision = 'allow';
+    if (decision === 'allow' && entry.command) launchConfig.approve(this.cwd, entry.input.name, entry.command);
     const updatedInput = input && typeof input === 'object' ? input : entry.input;
     // Always on a browser tool covers that tool when a batch runs it too,
     // until the person picks another mode or removes a rule in Settings.

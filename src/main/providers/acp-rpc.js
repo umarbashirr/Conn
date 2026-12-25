@@ -45,6 +45,8 @@ class AcpRpc extends EventEmitter {
 
     this.child.stdout.on('data', (d) => this.#read(d));
     this.child.stderr.on('data', (d) => this.emit('stderr', String(d)));
+    // One that is gone before it is written to; its exit says so.
+    this.child.stdin.on('error', () => {});
     this.child.on('error', (e) => this.#die(e.message));
     this.child.on('exit', (code, signal) => {
       this.#die(signal ? `agent exited (${signal})` : `agent exited (${code})`);

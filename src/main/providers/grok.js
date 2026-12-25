@@ -5,6 +5,7 @@ const { AcpSession } = require('./acp-session');
 const { createAcpHistory } = require('./acp-history');
 const { AcpCatalog } = require('./acp-catalog');
 const { everyMode } = require('../modes');
+const gate = require('./grok-gate');
 
 const locate = makeLocator(['grok']);
 
@@ -17,12 +18,13 @@ const CATALOG = [
 
 /* Grok offers no session modes over ACP, so Conn's cards are the only gate below
    bypass. Its always-approve is asked for on session/new and holds for that
-   session, so leaving or entering bypass needs a new one. A permission_mode of
-   always-approve in ~/.grok/config.toml wins over anything a client sends. */
+   session, so leaving or entering bypass needs a new one. Every other mode
+   starts it with the gate that makes it ask at all (grok-gate.js). */
+const GATED = { serve: gate.ARGV, prepare: gate.write };
 const MODES = everyMode('grok', {
-  plan: {},
-  ask: {},
-  auto: {},
+  plan: GATED,
+  ask: GATED,
+  auto: GATED,
   bypass: { meta: { yoloMode: true } },
 });
 
@@ -31,8 +33,10 @@ const spec = {
   cli: 'grok',
   argv: ['agent', 'stdio'],
   modes: MODES,
+  heard: gate.heard,
   login: 'grok login',
   missing: 'No Grok CLI on your PATH. Install it from x.ai/cli, run grok login, then restart Conn.',
+  tooOld: 'This Grok CLI is too old for Conn to ask before it runs something. Update it with grok update, then send again.',
   catalog: CATALOG,
   binary: () => locate.current(),
   updatesProbe: (bin) => probeVersion(bin),

@@ -685,6 +685,12 @@ outside those terminals can reach the tool routes without that token.
   preview. `/debug/*` needs a separate debug token that never lands in the terminal env or
   `~/.conn`; unpackaged builds log it on the main-process console once.
 - Do not run untrusted code in a terminal that holds the tool token.
+- A folder's own hooks, MCP servers and settings stay off until you press **Trust this folder** above
+  the message box. Copilot and Cursor cannot leave a project's hooks off, so in a folder that has some
+  they do not start until you trust it.
+- In Plan, Ask and Auto, Grok, Copilot and OpenCode answer to Conn's cards even when their own settings
+  allow everything, such as Grok's `always-approve` or `COPILOT_ALLOW_ALL`. Auto looks for dangerous
+  commands and is not a sandbox: a script it runs can do anything you can.
 - A skill switched off is hidden from the agent's listing, not locked away. The files are still on
   disk and still readable with Read or Bash if you point the agent at them.
 - Started from a desktop launcher, an app inherits a PATH with none of your own directories on it, so

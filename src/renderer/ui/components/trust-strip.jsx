@@ -1,6 +1,7 @@
 /* Above the chat box, when the folder has hooks, servers or settings of its
    own that Conn has left out: what they are, and the two answers. A chat works
-   either way, so it asks once per folder and stays out of the way. */
+   either way, so it asks once per folder and stays out of the way, except with
+   an agent Conn will not start here untrusted (folder-trust.js). */
 import { useEffect, useState } from 'react';
 import { ShieldQuestionIcon } from 'lucide-react';
 
@@ -31,7 +32,7 @@ function useTrustNotice(dir, provider, busy) {
 
 export function TrustStrip({ dir, provider, busy }) {
   const [notice, setNotice] = useTrustNotice(dir, provider, busy);
-  if (!notice || notice.dir !== dir || later.has(keyOf(notice))) return null;
+  if (!notice || notice.dir !== dir || (!notice.runsAnyway && later.has(keyOf(notice)))) return null;
   const trust = async () => {
     const res = await window.conn.trust.grant(dir).catch((e) => ({ error: e.message }));
     if (res?.error) toast('Could not trust this folder', res.error);
@@ -41,11 +42,13 @@ export function TrustStrip({ dir, provider, busy }) {
     <div data-slot="trust-strip" role="group" aria-label="Trust this folder" className="conn-rise mx-auto flex w-full max-w-[792px] items-start gap-2 px-4 pb-1.5">
       <ShieldQuestionIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1 break-words text-[12px] text-muted-foreground" title={dir}>
-        {nameOf(dir)} comes with {listed(notice.items)}. Conn leaves these off until you trust the folder.
-        {notice.runsAnyway && <span className="text-needs"> {notice.runsAnyway} has no way to turn its project hooks off, so they run when you send a message.</span>}
+        {nameOf(dir)} comes with {listed(notice.items)}.{' '}
+        {notice.runsAnyway
+          ? <span className="text-needs">{notice.runsAnyway} cannot leave a project's hooks off, so it does not start here until you trust the folder.</span>
+          : 'Conn leaves these off until you trust the folder.'}
       </p>
       <Button size="xs" variant="outline" onClick={trust}>Trust this folder</Button>
-      <Button size="xs" variant="ghost" onClick={() => { later.add(keyOf(notice)); setNotice(null); }}>Not now</Button>
+      {!notice.runsAnyway && <Button size="xs" variant="ghost" onClick={() => { later.add(keyOf(notice)); setNotice(null); }}>Not now</Button>}
     </div>
   );
 }

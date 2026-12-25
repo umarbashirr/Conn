@@ -80,7 +80,7 @@ const bridge = new Bridge({
 await bridge.start();
 // What previewMcp hands every agent: Conn's server, with the bridge's address.
 const mcp = { name: 'conn', command: NODE, args: [path.join(ROOT, 'mcp/server.js')], env: { ...bridge.env(), CONN_CWD: cwd } };
-const bridgeEnv = { ...bridge.env(), CONN_CHAT: CHAT };
+const bridgeEnv = bridge.env(CHAT);
 
 // Start the conn server an agent was given, read its tools, and call the reader.
 async function callAsGiven(server) {

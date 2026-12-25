@@ -1921,8 +1921,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // The chat rides into the conn MCP server's environment, so its calls come
     // back naming this chat instead of being guessed from the folder.
     bridgeEnv: {
-      ...bridge.env(),
-      CONN_CHAT: chat,
+      ...bridge.env(chat),
       ...(gmailAccess?.capability && { CONN_GMAIL_CAPABILITY: gmailAccess.capability }),
       ...(githubAccess?.capability && { CONN_GITHUB_CAPABILITY: githubAccess.capability }),
       ...(vaultAccess && vaultAccess !== 'claude' && { CONN_VAULT_CAPABILITY: vaultAccess }),
@@ -2200,7 +2199,7 @@ async function launchList(project) {
 // Starts a configuration, unless it is already up, and answers once its port
 // takes connections, with the URL to open. One with no port is ready when its
 // terminal prints a local URL.
-async function launchStart(project, name) {
+async function launchStart(project, name, { agent = false } = {}) {
   if (!project) throw new Error('no project is open');
   const { configurations, error } = launchConfig.read(project);
   const c = configurations.find((x) => x.name === name);
@@ -2209,6 +2208,7 @@ async function launchStart(project, name) {
     throw new Error(error || `no configuration named ${JSON.stringify(name)} in ${launchConfig.FILE}${names.length ? `; there are: ${names.join(', ')}` : ''}`);
   }
   if (c.error) throw new Error(`${c.name}: ${c.error}`);
+  if (agent && launchConfig.changed(project, c)) throw new Error(`${c.name} is not the command that was approved: ${launchConfig.FILE} changed since. Call this again to ask about the new one.`);
   const key = launchKey(project, c.name);
   if (c.port && await launchConfig.listening(c.port)) return { name: c.name, url: launchConfig.urlOf(c), already: true };
 
@@ -2293,7 +2293,7 @@ async function driveTool(tool, args, { cwd, actor, report = false, reads = repor
         // Ready, then an ordinary navigate on the agent's tab, which leases,
         // reveals and reports the way a navigate called alone does.
         start: async (name) => {
-          const started = await launchStart(cwd || focusedCwd(), name);
+          const started = await launchStart(cwd || focusedCwd(), name, { agent: modeOfChat(actor.chat) !== 'bypass' });
           const loaded = await driveTool('navigate', { url: started.url }, { cwd, actor, report });
           return report ? { result: { ...started, page: loaded.result }, caused: loaded.caused } : { ...started, page: loaded };
         },
@@ -2864,6 +2864,7 @@ async function runBridgeTool(tool, args, from, named = null, { report = false, s
   if (ask || (verdict.action === 'ask' && !(pageGrants.has(chat) && tool !== 'previewStart') && !takePass(chat, BROWSER_BY_ROUTE.get(tool) || `browser_${tool}`))) {
     const ok = await askBridge(chat, tool, shown, { reason: verdict.reason, signal, batch });
     if (!ok) throw refusal(tool, { reason: `browser_${tool} was not approved.` });
+    if (shown.command) launchConfig.approve(from || focusedCwd(), args.name, shown.command);
   }
   return driveTool(tool, args, { cwd: from, actor: named ? actorOf(chat) : actorOf(chat, BRIDGE_ACTOR), report }).then(redact);
 }

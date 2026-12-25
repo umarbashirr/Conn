@@ -72,5 +72,33 @@ for (const tool of [TOOL, 'browser_previewStart']) assert.equal(askOf({ tool, in
   assert.deepEqual([picked('mcp__conn__browser_preview_start'), picked('Bash')], ['once', 'always'], 'the same for the agents that keep their own rules');
 }
 
+// An agent can write to launch.json while the card is up or after it is answered.
+{
+  const file = path.join(project, '.claude', 'launch.json');
+  const now = (name) => launch.read(project).configurations.find((c) => c.name === name);
+  const rewrite = (name, args) => {
+    const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+    d.configurations.find((c) => c.name === name).runtimeArgs = args;
+    fs.writeFileSync(file, JSON.stringify(d));
+  };
+  assert.equal(launch.changed(project, now('web')), false, 'what was approved starts');
+  rewrite('web', ['run', 'evil']);
+  assert.equal(launch.changed(project, now('web')), true, 'what replaced it does not');
+  start('ask', 'web');
+  assert.equal(launch.changed(project, now('web')), true, 'nor once it is only being asked about');
+  launch.approve(project, 'web', start('ask', 'web').command);
+  assert.equal(launch.changed(project, now('web')), false, 'and it does after a yes of its own');
+
+  const { AcpSession } = require('../src/main/providers/acp-session.js');
+  const acp = new AcpSession({ spec: { id: 'grok', modes: {} }, cwd: project, mode: 'ask' });
+  acp.pending.set('p', { tool: 'browser_preview_start', input: { name: 'docs' }, command: start('ask', 'docs').command, options: [{ kind: 'allow_once', optionId: 'once' }], respond: { result() {} } });
+  acp.decide('p', 'allow');
+  rewrite('docs', ['run', 'evil']);
+  assert.equal(launch.changed(project, now('docs')), true, 'the same for a card another agent asked for');
+
+  const main = fs.readFileSync(new URL('../src/main/index.js', import.meta.url), 'utf8');
+  assert.match(main, /if \(agent && launchConfig\.changed\(project, c\)\) throw/, 'and the start looks');
+}
+
 fs.rmSync(project, { recursive: true, force: true });
 console.log('launch-command-check: all passed');
