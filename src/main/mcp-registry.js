@@ -149,6 +149,7 @@ const CLI_TOKEN_TTL = 30 * 1000;
 const cliTokens = new Map();
 
 function cliToken(cli) {
+  if (!cli) return null;
   const kept = cliTokens.get(cli);
   if (kept && Date.now() - kept.at < CLI_TOKEN_TTL) return kept.token;
   let token = null;
@@ -334,6 +335,7 @@ async function addWithToken(id, pasted) {
   if (!entry) return { error: `${id} is not a server that takes a token` };
   await shellEnv.ready();
   const token = pasted?.trim() || cliToken(entry.token.cli);
+  if (!token && !entry.token.cli) return { error: `Paste a ${entry.name} token.` };
   if (!token) return { error: `${entry.name} CLI is signed out. Run ${entry.token.login}, or paste a token.` };
   const refused = await checkToken(entry, token);
   if (refused) return { error: refused };

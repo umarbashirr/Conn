@@ -424,7 +424,7 @@ function TokenDialog({ app, catalog, onClose }) {
       <DialogContent showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>Connect {app.name}</DialogTitle>
-          <DialogDescription>Paste a token. Conn checks it with {app.vendor} before saving it.</DialogDescription>
+          <DialogDescription>{app.token.hint || 'Paste a token.'} Conn checks it with {app.vendor} before saving it.</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="flex flex-col gap-4">
           <Field className="gap-1.5">

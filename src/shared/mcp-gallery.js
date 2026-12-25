@@ -4,7 +4,8 @@
 // through the browser, and each supports dynamic client registration, which
 // mcp-remote needs; 'none' servers answer without any sign-in. 'token' servers
 // take a token instead: the one token.cli hands out when you are signed in to
-// it, or one you paste, made at token.create. category is an id from
+// it, if it has a CLI, or one you paste, made at token.create. token.hint says
+// which token to paste where the vendor has several. category is an id from
 // CATEGORIES, the order the Marketplace lists them in. vendor makes the
 // server and docs is its public home page. An 'oauth' server with via takes
 // only a registered client, so Conn signs in to it through the Conn server,
@@ -24,6 +25,14 @@ const CATEGORIES = [
 const RECOMMENDED = ['notion', 'linear', 'github', 'gmail', 'sentry', 'todoist'];
 
 const google = (...names) => names.map((name) => `https://www.googleapis.com/auth/${name}`);
+
+// The Slack app a person makes in their own workspace, which Slack's page opens
+// with filled in. Turned on by hand there, its MCP server asks for 27 more scopes.
+const SLACK_APP = {
+  display_information: { name: 'Conn', description: 'Lets your Conn agents search, read and post in Slack as you' },
+  oauth_config: { scopes: { user: ['search:read.public', 'search:read.users', 'channels:read', 'channels:history', 'users:read', 'chat:write'] } },
+  settings: { is_mcp_enabled: true },
+};
 
 const MCP_GALLERY = [
   { id: 'notion', name: 'Notion', category: 'productivity', vendor: 'Notion', docs: 'https://www.notion.com',
@@ -136,6 +145,15 @@ const MCP_GALLERY = [
   { id: 'eraser', name: 'Eraser', category: 'design', vendor: 'Eraser', docs: 'https://www.eraser.io',
     auth: 'oauth', icon: 'siEraser', url: 'https://app.eraser.io/api/mcp',
     description: 'Create and edit diagrams and documents in Eraser.' },
+  // Slack's MCP server takes only apps listed in its marketplace or made in the
+  // person's own workspace, so Conn cannot bring one app for everyone.
+  { id: 'slack', name: 'Slack', category: 'communication', vendor: 'Slack', docs: 'https://slack.com',
+    auth: 'token', icon: null, url: 'https://mcp.slack.com/mcp',
+    description: 'Search and read the channels in your Slack workspace, and post as you.',
+    token: {
+      create: `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(SLACK_APP))}`,
+      hint: 'Press Create a token. Slack opens with the app filled in: pick your workspace, press Create and Install, then copy the User OAuth Token (xoxp-) from its Install App page.',
+    } },
   { id: 'google-drive', name: 'Google Drive', category: 'productivity', vendor: 'Google', docs: 'https://drive.google.com',
     auth: 'oauth', via: 'google', icon: 'siGoogledrive', url: 'https://drivemcp.googleapis.com/mcp/v1',
     scopes: google('drive.readonly', 'drive.file'),
