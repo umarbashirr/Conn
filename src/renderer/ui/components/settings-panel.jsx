@@ -755,6 +755,14 @@ function ChatPrefs({ settings, set }) {
           checked={c.suggestions !== false}
           onCheckedChange={(suggestions) => set({ chat: { suggestions } })} />
       </Row>
+      <Row
+        label="Carry on after a limit resets"
+        hint="A chat stopped by your plan’s 5-hour limit goes on by itself once the limit resets, on Claude and Codex. It uses your plan while you are away. Conn has to be open.">
+        <Switch
+          data-slot="chat-resume-after-limit"
+          checked={!!c.resumeAfterLimit}
+          onCheckedChange={(resumeAfterLimit) => set({ chat: { resumeAfterLimit } })} />
+      </Row>
     </Section>
   );
 }

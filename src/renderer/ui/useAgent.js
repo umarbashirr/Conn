@@ -40,6 +40,8 @@ import { workNote } from '../../shared/work-tool';
 import { splitRoutine } from '../../shared/routine';
 import { routinesNote } from '../../shared/routine-tool';
 import { hireNote } from '../../shared/hire-tool';
+import { RESUME_TEXT, limitEnd, waitsByItself } from '@/lib/limit-wait';
+import { cancelLimitWait, limitRows, limitWait, subscribeLimits, waitForLimit } from './shell/limit-store.js';
 
 /* The sessions other windows are running, from main. null means a window did
    not answer, so any session may be live there and none is resumed here. */
@@ -1377,7 +1379,8 @@ export function useAgent() {
   // the run's line and main is told which run started the turn.
   // `work` is project work a teammate handed this chat ({ id, teammate,
   // title, name }, phase 6c): main tells its turn from the person's by it.
-  const sendTo = useCallback(async (key, text, images = [], { session, resent, committed, team, routine, work, review } = {}) => {
+  // `resumed` marks the message that carries a chat on after a plan limit.
+  const sendTo = useCallback(async (key, text, images = [], { session, resent, committed, team, routine, work, review, resumed } = {}) => {
     if (!text.trim() && !(images || []).length) return;
     // Mid-switch, the session this would go to is the one being left; while
     // the rest of a transcript is read in, the handoff is about to go with the
@@ -1474,6 +1477,7 @@ export function useAgent() {
       // A message handed to a turn already running joins that turn's clock.
       // Only a turn starting from idle resets it.
       startedAt: c.busy ? c.startedAt : Date.now(),
+      resumed: c.busy ? !!c.resumed : !!resumed,
       busy: true,
       failure: null,
       stopped: false,
@@ -1683,6 +1687,8 @@ export function useAgent() {
   // edit is saved, so the ones behind it keep their order. The set stops a
   // second pass sending the next message before this one has been marked busy.
   const flushing = useRef(new Set());
+  const limitsMet = useRef(new Set());
+  const limits = useSyncExternalStore(subscribeLimits, limitRows);
   // `committed` is the chat as the effect below saw it committed. The ref can
   // still hold the chat from before a switch that has just landed, and a
   // message sent from that would go to the CLI being left, without a handoff.
@@ -1710,8 +1716,26 @@ export function useAgent() {
       const c = chats.find((x) => x.key === key);
       if (!c || c.provider === s.want) switching.current.delete(key);
     }
-    for (const c of chats) if (!c.busy && c.queued.length) flushChat(c.key, c);
-  }, [chats, flushChat]);
+    for (const c of chats) {
+      // Each turn's end is judged once, or Cancel would be undone here.
+      const end = c.busy ? null : limitEnd(c.items);
+      if (end && !limitsMet.current.has(end.id)) {
+        limitsMet.current.add(end.id);
+        const limit = waitsByItself(c, { on: () => !!conn().settings.snapshot()?.chat?.resumeAfterLimit });
+        if (limit) waitForLimit({ chat: c.key, session: c.session, title: c.title, at: limit.at });
+      }
+      // What is queued behind a spent limit would only fail one by one.
+      if (!c.busy && c.queued.length && !limitWait(c.key, c.session)) flushChat(c.key, c);
+    }
+  }, [chats, flushChat, limits]);
+
+  // The person will not have the chat carry on by itself. What is queued
+  // stays, held, as it does when they press Stop.
+  const cancelLimit = useCallback((session) => {
+    const key = activeRef.current;
+    edit(key, (c) => ({ ...c, queued: c.queued.map((m) => ({ ...m, held: true })) }));
+    return cancelLimitWait(key, session);
+  }, [edit]);
 
   // `chat` is for a card answered away from its chat (Home's Needs you);
   // the transcript's own cards answer for the chat on screen.
@@ -2347,6 +2371,8 @@ export function useAgent() {
       });
       switching.current.set(key, { landing: true, want });
       landed = true;
+      // The limit it was waiting on is the other agent's plan.
+      if (limitWait(key, chat.session)) cancelLimitWait(key, chat.session);
     } finally {
       if (!landed) switching.current.delete(key);
       // A message queued while this ran goes once the chat next commits.
@@ -2762,6 +2788,37 @@ export function useAgent() {
     }
   }) ?? undefined, [edit]);
 
+  /* A chat whose plan limit has reset (main/limit-resume.js). It is still open
+     here, or Conn was closed meanwhile and it is opened off disk in the
+     background, on the mode, model and level it stopped on. */
+  useEffect(() => conn().limits?.onResume?.(async ({ id, wait = {}, elsewhere } = {}) => {
+    try {
+      const { session, project } = wait;
+      const held = () => chatsRef.current.find((c) => c.key === wait.chat || (session && (c.session === session || headOf(c) === session)));
+      let key = held()?.key;
+      if (!key) {
+        if (!session) throw new Error('its chat is no longer open');
+        if (liveElsewhere(elsewhere).has(session)) throw new Error('its chat is open in another window');
+        const info = await conn().project.info().catch(() => null);
+        if (project && info && project !== chatsDir.current && !(info.projects || []).some((p) => p.dir === project)) {
+          const res = await conn().project.open({ dir: project, focus: false, evict: false }).catch((e) => ({ error: e.message }));
+          if (!res || res.error || res.canceled) throw new Error(res?.error || `${project} could not be opened`);
+        }
+        key = await openRef.current({ id: session, project, provider: wait.provider, teammate: wait.teammate, title: wait.title }, { background: true });
+        if (wait.mode) edit(key, (c) => ({ ...c, mode: wait.mode }));
+        await conn().agent.prefs?.(key, {
+          mode: wait.mode || undefined, model: wait.model || undefined, cliDefault: !wait.model, provider: wait.provider, effort: wait.effort || '',
+        }).catch(() => {});
+      }
+      const chat = chatsRef.current.find((c) => c.key === key);
+      if (!chat) throw new Error('its chat could not be opened');
+      conn().limits.taken(id, { ok: true, chat: key });
+      if (!chat.busy) sendTo(key, RESUME_TEXT, [], { resumed: true });
+    } catch (e) {
+      conn().limits.taken(id, { ok: false, error: e.message });
+    }
+  }) ?? undefined, [edit, sendTo]);
+
   return useSteady({
     items: tree,
     rowProviders,
@@ -2802,6 +2859,6 @@ export function useAgent() {
     changeProvider, changeMode, recheck,
     changeEffort, changeLongContext,
     stopAgent, backgroundAgent, openAgent, peekAgent, loadEarlier,
-    decidePause, stopTeamMessages,
+    decidePause, stopTeamMessages, cancelLimit,
   });
 }

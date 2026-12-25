@@ -455,6 +455,18 @@ contextBridge.exposeInMainWorld('conn', {
     taken: (id, result) => ipcRenderer.send('work:taken', { id, ...result }),
   },
 
+  // Chats waiting for a plan limit to reset (main/limit-resume.js). onWaiting
+  // hears the whole list; onResume is a chat that is due, answered with taken.
+  limits: {
+    list: () => ipcRenderer.invoke('limits:list'),
+    arm: (wait) => ipcRenderer.invoke('limits:arm', wait || {}),
+    cancel: (which) => ipcRenderer.invoke('limits:cancel', which || {}),
+    now: (which) => ipcRenderer.invoke('limits:now', which || {}),
+    taken: (id, result) => ipcRenderer.send('limits:taken', { id, ...result }),
+    onWaiting: on('limits:waiting'),
+    onResume: on('limits:resume'),
+  },
+
   // Routines and the schedule (main/routines.js). Main hands a run over on
   // onDeliver and hears back with taken; the window sends a finished run's
   // reply text, and says when a run's message leaves a queue unsent.

@@ -46,6 +46,10 @@ const DEFAULTS = {
     // Ask Claude for a likely next prompt after each turn, drawn first among
     // the next steps. Read when a session starts.
     suggestions: true,
+    // Carry a chat on by itself once the plan limit that stopped it resets
+    // (limit-resume.js). Off, since it spends the plan with nobody watching;
+    // the chat's own card offers it for that one either way.
+    resumeAfterLimit: false,
   },
   agent: {
     model: '',              // empty means whatever the CLI picks

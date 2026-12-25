@@ -114,4 +114,4 @@ const classify = {
   },
 };
 
-module.exports = { classify };
+module.exports = { classify, when };

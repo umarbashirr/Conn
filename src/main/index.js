@@ -71,6 +71,7 @@ const actionTools = require('../shared/action-tool');
 const workTools = require('../shared/work-tool');
 const { teamInstructions } = require('../shared/team-message');
 const { createRoutines, FILE_NAME: ROUTINES_FILE, LEDGER_NAME: ROUTINE_RUNS_FILE, LOCK_NAME: ROUTINES_LOCK } = require('./routines');
+const { createLimitResume } = require('./limit-resume');
 const { createWatchers, FILE_NAME: WATCHERS_FILE, STATE_NAME: WATCHERS_STATE_FILE } = require('./watchers');
 const { createBackground } = require('./background');
 const routineTools = require('../shared/routine-tool');
@@ -2987,6 +2988,8 @@ async function createWindow() {
     routineRelay.failAll('the window reloaded before it took the run');
     actionRelay.failAll('the window reloaded before it took the answer');
     workRelay.failAll('the window reloaded before it took the work');
+    limitRelay.failAll('the window reloaded before it took the chat');
+    limitResume.reloaded();
     routines.failAll('the window reloaded during the run');
     // The floating box is drawn by the page that is going away.
     composerFloat.dispose();
@@ -3188,6 +3191,35 @@ const watchers = createWatchers({
   start: relayRun,
   sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
   emit: (event, payload) => toWindow(`watchers:${event}`, payload),
+});
+
+/* Chats waiting for a plan's limit to reset (limit-resume.js). The window owns
+   the chats, so one that is due is handed to it the way a routine run is. */
+const limitRelay = createRelay({
+  send: (payload) => {
+    if (!win || win.isDestroyed()) return false;
+    win.webContents.send('limits:resume', payload);
+    return true;
+  },
+  timeoutMs: 20000,
+  late: 'the window did not take the chat within 20 s',
+});
+const limitResume = createLimitResume({
+  dir: projects.DIR,
+  start: async (wait) => {
+    const res = await limitRelay.forward({ wait, elsewhere: await peers.sessions() });
+    if (res.ok) notifyMain(wait.title || 'Conn', 'The usage limit reset. Carrying on.', { chat: res.chat || null });
+    return res;
+  },
+  notify: (wait, body) => notifyMain(wait.title || 'Conn', body),
+  emit: (rows) => toWindow('limits:waiting', rows),
+  log: (line) => console.log(line),
+});
+let limitsOn = !!settings.get('chat').resumeAfterLimit;
+settings.on('changed', () => {
+  const on = !!settings.get('chat').resumeAfterLimit;
+  if (limitsOn && !on) limitResume.clear();
+  limitsOn = on;
 });
 
 /* The messenger (teammates phase 6c). A card's answer and a piece of project
@@ -4186,6 +4218,8 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
       const typed = splitInstructions(unwrapHandoff(text).text).text;
       if (typed.trim()) turnTitles.set(target, chatTitle(typed));
     }
+    // A message in the chat, whoever sent it, is not waiting for a reset.
+    limitResume.drop({ chat: target, session: agent.sessionId || session || null });
     if (idle) phoneTeam?.began(target);
     // A review waiting for this chat to go idle waits for this turn instead.
     reviewer.busy(target);
@@ -5417,6 +5451,7 @@ function registerIpc() {
       chatDelegations.forget(session);
       actions.forgetChat(null, session);
       delegations.forgetChat(null, session);
+      limitResume.drop({ session });
     };
     try {
       const dir = project && known(project) ? project : focusedCwd();
@@ -5667,6 +5702,23 @@ function registerIpc() {
   ipcMain.handle('skills:proposals', (_e, filter = {}) => failedSkill(() => library.proposals({ chat: typeof filter?.chat === 'string' ? filter.chat : null, teammate: typeof filter?.teammate === 'string' ? filter.teammate : null })));
   ipcMain.handle('skills:decide', (_e, { id, action, edits } = {}) => failedSkill(() => library.decide(String(id || ''), action === 'save' ? 'save' : 'discard', edits && typeof edits === 'object' ? edits : null)));
   ipcMain.handle('skills:search', (_e, { query } = {}) => failedSkill(() => library.search(String(query || '').slice(0, 200))));
+
+  // --- waiting for a plan limit to reset (limit-resume.js) ---
+  ipcMain.handle('limits:list', () => limitResume.list());
+  ipcMain.handle('limits:arm', (_e, { chat, session, title, at } = {}) => {
+    if (typeof chat !== 'string' || !chat) return { error: 'no chat' };
+    const runs = chatPrefs.providerOf(chat, sessions.get(chat)?.provider || provider);
+    const live = sessions.get(chat)?.sessionId || (typeof session === 'string' ? session : null);
+    return limitResume.arm({
+      chat, session: live, at, title, provider: runs, project: cwdOfChat(chat), teammate: teammateOfChat(chat, live)?.id,
+      mode: chatPrefs.modeOf(chat, chosenMode), model: chatPrefs.listedModelOf(chat, runs, modelFor(runs)), effort: chatPrefs.effortOf(chat, ''),
+    });
+  });
+  ipcMain.handle('limits:cancel', (_e, { chat, session } = {}) => ({ ok: limitResume.drop({ chat, session }) }));
+  ipcMain.handle('limits:now', (_e, { chat, session } = {}) => limitResume.now({ chat, session }));
+  ipcMain.on('limits:taken', (_e, { id, ok, error, chat } = {}) => {
+    limitRelay.settle(id, ok ? { ok: true, chat: typeof chat === 'string' ? chat : null } : { error: typeof error === 'string' ? error : 'the window could not take the chat' });
+  });
 
   // --- routines (routines.js) ---
   ipcMain.handle('routines:list', (_e, range = {}) => routines.list(range || {}));
@@ -6171,6 +6223,7 @@ app.whenReady().then(async () => {
   // waking up looks at once.
   routines.begin();
   watchers.begin();
+  limitResume.begin();
   // Recall (phase 5b): a phase 5 memories.json is migrated once, then the
   // lock is tried, and its holder reads older chats into the mirror and
   // indexes.
@@ -6181,7 +6234,7 @@ app.whenReady().then(async () => {
   recall.start();
   background.syncLogin();
   powerMonitor.on('suspend', () => routines.suspend());
-  powerMonitor.on('resume', () => routines.resume());
+  powerMonitor.on('resume', () => { routines.resume(); limitResume.tick(); });
   powerMonitor.on('unlock-screen', () => routines.tick());
   if (bridge.debugToken) {
     console.log(`[conn] debug token for /debug/*: ${bridge.debugToken}`);
@@ -6209,6 +6262,7 @@ app.on('before-quit', () => {
   // process reads the ledger next (its pid is gone).
   background.markQuitting();
   routines.stop();
+  limitResume.stop();
   watchers.stop();
   recall.stop();
   routines.release();

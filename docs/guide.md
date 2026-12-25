@@ -233,6 +233,12 @@ the conversation list, or **New → New teammate**.
   rate limited, overloaded, signed out or missing. Turn on **Automatic backup** and, past that list,
   Conn picks another installed agent with plan left and sends the message again. The chat so far goes
   to that agent, so it is off by default.
+- **After a usage limit.** When a Claude or Codex plan runs out mid-chat, the card says when it
+  resets. **Carry on when it resets** makes that chat go on by itself a minute or so after, from where
+  it stopped. Turn on **Carry on after a limit resets** (Settings → Chat) and every chat of yours that
+  a 5-hour limit stops does so. Conn has to be open; if the computer was off, the chat goes on when Conn
+  is next opened, for up to a day. Chats on one plan start one after another, and a permission card
+  still waits for you.
 - **Skills.** A teammate can save a procedure it worked out as a Conn skill and use it again later.
   Skills live in Conn's own library (Marketplace → Skills), not in each CLI's.
 - **The browser.** A teammate opens websites in Conn's browser, in background tabs of its own, and never

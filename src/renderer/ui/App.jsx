@@ -90,6 +90,9 @@ import { isInternalAnswerArtifact } from '../../shared/assistant-output.js';
 import { splitInstructions, takesInstructions } from '../../shared/teammate.js';
 import { activityLine, blockedIn, daySeparators, deniedIn, doingNow, failedIn, turnFolds } from '@/lib/turn-fold';
 import { cn } from '@/lib/utils';
+import { limitEnd } from '@/lib/limit-wait';
+import { carryOnNow, useLimitWait, waitForLimit } from './shell/limit-store.js';
+import { when } from '../../shared/turn-error';
 import { ProviderLogo } from '@/components/provider-logo';
 import { TeammateAvatar } from '@/components/teammate-avatar';
 import {
@@ -1344,6 +1347,7 @@ function DeveloperItems({ items, agent: chat$, from = 0, fold = false, who = nul
   return [
     ...groups.slice(from).flatMap((g) => [...drawGroup(g), ...memoryAfter(g.run || [g.item])]),
     now && <LiveLine key="live-line" items={rest} turn={now} open={opened.has(now.id)} onToggle={() => toggle(now.id)} blocked={blocked.has(now.id)} />,
+    fold && <LimitFoot key="limit-foot" agent={agent} />,
   ];
 
   function drawGroup(g) {
@@ -1443,7 +1447,7 @@ function MessengerItems({ items, agent: chat$, from = 0, who }) {
   const days = useMemo(() => daySeparators(rest), [rest]);
   const plan = useMemo(() => messengerRows(rest, { busy: agent.busy, memTurns: byLast, days }), [rest, agent.busy, byLast, days]);
   const chat = { session: agent.session, key: agent.activeKey };
-  return plan.rows.slice(from).map((r) => {
+  const drawnRows = plan.rows.slice(from).map((r) => {
     const body = (() => {
       switch (r.kind) {
         case 'day': return <DayLine label={r.label} />;
@@ -1462,6 +1466,7 @@ function MessengerItems({ items, agent: chat$, from = 0, who }) {
       <Row key={r.id} data-row-id={r.id} data-turn={r.kind === 'person' ? r.id : undefined}>{body}</Row>
     );
   });
+  return [...drawnRows, <LimitFoot key="limit-foot" agent={agent} />];
 }
 
 /* A teammate's message: a bubble tinted with the teammate's colour under its
@@ -1527,9 +1532,21 @@ function BotFailedRow({ item, agent, who }) {
   const asked = (it) => it.kind === 'user';
   const latest = at >= 0 && agent.items.slice(0, at).some(asked) && !agent.items.slice(at + 1).some(asked);
   const short = reason.split(/(?<=\.)\s/)[0].replace(/\.$/, '').slice(0, 80);
+  const wait = useLimitWait(agent.activeKey, agent.session);
+  if (latest && wait && item.turnError?.kind === 'rate_limit') {
+    return (
+      <div data-bot-failed role="alert" className="flex flex-col items-center gap-1.5 text-[13px]">
+        <MetaLine className="text-failed" title={reason}><span className="truncate">{who?.name || 'The teammate'} could not reply · {short}</span></MetaLine>
+        <LimitWait wait={wait} agent={agent} />
+      </div>
+    );
+  }
   return (
     <MetaLine data-bot-failed role="alert" className="text-failed" title={reason}>
       <span className="truncate">{who?.name || 'The teammate'} could not reply · {short}</span>
+      {latest && item.turnError?.kind === 'rate_limit' && item.turnError.retryAt > Date.now() && (
+        <button type="button" disabled={agent.busy} className="mx-1.5 shrink-0 cursor-pointer text-fg-2 underline-offset-2 hover:underline disabled:opacity-50" onClick={() => waitHere(agent, item)}>Carry on when it resets</button>
+      )}
       {latest && (
         <button type="button" disabled={agent.busy} className="shrink-0 cursor-pointer text-fg-2 underline-offset-2 hover:underline disabled:opacity-50" onClick={() => agent.retryTurn(item.id)}>Retry</button>
       )}
@@ -2514,6 +2531,45 @@ function TeamPauseCard({ item, agent }) {
   );
 }
 
+// The person asked this chat to wait for its limit's reset.
+async function waitHere(agent, item) {
+  const res = await waitForLimit({ chat: agent.activeKey, session: agent.session, title: agent.title, at: item.turnError.retryAt });
+  if (res?.error) toast('Could not wait for the reset', res.error);
+}
+
+/* A chat that goes on by itself once its plan's limit resets. */
+function LimitWait({ wait, agent }) {
+  const [asked, setAsked] = useState(false);
+  const go = async () => {
+    setAsked(true);
+    const res = await carryOnNow(agent.activeKey, agent.session);
+    if (res?.error) {
+      setAsked(false);
+      toast('Could not carry on', res.error);
+    }
+  };
+  return (
+    <div data-limit-wait className="mt-1 flex flex-wrap items-center gap-1.5 text-fg-2">
+      <span className="mr-1">Carries on by itself just after {when(wait.at)}.</span>
+      <Button size="xs" variant="outline" className="rounded-full px-3 font-normal" disabled={asked || agent.busy} onClick={go}>Carry on now</Button>
+      <Button size="xs" variant="ghost" className="rounded-full px-3 font-normal" disabled={asked} onClick={() => agent.cancelLimit(agent.session)}>Cancel</Button>
+    </div>
+  );
+}
+
+/* The same for a chat opened again after Conn was closed: what its card said
+   is not in the transcript, so the wait has a line of its own at the foot. */
+function LimitFoot({ agent }) {
+  const wait = useLimitWait(agent.activeKey, agent.session);
+  if (!wait || agent.busy || limitEnd(agent.items)) return null;
+  return (
+    <div className="flex max-w-xl flex-col gap-1.5 rounded-[10px] border border-line px-3 py-2.5 text-[13px]">
+      <div className="text-fg">This chat stopped at your plan’s usage limit.</div>
+      <LimitWait wait={wait} agent={agent} />
+    </div>
+  );
+}
+
 function TurnErrorRow({ item, agent }) {
   const { kind, action, retryAt, message, detail } = item.turnError;
   const at = agent.items.findIndex((it) => it.id === item.id);
@@ -2522,6 +2578,8 @@ function TurnErrorRow({ item, agent }) {
   const latest = agent.items.slice(0, at).some(asked) && !agent.items.slice(at + 1).some(asked);
   const left = latest && action === 'wait' && retryAt ? retryAt - Date.now() : 0;
   useTick(left > 0);
+  const wait = useLimitWait(agent.activeKey, agent.session);
+  const waits = latest && kind === 'rate_limit' && wait;
   return (
     <div data-turn-error={kind} role="alert" className="flex max-w-xl items-start gap-2 rounded-[10px] border border-failed/20 bg-failed/6 px-3 py-2.5 text-[13px]">
       <CircleAlertIcon aria-hidden="true" className="mt-[3px] size-3.5 shrink-0 text-failed" />
@@ -2530,14 +2588,20 @@ function TurnErrorRow({ item, agent }) {
           {message.split('`').map((part, i) => (i % 2 ? <code key={i} className="rounded bg-hover px-1 font-mono text-xs">{part}</code> : part))}
         </div>
         {detail && <div className="wrap-anywhere text-fg-3 text-xs">{detail}</div>}
-        {(latest || item.trace) && (
+        {waits && <LimitWait wait={wait} agent={agent} />}
+        {((latest && !waits) || item.trace) && (
           <div className="mt-1.5 flex items-center gap-1">
-            {latest && (
+            {latest && !waits && left > 0 && kind === 'rate_limit' && (
+              <Button size="xs" variant="outline" className="rounded-full px-3 font-normal" disabled={agent.busy} onClick={() => waitHere(agent, item)}>
+                Carry on when it resets
+              </Button>
+            )}
+            {latest && !waits && (
               <Button size="xs" variant="outline" className="rounded-full px-3 font-normal" disabled={agent.busy || left > 0} onClick={() => agent.retryTurn(item.id)}>
                 {left > 0 ? `Retry in ${clock(Math.ceil(left / 1000) * 1000)}` : 'Retry'}
               </Button>
             )}
-            {item.trace && <span className={cn('text-xs', !latest && '-ml-3')}><RunTraceButton id={item.trace} /></span>}
+            {item.trace && <span className={cn('text-xs', (!latest || waits) && '-ml-3')}><RunTraceButton id={item.trace} /></span>}
           </div>
         )}
       </div>
