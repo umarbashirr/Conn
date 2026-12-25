@@ -80,7 +80,7 @@ const bridge = new Bridge({
 await bridge.start();
 // What previewMcp hands every agent: Conn's server, with the bridge's address.
 const mcp = { name: 'conn', command: NODE, args: [path.join(ROOT, 'mcp/server.js')], env: { ...bridge.env(), CONN_CWD: cwd } };
-const bridgeEnv = { ...bridge.env(), CONN_CHAT: CHAT };
+const bridgeEnv = bridge.env(CHAT);
 
 // Start the conn server an agent was given, read its tools, and call the reader.
 async function callAsGiven(server) {
@@ -117,7 +117,8 @@ await check('Claude: the in-process tool reads the chat its session belongs to',
 });
 
 await check('Codex: the app-server is launched with the conn server and this chat, and that server reads it', async () => {
-  const bin = shim('codex', path.join(ROOT, 'scripts/mock-codex-cli.js'));
+  const told = path.join(home, 'codex-thread.json');
+  const bin = shim('codex', path.join(ROOT, 'scripts/mock-codex-cli.js'), `export MOCK_CODEX_THREAD_FILE=${JSON.stringify(told)}\n`);
   const { preferBinary } = require('../src/main/codex-driver.js');
   const row = require('../src/main/providers/codex.js').create({ cacheDir: path.join(home, 'cache') });
   // After create(), which applies the settings' binary, here none.
@@ -125,14 +126,11 @@ await check('Codex: the app-server is launched with the conn server and this cha
   const session = row.createSession({ cwd, mode: 'ask', mcp, bridgeEnv, shared: [] });
   // The mock answers the handshake but does not run turns; only the launch is read.
   await session.start().catch((e) => { if (process.env.DEBUG) console.log('codex start:', e?.message || e); });
-  const argv = await until(async () => { const a = argvOf('codex'); return a.length ? a : null; });
   session.stop?.();
-  // -c mcp_servers.conn.command="...", .args=[...], .env.KEY="..."
-  const conf = Object.fromEntries((argv || []).filter((a) => a.startsWith('mcp_servers.conn.')).map((a) => { const at = a.indexOf('='); return [a.slice('mcp_servers.conn.'.length, at), JSON.parse(a.slice(at + 1))]; }));
-  assert.ok(conf.command && conf.args, `the conn server is in the launch: ${JSON.stringify(argv).slice(0, 300)}`);
-  const env = Object.fromEntries(Object.entries(conf).filter(([k]) => k.startsWith('env.')).map(([k, v]) => [k.slice(4), v]));
-  assert.equal(env.CONN_CHAT, CHAT, 'it names this chat');
-  results.codex = await callAsGiven({ command: conf.command, args: conf.args, env });
+  const conf = JSON.parse(fs.readFileSync(told, 'utf8')).config['mcp_servers.conn'];
+  assert.ok(conf?.command && conf.args, 'the conn server is in the thread\'s config');
+  assert.equal(conf.env.CONN_CHAT, CHAT, 'it names this chat');
+  results.codex = await callAsGiven(conf);
   assert.ok(proved(results.codex), results.codex.text.slice(0, 200));
 });
 
@@ -163,12 +161,13 @@ for (const id of ['copilot', 'cursor', 'opencode', 'grok']) {
     row.preferBinary(bin);
     const session = row.createSession({ cwd, mode: 'ask', mcp, bridgeEnv, shared: [] });
     await session.start().catch((e) => { throw new Error(`the session did not start: ${e?.message || e}`); });
-    session.stop?.();
     let server = null;
     const argv = argvOf(id);
     const at = argv.indexOf('--additional-mcp-config');
-    if (at >= 0) {
-      const conn = JSON.parse(argv[at + 1]).mcpServers.conn;
+    const config = at >= 0 && JSON.parse(fs.readFileSync(argv[at + 1].slice(1), 'utf8'));
+    session.stop?.();
+    if (config) {
+      const conn = config.mcpServers.conn;
       server = conn && { command: conn.command, args: conn.args, env: conn.env };
     } else {
       const opened = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(JSON.parse).find((r) => r.method === 'session/new' || r.method === 'session/load');

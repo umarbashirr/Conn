@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import './renderer-esm.mjs';
 
 const { permPreview } = await import('../src/renderer/ui/lib/perm-preview.js');
+const { toolLabel } = createRequire(import.meta.url)('../src/shared/tool-summary.js');
 
 assert.deepEqual(permPreview('Bash', { command: 'ls\npwd', description: 'List' }),
   { kind: 'command', command: 'ls\npwd', description: 'List' },
@@ -10,6 +12,10 @@ assert.deepEqual(permPreview('Bash', { command: 'ls' }),
   { kind: 'command', command: 'ls', description: '' },
   'a command without a description gets an empty one');
 assert.equal(permPreview('Bash', {}), null, 'a Bash call with no command falls back to the summary line');
+
+for (const tool of ['mcp__preview__browser_preview_start', 'mcp__conn__browser_preview_start']) {
+  assert.equal(permPreview(toolLabel(tool), { name: 'web', command: 'npm run dev' })?.command, 'npm run dev', 'starting a dev server shows the command it runs');
+}
 
 const edit = permPreview('Edit', { file_path: '/a', old_string: 'x', new_string: 'y' });
 assert.equal(edit.kind, 'diff', 'Edit previews as a diff');

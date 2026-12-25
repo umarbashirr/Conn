@@ -25,7 +25,9 @@ API=https://api.github.com/repos/$REPO/releases
 
 VERSION=
 LOCAL=
+SHA256=
 KIND=auto
+NEEDS_SHA=no
 FORCE=no
 MODIFY_PATH=yes
 ACTION=install
@@ -57,6 +59,7 @@ Options:
   --deb              install the .deb (Debian, Ubuntu, and their relatives)
   --version X.Y.Z    install that release instead of the newest one
   --file PATH        install a .deb or AppImage already on disk
+  --sha256 HASH      with --file: refuse the file unless it has this SHA-256
   --force            reinstall even if this version is already here
   --no-modify-path   do not touch shell startup files
   --terminal         install here in the terminal, without the window
@@ -74,6 +77,8 @@ while [ $# -gt 0 ]; do
     --version=*)      VERSION=${1#*=} ;;
     --file)           LOCAL=${2:-}; shift ;;
     --file=*)         LOCAL=${1#*=} ;;
+    --sha256)         SHA256=${2:-}; NEEDS_SHA=yes; shift ;;
+    --sha256=*)       SHA256=${1#*=}; NEEDS_SHA=yes ;;
     --force)          FORCE=yes ;;
     --no-modify-path) MODIFY_PATH=no ;;
     --terminal)       WINDOW=no ;;
@@ -98,8 +103,20 @@ fetch() {
 }
 
 download() {
-  if have curl; then curl -fL --progress-bar -o "$2" "$1"
-  else wget -O "$2" "$1"
+  if have curl; then curl -fL --progress-bar "$1"
+  else wget -O - "$1"
+  fi
+}
+
+# Stops unless FILE is the file GitHub lists.
+verify() {
+  [ -n "$SHA256" ] || die "GitHub lists no checksum for this file, so nothing was installed"
+  if have sha256sum; then GOT=$($SUDO sha256sum "$FILE")
+  elif have shasum; then GOT=$($SUDO shasum -a 256 "$FILE")
+  else die "need sha256sum or shasum to check the download"
+  fi
+  if [ "${GOT%% *}" != "$SHA256" ]; then
+    die "the download is cut off, or not the file GitHub lists for this release, so nothing was installed"
   fi
 }
 
@@ -176,7 +193,7 @@ if [ -t 1 ] && [ "$ACTION" = install ] && [ -z "$LOCAL" ]; then
   elif [ "$(id -u)" != 0 ] && have sudo && ( : < /dev/tty ) 2>/dev/null; then
     say "Who is it for?"
     say "  ${BOLD}1${OFF}  Everyone on this computer. Asks for your password."
-    say "  ${BOLD}2${OFF}  Just me. No password, but Chromium runs without its sandbox."
+    say "  ${BOLD}2${OFF}  Just me. No password, but on some systems Chromium then runs without its sandbox."
     printf '%s>%s 1 or 2, Enter for 1: ' "$ORANGE" "$OFF"
     WHO=
     read -r WHO < /dev/tty || true
@@ -261,19 +278,11 @@ install_tree() {
   fi
 
   step "Unpacking"
-  # A file we downloaded can be unpacked where it lies. One handed to us with
-  # --file belongs to whoever downloaded it, so it gets copied rather than
-  # chmod +x'd in place.
-  IMG=$FILE
-  case "$FILE" in
-    "$TMP"/*) ;;
-    *) IMG=$TMP/conn.AppImage; cp -f "$FILE" "$IMG" ;;
-  esac
-  chmod +x "$IMG"
-  ( cd "$TMP" && "$IMG" --appimage-extract >/dev/null ) || die "could not unpack the AppImage"
+  $SUDO chmod 755 "$FILE"
+  $SUDO sh -c 'cd "$1" && "$2" --appimage-extract >/dev/null' sh "$TMP" "$FILE" || die "could not unpack the AppImage"
   SRC=$TMP/squashfs-root
-  [ -x "$SRC/conn" ] || die "the AppImage did not hold what was expected"
-  printf '%s' "$LATEST" > "$SRC/.conn-version"
+  $SUDO test -x "$SRC/conn" || die "the AppImage did not hold what was expected"
+  printf '%s' "$LATEST" | $SUDO tee "$SRC/.conn-version" >/dev/null
 
   step "Installing to $PREFIX"
   $SUDO rm -rf "$PREFIX.old"
@@ -282,7 +291,7 @@ install_tree() {
   $SUDO mv "$SRC" "$PREFIX"
   # squashfs carries its own modes, and some of those directories come out
   # readable only by whoever unpacked them.
-  $SUDO chmod -R a+rX "$PREFIX"
+  $SUDO chmod -R a+rX,go-w "$PREFIX"
   if [ "$ROOT" = yes ]; then
     $SUDO chown -R root:root "$PREFIX"
     # Chromium aborts unless its sandbox helper is root-owned and setuid, which
@@ -297,15 +306,13 @@ install_tree() {
     "$PREFIX" "$PREFIX" | $SUDO tee "$BIN" >/dev/null
   $SUDO chmod 755 "$BIN"
 
-  EXEC="$PREFIX/conn %U"
-  if [ "$ROOT" = no ]; then EXEC="$PREFIX/conn --no-sandbox %U"; fi
   $SUDO mkdir -p "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
   $SUDO cp "$PREFIX/usr/share/icons/hicolor/512x512/apps/conn.png" "$ICON" 2>/dev/null || true
   printf '%s\n' \
     '[Desktop Entry]' \
     'Name=Conn' \
     'Comment=A terminal with an agent and a browser it can drive' \
-    "Exec=$EXEC" \
+    "Exec=$PREFIX/conn %U" \
     "Icon=$ICON" \
     'Terminal=false' \
     'Type=Application' \
@@ -355,8 +362,9 @@ finish() {
     fi
   fi
 
-  if [ "$KIND" = user ]; then
-    warn "installed without root, so Chromium's sandbox helper is not setuid and Conn runs with --no-sandbox."
+  # Asked of the app's own launcher, which is what decides it at every start.
+  if [ "$KIND" = user ] && grep -qs sandbox-check "$BINARY" && ! "$BINARY" --sandbox-check; then
+    warn "installed without root, and this system does not let Conn make user namespaces, so Chromium runs without its sandbox."
     warn "run this installer again where sudo works to get the sandboxed install."
   fi
 
@@ -373,11 +381,18 @@ there yet: npm install -g @anthropic-ai/claude-code
 EOF
 }
 
+# Everything from the download on happens in here. With root it is root's own
+# folder, so nobody can change a file between the check and the install, or put
+# one among those that become root's.
 scratch() {
   # /tmp is a RAM disk on many systems and unpacking needs about a gigabyte.
-  TMP=$(mktemp -d "${TMPDIR:-/var/tmp}/conn-install.XXXXXX")
-  trap 'rm -rf "$TMP"' EXIT INT TERM
-  chmod 755 "$TMP"
+  BASE=${TMPDIR:-/var/tmp}
+  if [ "$ROOT" = yes ]; then BASE=/var/tmp; fi
+  TMP=$($SUDO mktemp -d "$BASE/conn-install.XXXXXX")
+  trap '$SUDO rm -rf "$TMP"' EXIT
+  trap 'exit 1' INT TERM
+  # Readable, because apt reads a package as a user of its own.
+  $SUDO chmod 755 "$TMP"
 }
 
 # ------------------------------------------------------ a file already here
@@ -395,8 +410,15 @@ if [ -n "$LOCAL" ]; then
   if [ "$KIND" != user ] && [ "$ROOT" = no ]; then die "installing $LOCAL needs root"; fi
   LATEST=$(basename "$LOCAL" | sed -n 's/^[^0-9]*\([0-9][0-9.]*[0-9]\).*/\1/p')
   [ -n "$LATEST" ] || LATEST=unknown
-  FILE=$LOCAL
   scratch
+  # Copied first, so what was checked is what gets installed: the file belongs
+  # to whoever downloaded it, and they can still change it.
+  FILE=$TMP/$(basename "$LOCAL")
+  $SUDO cp -- "$LOCAL" "$FILE" || die "could not read $LOCAL"
+  # Checked before anyone may read it: root may have followed a link put there
+  # since, to a file of its own.
+  if [ "$NEEDS_SHA" = yes ]; then verify; fi
+  $SUDO chmod 644 "$FILE"
   say "Installing Conn $LATEST from $LOCAL"
   case $KIND in
     deb) install_deb ;;
@@ -466,12 +488,20 @@ if [ "$FORCE" = no ]; then
   fi
 fi
 
+# In GitHub's answer each file's digest comes before its address. Read any
+# other way round, the hash is the wrong one and the check below refuses.
+SHA256=$(printf '%s\n' "$JSON" | awk -v url="\"$ASSET\"" '
+  /"digest"/ { sha = $2; gsub(/[",]|sha256:/, "", sha) }
+  /"browser_download_url"/ { if (index($0, url)) { print sha; exit } sha = "" }') || true
+[ "$SHA256" != null ] || SHA256=
+
 scratch
 FILE=$TMP/$(basename "$ASSET")
 
 step "Downloading"
-download "$ASSET" "$FILE" || die "the download failed"
-chmod 644 "$FILE"
+download "$ASSET" | $SUDO tee "$FILE" >/dev/null || die "the download failed"
+verify
+$SUDO chmod 644 "$FILE"
 
 case $KIND in
   deb) install_deb ;;

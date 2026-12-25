@@ -96,6 +96,8 @@ try {
 
   const thief = connectPhone(first.relay, 'not-the-token');
   assert.deepEqual(await thief.closed, { code: 4001, reason: 'auth' });
+  phone.send({ op: 'ping' });
+  await phone.waitFor((f) => f.of === 'ping');
   const lost = connectPhone(first.relay.replace(/[0-9a-f]{64}$/, 'a'.repeat(64)), first.token);
   assert.equal((await lost.closed).code, 4404);
   pass('the wrong token is refused by the computer, an unknown room by the server');

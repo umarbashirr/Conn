@@ -1,5 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CatalogChat, CatalogExtra, CatalogFolder, LiveEvent, SessionId } from './chat';
+import { clearPairing, loadPairing, savePairing } from './pairing-store';
 import type { Photo } from './photos';
 import { decodeTicket, encodeTicket, isRelay } from '../../src/shared/phone-ticket.js';
 import { MAX_FRAME_BYTES } from '../../src/shared/phone-wire.js';
@@ -155,8 +155,6 @@ const QUIET_RETURN_MS = 1500;
 let returnTimer: ReturnType<typeof setTimeout> | null = null;
 let apply: ((event: LiveEvent) => void) | null = null;
 let lastChat: SessionId | null = null;
-
-const KEY = 'conn.phone.ticket';
 
 export type PhoneStatus = 'pending' | 'empty' | 'bound';
 type Ticket = NonNullable<ReturnType<typeof decodeTicket>>;
@@ -1272,7 +1270,7 @@ function learnRelay(relay: unknown): void {
     if (gen !== hydrateGen || !binding || (binding.relay ?? null) === relay) return;
     const { relay: _old, ...direct } = binding;
     binding = relay === null ? direct : { ...direct, relay };
-    await AsyncStorage.setItem(KEY, encodeTicket(binding));
+    await savePairing(encodeTicket(binding));
   });
 }
 
@@ -1519,12 +1517,12 @@ export function attachLive(next: (event: LiveEvent) => void): void {
 
 async function hydrate(): Promise<void> {
   const gen = ++hydrateGen;
-  const raw = await enqueueStorage(() => AsyncStorage.getItem(KEY));
+  const raw = await enqueueStorage(loadPairing);
   if (gen !== hydrateGen) return;
   const next = typeof raw === 'string' ? decodeTicket(raw) : null;
   if (raw && !next) {
     if (gen !== hydrateGen) return;
-    await enqueueStorage(() => AsyncStorage.removeItem(KEY));
+    await enqueueStorage(clearPairing);
     if (gen !== hydrateGen) return;
   }
   if (gen !== hydrateGen) return;
@@ -1553,7 +1551,7 @@ function adopt(raw: string, source: TicketSource): Promise<boolean> {
     const step = nextBinding(binding, next, source);
     switch (step.kind) {
       case 'ways':
-        await AsyncStorage.setItem(KEY, encodeTicket(step.binding));
+        await savePairing(encodeTicket(step.binding));
         if (gen !== hydrateGen) return false;
         binding = step.binding;
         authFailed = false;
@@ -1567,7 +1565,7 @@ function adopt(raw: string, source: TicketSource): Promise<boolean> {
         return true;
       case 'folder':
         // Not the ticket's own text: a pushed one leaves the relay out.
-        if (step.persist) await AsyncStorage.setItem(KEY, encodeTicket(step.binding));
+        if (step.persist) await savePairing(encodeTicket(step.binding));
         if (gen !== hydrateGen) return false;
         binding = step.binding;
         forgetCatalog();
@@ -1575,7 +1573,7 @@ function adopt(raw: string, source: TicketSource): Promise<boolean> {
         refreshChats();
         return true;
       case 'link':
-        await AsyncStorage.setItem(KEY, text);
+        await savePairing(text);
         if (gen !== hydrateGen) return false;
         binding = step.binding;
         emitPhone('bound');
@@ -1591,6 +1589,17 @@ function adopt(raw: string, source: TicketSource): Promise<boolean> {
   });
 }
 
+// Where a pairing code leads, to show the person before it is taken: the
+// computer's address, and the server's when it names one. Null when it is no
+// pairing code.
+export function ticketPlaces(raw: string): { readonly computer: string; readonly server: string | null } | null {
+  const ticket = decodeTicket(raw);
+  if (!ticket) return null;
+  return { computer: new URL(ticket.url).host, server: ticket.relay ? new URL(ticket.relay).host : null };
+}
+
+// Takes the code at once, so only the pairing screen calls it directly. A
+// link from outside the app goes through pair-link.ts, which asks first.
 export function adoptTicket(raw: string): Promise<boolean> {
   return adopt(raw, 'scan');
 }

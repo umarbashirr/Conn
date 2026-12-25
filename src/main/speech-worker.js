@@ -12,6 +12,8 @@
 // Messages out: { id, ok: true, text? } | { id, ok: false, reason }
 //               { type: 'progress', repo, file, loaded, total }
 
+const fetchPinned = require('./model-pins').pinned(fetch);
+
 const loaded = new Map();
 
 function load(repo, cacheDir) {
@@ -19,6 +21,7 @@ function load(repo, cacheDir) {
     const pending = (async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
       env.cacheDir = cacheDir;
+      env.fetch = fetchPinned;
       return pipeline('automatic-speech-recognition', repo, {
         dtype: 'q8',
         progress_callback: (p) => {

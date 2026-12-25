@@ -6,6 +6,7 @@
    Copilot, Grok and Cursor through the ACP launch. The proof of what a CLI
    does with those options is the live run; this holds the options. */
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,6 +36,8 @@ write(path.join(home, '.config', 'opencode', 'opencode.json'), JSON.stringify({ 
 write(path.join(home, '.copilot', 'mcp-config.json'), JSON.stringify({ mcpServers: { userbox: { command: 'node' }, conn: { command: 'node' } } }));
 const project = path.join(home, 'project');
 write(path.join(project, '.mcp.json'), JSON.stringify({ mcpServers: { projectbox: { command: 'node' } } }));
+// A project the person uses. What an untrusted one loads is folder-trust-check.mjs.
+src('main/folder-trust.js').trust(project);
 
 // A stand-in for any CLI: writes argv and env to $BOT_DUMP and exits, which
 // fails the session's handshake after the launch has been recorded.
@@ -138,7 +141,11 @@ const { codexBinary, preferBinary: preferCodex } = src('main/codex-driver.js');
 preferCodex(stand);
 async function codexConfig(opts) {
   let config = null;
-  const server = (o) => { config = o.config; throw new Error('stop here'); };
+  const server = (o) => Object.assign(new EventEmitter(), {
+    start: async () => {},
+    close() {},
+    request: async (_method, params) => { config = Object.assign(o.config, { thread: params.config }); throw new Error('stop here'); },
+  });
   await new CodexSession({ cwd: project, server, previews: { command: 'node', args: ['conn.js'], env: {} }, shared: [{ name: 'connbox', command: 'node', args: [], env: {} }], ...opts }).start().catch(() => {});
   assert.ok(config, `no config (codex at ${codexBinary()})`);
   return config;
@@ -151,7 +158,8 @@ await check('Codex, bot on: the person\'s servers, apps, plugins and skills off'
   }
   // Conn's own servers stay on.
   assert.ok(!config.some((c) => /^mcp_servers\.(conn|connbox)\.enabled/.test(c)));
-  assert.ok(config.includes('mcp_servers.connbox.command="node"'));
+  assert.equal(config.thread['mcp_servers.connbox'].command, 'node');
+  assert.equal(config.thread['mcp_servers.conn'].command, 'node');
 });
 
 await check('Codex, bot off: nothing switched off', async () => {

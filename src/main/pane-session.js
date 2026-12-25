@@ -9,7 +9,8 @@ const path = require('path');
 const net = require('net');
 const { app } = require('electron');
 
-// Granted without asking: what ordinary sites need and cannot misuse.
+// Granted without asking: what ordinary sites need and cannot misuse. Not
+// clipboard-read: a page gets what the person pastes into it and no more.
 const ALLOWED = new Set(['clipboard-sanitized-write', 'fullscreen']);
 
 const owners = new WeakMap(); // webContents -> BrowserPane
@@ -17,14 +18,6 @@ const configured = new WeakSet();
 
 function own(wc, pane) { owners.set(wc, pane); }
 function paneOf(wc) { return (wc && owners.get(wc)) || null; }
-
-// Reading the clipboard only for the page you are looking at, and only its
-// own top frame: a background tab or an ad iframe has no business with it.
-function permitted(pane, permission, isMainFrame) {
-  if (ALLOWED.has(permission)) return true;
-  if (permission === 'clipboard-read') return !!(pane && pane.visible && isMainFrame);
-  return false;
-}
 
 const WHAT = {
   media: 'camera/microphone', geolocation: 'location', notifications: 'notifications',
@@ -52,8 +45,12 @@ function isPrivateHost(host) {
   }
   if (net.isIPv6(h)) {
     if (h === '::1' || h === '::') return true;
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(h);
-    if (mapped) return isPrivateHost(mapped[1]);
+    // An IPv4 address written as IPv6, which a URL spells in hex.
+    const mapped = /^::ffff:(?:(\d+\.\d+\.\d+\.\d+)|([\da-f]{1,4}):([\da-f]{1,4}))$/.exec(h);
+    if (mapped) {
+      const [hi, lo] = [parseInt(mapped[2], 16), parseInt(mapped[3], 16)];
+      return isPrivateHost(mapped[1] || [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.'));
+    }
     const first = parseInt(h.split(':')[0] || '0', 16);
     return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80;
   }
@@ -69,7 +66,8 @@ function isLocalOrigin(url) {
   try { u = new URL(url); } catch { return true; }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return true;
   const h = u.hostname.toLowerCase();
-  return isPrivateHost(h) || !h.includes('.') || LOCAL_SUFFIX.test(h);
+  // An IPv6 address has no dot either, and most of them are out on the web.
+  return isPrivateHost(h) || !/[.:]/.test(h) || LOCAL_SUFFIX.test(h);
 }
 
 const isLoopback = (host) => {
@@ -77,27 +75,72 @@ const isLoopback = (host) => {
   return h === 'localhost' || h === '::1' || /^127\./.test(h);
 };
 
-// The page asking. For a subframe the request is the frame's own load, so
-// whoever embedded it is the one asking; failing a frame, the referrer, and
-// failing that the tab's page.
+/* The site asking. For a subframe the request is the frame's own load, so
+   whoever embedded it is the one asking. A frame with no site of its own (a
+   sandboxed or srcdoc one) is its parent's doing. Failing a frame, what
+   Chromium says started it, the referrer, and then the tab's page. */
+const isWeb = (url) => /^https?:/.test(String(url || ''));
 function initiatorOf(d) {
   try {
-    const f = d.resourceType === 'subFrame' ? d.frame?.parent : d.frame;
-    if (f && f.url) return f.url;
+    let f = d.resourceType === 'subFrame' ? d.frame?.parent : d.frame;
+    while (f && !isWeb(f.origin) && f.parent) f = f.parent;
+    if (f && (isWeb(f.origin) || f.url)) return isWeb(f.origin) ? f.origin : f.url;
   } catch { /* frame gone */ }
+  if (isWeb(d.initiatorOrigin)) return d.initiatorOrigin;
   if (d.referrer) return d.referrer;
   try { return d.webContents?.getURL() || ''; } catch { return ''; }
 }
 
-function blocksPrivate(d) {
-  // What the person or the agent typed, a link they followed, a redirect at
-  // the top: all navigations of the tab itself, and all allowed.
-  if (d.resourceType === 'mainFrame') return false;
-  let target;
-  try { target = new URL(d.url); } catch { return false; }
-  if (!isPrivateHost(target.hostname)) return false;
+/* A name inside a company can be a public one that answers with a private
+   address, and such a page may talk to its own network. What counts is where
+   the page itself came from, tab by tab, and once a host has sent this tab a
+   page from outside it stays outside: its owner can point the name at this
+   machine a moment later. */
+const servedFrom = new WeakMap(); // webContents -> Map(host -> whether from a private address)
+const noting = new WeakMap();     // webContents -> the note of its last page, while it is being made
+const hostOf = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
+function noteServed(wc, url, isPrivate) {
+  if (!wc) return;
+  if (!servedFrom.has(wc)) servedFrom.set(wc, new Map());
+  const hosts = servedFrom.get(wc);
+  const host = hostOf(url);
+  if (hosts.get(host) !== false) hosts.set(host, isPrivate);
+}
+
+// Whether the page asking may reach private addresses. An unknown one may, but
+// not a blank window a sandboxed page opened, which hides who it is.
+function fromLocalPage(d) {
   const from = initiatorOf(d);
-  return !!from && !isLocalOrigin(from);
+  if (d.initiatorOrigin === 'null' && !isWeb(from)) return false;
+  return !from || isLocalOrigin(from) || servedFrom.get(d.webContents)?.get(hostOf(from)) === true;
+}
+
+// Navigations of the tab itself are what the person or the agent typed, a link
+// they followed, or a redirect at the top, and all are allowed.
+const mayReachPrivate = (d) => d.resourceType === 'mainFrame' || fromLocalPage(d);
+
+// A proxy does its own lookups and its own connecting, so with one in the way
+// neither an address found here nor the one that answered is the site's.
+const isDirect = (ses, url) => ses.resolveProxy(url).then((v) => v === 'DIRECT', () => false);
+
+/* Whether a name answers with a private address, by the session's own
+   resolver, whose answer Chromium's connection then reuses. One that does not
+   resolve is let through to fail by itself. */
+const LOOKUP_MS = 30 * 1000;
+const MAX_LOOKUPS = 500;
+const lookups = new WeakMap(); // session -> Map(host -> { at, isPrivate })
+function answersPrivate(ses, url, host) {
+  if (!lookups.has(ses)) lookups.set(ses, new Map());
+  const known = lookups.get(ses);
+  const had = known.get(host);
+  if (had && Date.now() - had.at < LOOKUP_MS) return had.isPrivate;
+  if (known.size >= MAX_LOOKUPS) known.delete(known.keys().next().value);
+  const entry = { at: Date.now() };
+  entry.isPrivate = isDirect(ses, url)
+    .then((direct) => direct && ses.resolveHost(host).then((r) => r.endpoints.some((e) => isPrivateHost(e.address)), () => false))
+    .then((v) => { entry.isPrivate = v; return v; });
+  known.set(host, entry);
+  return entry.isPrivate;
 }
 
 // "report.pdf", then "report (1).pdf", skipping names a download still in
@@ -121,16 +164,14 @@ function guardSession(ses) {
 
   ses.setPermissionRequestHandler((wc, permission, callback, details = {}) => {
     const pane = paneOf(wc);
-    const ok = permitted(pane, permission, details.isMainFrame !== false);
+    const ok = ALLOWED.has(permission);
     if (!ok && pane) {
       const what = WHAT[permission] || permission;
       pane.note('warning', `Conn blocked ${what} for ${originOf(details.requestingUrl || wc?.getURL?.())}`);
     }
     callback(ok);
   });
-  ses.setPermissionCheckHandler((wc, permission, _origin, details = {}) => (
-    permitted(paneOf(wc), permission, details.isMainFrame !== false)
-  ));
+  ses.setPermissionCheckHandler((_wc, permission) => ALLOWED.has(permission));
 
   ses.on('will-download', (_e, item, wc) => {
     const pane = paneOf(wc);
@@ -149,10 +190,31 @@ function guardSession(ses) {
     });
   });
 
-  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => {
-    if (!blocksPrivate(d)) return cb({});
+  // The answer for a page from outside, once it is known where both ends are.
+  const settle = async (d, isPrivate, cb) => {
+    if (!await isPrivate) return cb({});
+    await noting.get(d.webContents);
+    if (fromLocalPage(d)) return cb({});
     paneOf(d.webContents)?.note('error', `Conn blocked ${originOf(initiatorOf(d))} from reaching private address ${d.url}`);
     cb({ cancel: true });
+  };
+  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => {
+    if (mayReachPrivate(d)) return cb({});
+    const host = hostOf(d.url);
+    const isAddress = net.isIP(host.replace(/^\[|\]$/g, ''));
+    settle(d, isPrivateHost(host) || (!isAddress && answersPrivate(ses, d.url, host)), cb);
+  });
+
+  // The name can answer differently between the lookup and the connection, so
+  // the address that did answer is looked at before the page gets a byte.
+  ses.webRequest.onHeadersReceived((d, cb) => {
+    if (!isPrivateHost(d.ip) || mayReachPrivate(d)) return cb({});
+    settle(d, isDirect(ses, d.url), cb);
+  });
+  ses.webRequest.onResponseStarted((d) => {
+    if (d.resourceType !== 'mainFrame' && d.resourceType !== 'subFrame') return;
+    if (!isPrivateHost(d.ip)) return noteServed(d.webContents, d.url, false);
+    if (d.webContents) noting.set(d.webContents, isDirect(ses, d.url).then((yes) => noteServed(d.webContents, d.url, yes)));
   });
 }
 
@@ -173,4 +235,4 @@ function allowCertificate(ses, url) {
   ses.connCertAllowed.add(u.host);
 }
 
-module.exports = { guardSession, own, paneOf, isPrivateHost, isLocalOrigin, isLoopback, blocksPrivate, certificateAllowed, allowCertificate };
+module.exports = { guardSession, own, paneOf, isPrivateHost, isLocalOrigin, isLoopback, certificateAllowed, allowCertificate };

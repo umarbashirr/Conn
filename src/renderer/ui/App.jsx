@@ -28,6 +28,7 @@ import { TokenInput } from '@/components/token-input';
 import { StarterPrompts } from '@/components/starter-prompts';
 import { TeammateWelcome } from '@/components/teammate-welcome';
 import { NextSteps } from '@/components/next-steps';
+import { TrustStrip } from '@/components/trust-strip';
 import { nextSteps } from '@/lib/next-steps';
 import { fixWords, vocabulary } from '@/lib/speech-fixes';
 import { TokenText } from '@/components/token-text';
@@ -57,7 +58,7 @@ import { BROWSER_FOLD_AT_CALLS, FOLD_AT_CALLS, runs } from '@/lib/runs';
 import { linksOf, turnSources, withoutLinks } from '@/lib/sources';
 import { backgroundJobs, isLive, isShell } from '@/lib/subagents';
 import { parseTestRun } from '@/lib/test-runs';
-import { historyTitle, imageSrc, threadReadTitle, toolImages, toolLabel, toolName, toolRecording, toolSummary, toolText } from '@/lib/tools';
+import { asksEachTime, historyTitle, imageSrc, threadReadTitle, toolImages, toolLabel, toolName, toolRecording, toolSummary, toolText } from '@/lib/tools';
 import { attachPerms, turnEdits } from '@/lib/turns';
 
 import { useAgent } from './useAgent';
@@ -1017,6 +1018,8 @@ export default function App() {
         busy={agent.busy}
         onContinue={() => agent.send(CARRY_ON)} />
 
+      <TrustStrip dir={agent.folderless ? null : agent.project} provider={agent.provider} busy={agent.busy} />
+
       {!messenger && <NextSteps steps={shownSteps} onPick={takeStep} />}
 
       {float ? createPortal(
@@ -1633,7 +1636,7 @@ function PermActionCard({ item, agent, who }) {
       onKeyDown={(e) => {
         const verdict = PERM_KEYS[e.key.toLowerCase()];
         if (!verdict || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-        if (plan && verdict === 'always') return;
+        if (verdict === 'always' && (plan || item.once || asksEachTime(item.tool))) return;
         e.preventDefault();
         decide(verdict);
       }}>
@@ -1653,7 +1656,7 @@ function PermActionCard({ item, agent, who }) {
         ) : (
           <>
             <Button size="sm" className={actionChip(true)} data-perm-allow={item.id} aria-keyshortcuts="y" onClick={() => decide('allow')}>Allow<KeyHint>y</KeyHint></Button>
-            <Button size="sm" variant="outline" className={actionChip(false)} aria-keyshortcuts="a" onClick={() => decide('always')}>Always<KeyHint>a</KeyHint></Button>
+            {!item.once && !asksEachTime(item.tool) && <Button size="sm" variant="outline" className={actionChip(false)} aria-keyshortcuts="a" onClick={() => decide('always')}>Always<KeyHint>a</KeyHint></Button>}
             <Button size="sm" variant="outline" className={actionChip(false)} aria-keyshortcuts="n" onClick={() => decide('deny')}>Deny<KeyHint>n</KeyHint></Button>
           </>
         )}
@@ -2825,6 +2828,7 @@ const Item = memo(function Item({ item, agent, mark, rowShown = false, who }) {
         onKeyDown={(e) => {
           const verdict = PERM_KEYS[e.key.toLowerCase()];
           if (!verdict || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+          if (verdict === 'always' && (item.once || asksEachTime(item.tool))) return;
           e.preventDefault();
           onDecide(item.id, verdict);
         }}
@@ -2861,7 +2865,7 @@ const Item = memo(function Item({ item, agent, mark, rowShown = false, who }) {
               focus-visible ring after a mouse click, and a click on it
               answers the card anyway. */}
           <Button size="sm" className={cn(chipClass(true), 'focus:ring-2 focus:ring-ring/35')} data-perm-allow={item.id} aria-label="Allow" aria-keyshortcuts="y" onClick={() => onDecide(item.id, 'allow')}>Allow<KeyHint>y</KeyHint></Button>
-          <Button size="sm" variant="outline" className={chipClass(false)} aria-label="Always" aria-keyshortcuts="a" onClick={() => onDecide(item.id, 'always')}>Always<KeyHint>a</KeyHint></Button>
+          {!item.once && !asksEachTime(item.tool) && <Button size="sm" variant="outline" className={chipClass(false)} aria-label="Always" aria-keyshortcuts="a" onClick={() => onDecide(item.id, 'always')}>Always<KeyHint>a</KeyHint></Button>}
           <Button size="sm" variant="outline" className={chipClass(false)} aria-label="Deny" aria-keyshortcuts="n" onClick={() => onDecide(item.id, 'deny')}>Deny<KeyHint>n</KeyHint></Button>
         </div>
       </div>

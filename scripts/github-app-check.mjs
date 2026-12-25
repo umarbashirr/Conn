@@ -241,12 +241,12 @@ async function checkMcpAccess(t, { app, kind, option, env }) {
   } });
   await bridge.start();
   t.after(() => bridge.stop());
-  const headers = { 'content-type': 'application/json', 'x-conn-chat': 'ada-chat', 'x-conn-token': bridge.token, 'x-conn-report': '1' };
+  const headers = { 'content-type': 'application/json', 'x-conn-chat': 'ada-chat', 'x-conn-chat-key': bridge.env('ada-chat').CONN_CHAT_KEY, 'x-conn-token': bridge.token, 'x-conn-report': '1' };
   const invoke = (extra) => fetch(`${bridge.url}/tool/${toolName}`, {
     method: 'POST', headers: { ...headers, ...extra }, body: JSON.stringify({ kind }),
   });
   assert.equal((await invoke({})).ok, false);
-  assert.equal((await invoke({ [header]: cap, 'x-conn-chat': 'other-chat' })).ok, false);
+  assert.equal((await invoke({ [header]: cap, 'x-conn-chat': 'other-chat', 'x-conn-chat-key': bridge.env('other-chat').CONN_CHAT_KEY })).ok, false);
   assert.deepEqual(await (await invoke({ [header]: cap })).json(), { ok: true, result: 'allowed' });
 
   async function clientFor(capability) {
@@ -256,9 +256,7 @@ async function checkMcpAccess(t, { app, kind, option, env }) {
       args: [fileURLToPath(new URL('../mcp/server.js', import.meta.url))],
       env: {
         ...process.env,
-        CONN_BRIDGE_URL: bridge.url,
-        CONN_TOKEN: bridge.token,
-        CONN_CHAT: 'ada-chat',
+        ...bridge.env('ada-chat'),
         [env]: capability,
       },
     });

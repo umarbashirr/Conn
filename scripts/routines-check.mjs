@@ -237,6 +237,11 @@ await check('autostart-entry', () => {
   const cmd = launchCommand({ appPath: '/app', execPath: '/opt/conn/conn', appImage: '', argv: ['conn', '--no-sandbox'], defaultApp: false });
   assert.equal(cmd, '"/opt/conn/conn" --no-sandbox --background');
   assert.match(desktopEntry(cmd), /^Exec="\/opt\/conn\/conn" --no-sandbox --background$/m);
+  // Installed: the wrapper beside the binary decides about the sandbox itself.
+  const dir = fs.mkdtempSync(path.join(home, 'installed-'));
+  fs.writeFileSync(path.join(dir, 'conn'), '');
+  const wrapped = launchCommand({ execPath: path.join(dir, 'conn.real'), appImage: '', argv: ['conn', '--no-sandbox'], defaultApp: false });
+  assert.equal(wrapped, `"${path.join(dir, 'conn')}" --background`);
   assert.equal(autostartFile({ XDG_CONFIG_HOME: '/x/cfg' }), '/x/cfg/autostart/conn.desktop');
 });
 

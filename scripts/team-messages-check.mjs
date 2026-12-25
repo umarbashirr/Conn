@@ -236,7 +236,8 @@ const TEAM = [
 
 /* A stand-in for the window: each teammate has one chat, `chat-<name>`, a
    message is queued there, and the test plays its turns. */
-function world({ messaging = true, perHour = 30, file = path.join(home, `ledger-${Math.random().toString(16).slice(2)}.json`), modes = {} } = {}) {
+function world({ messaging = true, perHour = 30, file = path.join(home, `ledger-${Math.random().toString(16).slice(2)}.json`), modes = {}, say = true } = {}) {
+  const cards = [];
   const settings = { messaging, perHour };
   const delivered = [];
   const events = [];
@@ -254,9 +255,11 @@ function world({ messaging = true, perHour = 30, file = path.join(home, `ledger-
     file,
     teammateOf: (chat) => TEAM.find((t) => chatOf(t.id) === chat) || null,
     modeOf: (chat) => modes[chat] || 'ask',
+    receivesIn: (mate) => modes[chatOf(mate.id)] || 'ask',
+    confirm: async (card) => { cards.push(card); return typeof say === 'function' ? say(settings) : say; },
     emit: (event, payload) => events.push({ event, payload }),
   });
-  return { tm, delivered, events, settings, file };
+  return { tm, delivered, events, settings, file, cards };
 }
 const lastId = (w) => w.delivered.at(-1).team.id;
 const entry = (w, id) => w.tm.ledger().find((e) => e.id === id);
@@ -300,6 +303,54 @@ await check('refusals-before-anything-is-sent', async () => {
   w.settings.messaging = false;
   assert.equal((await w.tm.send({ chat: 'chat-milo', args: { to: 'Ada', text: 'hi' } })).text, 'Not sent: messages between teammates are off in Conn\'s settings.');
   assert.equal(w.delivered.length, 0);
+});
+
+await check('a-freer-teammate-is-the-persons-to-allow', async () => {
+  // Who sends, who receives, and whether the person is asked.
+  for (const [own, theirs, asks] of [['ask', 'auto', 1], ['ask', 'bypass', 1], ['auto', 'bypass', 1], ['ask', 'ask', 0], ['ask', 'plan', 0], ['auto', 'auto', 0], ['auto', 'ask', 0], ['bypass', 'bypass', 0]]) {
+    const modes = { 'chat-milo': own, 'chat-ada': theirs };
+    const no = world({ modes, say: false });
+    no.tm.started({ chat: 'chat-milo' });
+    const res = await no.tm.send({ chat: 'chat-milo', args: { to: 'Ada', text: 'Run the deploy' } });
+    assert.equal(no.cards.length, asks, `${own} to ${theirs}`);
+    assert.equal(no.delivered.length, asks ? 0 : 1, `${own} to ${theirs}`);
+    if (!asks) continue;
+    assert.match(res.text, /^Not sent: the person did not allow this message to Ada\./);
+    assert.deepEqual(no.cards[0], { chat: 'chat-milo', from: 'Milo', to: 'Ada', mode: theirs, own, text: 'Run the deploy' });
+    const yes = world({ modes });
+    yes.tm.started({ chat: 'chat-milo' });
+    assert.ok(!(await yes.tm.send({ chat: 'chat-milo', args: { to: 'Ada', text: 'Run the deploy' } })).isError);
+    assert.equal(yes.delivered.length, 1);
+  }
+});
+
+await check('a-terminal-counts-as-ask', async () => {
+  const no = world({ modes: { 'chat-ada': 'auto' }, say: false });
+  assert.match((await no.tm.send({ args: { to: 'Ada', text: 'x' } })).text, /^Not sent: the person did not allow/);
+  assert.deepEqual([no.cards.length, no.cards[0].from, no.cards[0].chat, no.delivered.length], [1, null, null, 0]);
+});
+
+await check('a-routine-is-refused-a-freer-teammate-with-a-reason', async () => {
+  const w = world({ modes: { 'chat-ada': 'bypass' } });
+  w.tm.started({ chat: 'chat-milo', routine: 'run_1' });
+  assert.match((await w.tm.send({ chat: 'chat-milo', args: { to: 'Ada', text: 'x' } })).text, /^Not sent: Ada works in Full bypass, which is freer than your Ask, and a routine started this/);
+  assert.equal(w.cards.length, 0);
+  // Handed on, it is still the routine's.
+  const id = T.idOf((await w.tm.send({ chat: 'chat-milo', args: { to: 'Dex', text: 'y' } })).text);
+  w.tm.started({ chat: 'chat-dex', team: { id } });
+  assert.match((await w.tm.send({ chat: 'chat-dex', args: { to: 'Ada', text: 'x' } })).text, /a routine started this/);
+  assert.equal(w.delivered.length, 1);
+});
+
+await check('the-rails-hold-across-the-wait-for-an-answer', async () => {
+  const off = world({ modes: { 'chat-ada': 'auto' }, say: (s) => { s.messaging = false; return true; } });
+  assert.match((await off.tm.send({ chat: 'chat-milo', args: { to: 'Ada', text: 'x' } })).text, /are off/);
+  assert.equal(off.delivered.length, 0);
+  const twice = world({ modes: { 'chat-ada': 'auto' } });
+  twice.tm.started({ chat: 'chat-milo' });
+  const both = await Promise.all([1, 2].map(() => twice.tm.send({ chat: 'chat-milo', args: { to: 'Ada', text: 'x' } })));
+  assert.equal(both.filter((r) => r.isError).length, 1, 'the same message, asked about twice at once, goes once');
+  assert.equal(twice.delivered.length, 1);
 });
 
 await check('a-reply-waits-for-work-handed-on', async () => {

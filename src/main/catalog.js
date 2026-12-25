@@ -565,4 +565,11 @@ class Catalog {
   }
 }
 
-module.exports = { Catalog, frontmatter, scanSkills, scanMcp };
+// The servers the person added for one folder, which the CLI keeps in their own
+// ~/.claude.json and not in the folder.
+function ownLocalServers(dir) {
+  const { preview, ...rest } = readJson(CLAUDE_JSON)?.projects?.[dir]?.mcpServers || {};
+  return rest;
+}
+
+module.exports = { Catalog, ownLocalServers, frontmatter, scanSkills, scanMcp };

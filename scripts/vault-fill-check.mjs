@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const { createVault } = require('../src/main/vault.js');
 const kinds = require('../src/shared/vault-kinds.js');
 const { loginsFrom, parseCsv } = require('../src/main/vault-import.js');
+const { askBeforeFill, refuseFill } = require('../src/main/vault-rules.js');
 const { createOnePassword } = require('../src/main/onepassword.js');
 const shellEnv = require('../src/main/shell-env.js');
 
@@ -131,6 +132,21 @@ try {
     assert.equal((await op.status()).connected, false);
     assert.ok(!vault.list().entries.some((e) => e.app === '1password'), 'disconnecting deletes the token');
     pass('1Password connects with a token kept in the vault, lists logins per teammate and reads one on demand');
+  }
+  {
+    const at = (site, granted = false) => ({ host: kinds.hostOf(site), sites: [site], granted });
+    const contact = { name: 'Home', kind: 'contact', meta: {} };
+    const login = { name: 'Shop', kind: 'login', meta: { site: 'https://shop.example' } };
+    const card = { name: 'Visa', kind: 'card', meta: { brand: 'Visa', last4: '4242' } };
+    assert.match(askBeforeFill(contact, at('https://any.example')), /contact details \(Home\) on any\.example/);
+    assert.match(askBeforeFill(card, at('https://any.example')), /ending 4242/);
+    assert.match(askBeforeFill(login, at('https://sh0p.example')), /lookalike/);
+    assert.equal(askBeforeFill(login, at('https://shop.example')), null, 'a login on its own site fills with no card');
+    for (const item of [contact, card, login]) assert.equal(askBeforeFill(item, at('https://any.example', true)), null, 'Always is remembered');
+    assert.match(askBeforeFill({ ...login, source: '1password' }, at('https://shop.example', true)), /1Password/);
+    assert.match(refuseFill('plan'), /only looks/);
+    for (const mode of ['ask', 'auto', 'bypass']) assert.equal(refuseFill(mode), null);
+    pass('contact details are asked about like a card, and nothing is filled in Plan');
   }
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

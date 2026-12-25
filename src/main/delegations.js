@@ -70,14 +70,10 @@ function titleOf(args) {
 
 /* The agent, model and mode a piece of work runs on. `set` is what the person
    set up: the project's own choice, else the teammate's. The bot may name any
-   installed agent and a model that agent lists. For the mode, work the person
-   asked for in their own message (`origin` 'person') may run in any mode the
-   person could pick in the composer themselves, bypass included: the bot is
-   passing on their instruction. Work a routine or another teammate set going
-   stays capped at `set.cap`, the mode the person set for the project or the
-   teammate (auto when they set none), and never bypass unless they set it.
-   `runs` names the choice back to the bot when it made one. */
-function runOf({ args, set, provider, project, models, labelOf, agents = () => [], origin = 'person' }) {
+   installed agent, a model that agent lists and any mode: what a freer mode
+   takes is `start`'s to say. `runs` names the choice back to the bot when it
+   made one. */
+function runOf({ args, set, provider, models, labelOf, agents = () => [] }) {
   const run = { provider, model: set.model, mode: set.mode, runs: [] };
   const wantAgent = typeof args.agent === 'string' ? args.agent.trim().toLowerCase() : '';
   if (wantAgent && wantAgent !== provider) {
@@ -110,10 +106,6 @@ function runOf({ args, set, provider, project, models, labelOf, agents = () => [
   const wantMode = typeof args.mode === 'string' ? args.mode.trim().toLowerCase() : '';
   if (wantMode) {
     if (!W.WORK_MODES.includes(wantMode)) return { error: W.REFUSE.mode(args.mode) };
-    if (origin !== 'person') {
-      const most = Object.hasOwn(W.MODE_RANK, set.cap) ? set.cap : 'auto';
-      if (W.MODE_RANK[wantMode] > W.MODE_RANK[most]) return { error: W.REFUSE.modeAbove(wantMode, most, project.name, origin) };
-    }
     run.mode = wantMode;
     run.runs.push(`${wantMode} mode`);
   }
@@ -139,6 +131,8 @@ function createDelegations({
   models = () => [], labelOf = (id) => id,
   // Every agent Conn knows, each with `installed`, as create_teammate reads.
   agents = () => [],
+  // Asks the person about work freer than its chat, with a card in that chat.
+  confirm = async () => false,
 } = {}) {
   let ledger = readLedger(file, now());
   const touched = new Set();
@@ -300,6 +294,17 @@ function createDelegations({
 
   function refuse(text) { return { text, isError: true }; }
 
+  /* Work in a freer mode than the chat asking for it, or than the person set
+     its project to, is theirs to allow each time: whose words the bot is
+     passing on cannot be told from here. The refusal, or null to go ahead. */
+  async function mayRun({ chat, mode, project, title, task }) {
+    const above = (than) => W.MODE_RANK[mode] > (W.MODE_RANK[than] ?? W.MODE_RANK.ask);
+    if (!above(modeOf(chat)) && !(project.mode && above(project.mode))) return null;
+    if (originOf(chat)?.routine) return W.REFUSE.unattended(mode, project.name);
+    const ok = await confirm({ chat, mode, project: project.name, title, task });
+    return ok ? null : W.REFUSE.declined(mode, project.name);
+  }
+
   function personal(chat) {
     const mate = chat ? teammateOf(chat) : null;
     return mate;
@@ -330,6 +335,10 @@ function createDelegations({
         const project = W.matchProject(mine, e.project.name) || mine.find((p) => p.dir === e.project.dir);
         if (!project) return refuse(W.REFUSE.unknown(e.project.name, mine));
         if ((e.followUps || 0) >= W.LIMITS.followUps) return refuse(W.REFUSE.followUps(e.followUps));
+        // The person may have moved the session to another mode since.
+        const live = modeOf(e.chat);
+        const no = await mayRun({ chat, project, title: e.title, task, mode: W.MODE_RANK[e.mode] >= W.MODE_RANK[live] ? e.mode : live });
+        if (no) return refuse(no.replace(W.NOT_STARTED, W.NOT_SENT));
         e.followUps = (e.followUps || 0) + 1;
         e.from = { chat, session: sessionOf(chat) };
         const res = await deliver(e, taskText(e, task), { follow: true });
@@ -350,18 +359,18 @@ function createDelegations({
       const run = runOf({
         args,
         provider,
-        project,
         models,
         labelOf,
         agents,
-        origin,
         set: {
           model: project.model || (project.provider && project.provider !== mate.provider ? '' : mate.model || ''),
           mode: project.mode || modeOf(chat) || mate.mode || 'ask',
-          cap: project.mode || mate.mode || 'auto',
         },
       });
       if (run.error) return refuse(run.error);
+      // Nobody is there to allow the project's own freer mode, so the work a
+      // routine starts runs in the chat's.
+      if (o.routine && !args.mode && W.MODE_RANK[run.mode] > W.MODE_RANK[modeOf(chat)]) run.mode = modeOf(chat);
 
       const t = now();
       const hour = ledger.filter((e) => e.teammate === mate.id && e.at > t - HOUR && e.state !== 'removed').sort((a, b) => a.at - b.at);
@@ -369,6 +378,8 @@ function createDelegations({
         const frees = hour[hour.length - lim.perHour];
         return refuse(W.REFUSE.hour(lim.perHour, frees ? hhmm(frees.at + HOUR) : ''));
       }
+      const no = await mayRun({ chat, mode: run.mode, project, title: titleOf(args), task });
+      if (no) return refuse(no);
 
       const e = {
         id: newId(),

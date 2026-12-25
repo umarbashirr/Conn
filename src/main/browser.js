@@ -1,5 +1,5 @@
 'use strict';
-const { WebContentsView, nativeImage, app, net, webContents } = require('electron');
+const { WebContentsView, nativeImage, app, net, webContents, MessageChannelMain } = require('electron');
 const { EventEmitter } = require('events');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -75,7 +75,11 @@ function disguiseGoogleSignInPage(wc, userAgent = () => '') {
   });
 }
 
-const PANE_PREFS = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
+// The preload is the helper the tools talk to, and frames need theirs too.
+const PANE_PREFS = {
+  sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true,
+  preload: path.join(__dirname, 'page-script.js'), nodeIntegrationInSubFrames: true,
+};
 
 // Where a pane keeps its cookies, by the Keep cookies setting: one store per
 // folder on disk (the default), one on disk every folder shares, or one per
@@ -109,11 +113,26 @@ const within = (promise, ms, what) => {
   return Promise.race([promise, new Promise((_r, rej) => { timer = setTimeout(() => rej(new Error(what)), ms); })]).finally(() => clearTimeout(timer));
 };
 
-const PAGE_SCRIPT = fs.readFileSync(path.join(__dirname, 'page-script.js'), 'utf8');
+/* One method of the helper in `frame`'s document (page-script.js), answered
+   on a port only that document's helper holds. */
+function askPage(frame, { method, args, seed, prefix }) {
+  return new Promise((resolve, reject) => {
+    const { port1, port2 } = new MessageChannelMain();
+    port1.on('message', ({ data }) => { resolve(data); port1.close(); });
+    port1.on('close', () => reject(new Error('the page went away before it answered')));
+    port1.start();
+    frame.postMessage('conn:page', { method, args, seed, prefix }, [port2]);
+  });
+}
+
 const RING = 300;
 // In-flight requests only. A page that polls (an HMR socket, a dashboard) would
 // otherwise leave one entry here per request for as long as the window is open.
 const MAX_INFLIGHT = 500;
+// A press opens one window, within the time Chromium lets a page act on it,
+// and a tab has a few at most: a sign-in window and its helpers.
+const GESTURE_MS = 5000;
+const MAX_POPUPS = 4;
 // Every screenshot the agent takes lands on disk and nothing ever collected
 // them. Keep a working set; the agent only ever looks at the recent ones.
 const MAX_SHOTS = 60;
@@ -164,6 +183,7 @@ class BrowserPane extends EventEmitter {
     this.win = win;
     this.searchEngine = searchEngine || (() => undefined);
     this.popups = new Set();
+    this.pressedAt = 0;             // when a person or an agent last pressed something in the page
     this.project = project || '';
     this.partition = partitionFor(this.project, cookieMode);
     this.console = [];
@@ -188,6 +208,8 @@ class BrowserPane extends EventEmitter {
     this.refBase = 0;               // the highest ref any of this tab's documents handed out
     this.frameRefs = new Map();     // and the same for each frame from another site, by its id
     this.docs = 0;                  // counts documents, so a snapshot is only compared within one
+    this.scripted = null;           // the document an agent's script last ran in
+    this.scriptedPopups = new WeakSet(); // and the windows one may have reached
     this.readers = new Map();       // reader -> the snapshot it was last given whole
     this.guard = new SecretGuard(); // what the vault put in this tab's pages
     this.shotDir = ensurePrivateDir('conn-shots');
@@ -343,10 +365,18 @@ class BrowserPane extends EventEmitter {
      the rest report back through window.opener, so it has to be a real window
      that keeps its opener. That holds for a popup's own popups too, so a 2FA
      helper opened from the sign-in window does not replace it. Plain
-     target=_blank links open in the pane rather than in a detached window. */
-  #guardOpens(wc) {
+     target=_blank links open in the pane rather than in a detached window.
+     Either takes a press in the page first, and one press opens one. */
+  #guardOpens(wc, scripted = () => this.scripted === this.docs) {
+    wc.ipc.on('conn:gesture', () => { this.pressedAt = Date.now(); });
     wc.setWindowOpenHandler(({ url, disposition }) => {
       if (!isAllowedUrl(url)) return { action: 'deny' };
+      const pressed = Date.now() - this.pressedAt < GESTURE_MS;
+      this.pressedAt = 0;
+      if (!pressed || this.popups.size >= MAX_POPUPS) {
+        this.note('warning', `Conn blocked a window this page opened (${url}): ${pressed ? `it has ${MAX_POPUPS} open already` : 'nobody clicked for it'}`);
+        return { action: 'deny' };
+      }
       if (disposition === 'new-window') {
         return {
           action: 'allow',
@@ -367,11 +397,12 @@ class BrowserPane extends EventEmitter {
       if (isGoogleSignIn(url)) child.webContents.setUserAgent(firefoxUserAgent());
       // A sign-in window belongs to its pane and goes when the pane does.
       this.popups.add(child);
+      if (scripted()) this.scriptedPopups.add(child);
       paneSession.own(child.webContents, this);
       child.once('closed', () => { this.popups.delete(child); this.#touch(); });
       disguiseGoogleSignInPage(child.webContents);
       child.webContents.on('will-navigate', (e, url) => { if (!isAllowedUrl(url)) e.preventDefault(); });
-      this.#guardOpens(child.webContents);
+      this.#guardOpens(child.webContents, () => this.scriptedPopups.has(child));
     });
   }
 
@@ -458,29 +489,27 @@ class BrowserPane extends EventEmitter {
     return this.navigate(url);
   }
 
-  // A new document numbers its refs on from refBase; one that has the helper
-  // already ignores the seed.
-  async #inject() {
-    try { await this.wc.executeJavaScript(`window.__connRefSeed = ${this.refBase};\n${PAGE_SCRIPT}`, true); } catch { /* page may be gone */ }
+  // As executeJavaScript does: a page on its way in is waited for.
+  async #loaded() {
+    const { wc } = this;
+    if (!wc.getURL() || wc.isLoadingMainFrame()) await new Promise((r) => wc.once('did-stop-loading', r));
   }
 
-  // executeJavaScript reports every throw as "Script failed to execute", which
-  // tells the agent nothing. Catch inside the page and carry the message out.
-  // Every call also brings back the page's ref count, so the next document
-  // starts past every ref this one handed out.
-  async #js(expr) {
-    await this.#inject();
-    const refs = 'window.__conn && window.__conn.refs && window.__conn.refs()';
-    const wrapped = `(async () => { try { return { v: await (${expr}), c: ${refs} }; } catch (e) { return { e: String(e && e.message || e), c: ${refs} }; } })()`;
-    const r = await this.wc.executeJavaScript(wrapped, true);
-    if (r && r.c > this.refBase) this.refBase = r.c;
-    if (r && r.e) throw new Error(r.e);
-    return r ? r.v : r;
+  // The helper starts on its first call in a document, numbering its refs on
+  // from refBase, and watches the page for settle() from then.
+  #inject() { return this.#js('refs').catch(() => {}); } // the page may be gone
+
+  async #js(method, ...args) {
+    await this.#loaded();
+    const r = await askPage(this.wc.mainFrame, { method, args, seed: this.refBase, prefix: '' });
+    if (r.c > this.refBase) this.refBase = r.c;
+    if (r.e) throw new Error(r.e);
+    return r.v;
   }
 
   // --- frames from other sites ---------------------------------------------
-  // The page's script cannot see into one, but main can run the same helper
-  // inside it. Its refs start with the frame's id, which says where to run.
+  // The page's helper cannot see into one, but it has a helper of its own. Its
+  // refs start with the frame's id, which says whom to ask.
 
   #frameOf(target) {
     const id = Number(FRAME_REF.exec(String(target ?? ''))?.[1]);
@@ -490,22 +519,18 @@ class BrowserPane extends EventEmitter {
     return frame;
   }
 
-  async #frameJs(frame, expr, wait = FRAME_WAIT_MS) {
+  async #frameJs(frame, method, args = [], wait = FRAME_WAIT_MS) {
     const id = frame.frameTreeNodeId;
-    const run = (async () => {
-      await frame.executeJavaScript(`window.__connRefPrefix = 'f${id}';\nwindow.__connRefSeed = ${this.frameRefs.get(id) || 0};\n${PAGE_SCRIPT}`, true);
-      return frame.executeJavaScript(`(async () => { try { return { v: await (${expr}), c: window.__conn.refs() }; } catch (e) { return { e: String(e && e.message || e), c: window.__conn.refs() }; } })()`, true);
-    })();
-    const r = await within(run, wait, 'the frame did not answer');
-    if (r?.c > (this.frameRefs.get(id) || 0)) this.frameRefs.set(id, r.c);
-    if (r?.e) throw new Error(r.e);
-    return r?.v;
+    const r = await within(askPage(frame, { method, args, seed: this.frameRefs.get(id) || 0, prefix: `f${id}` }), wait, 'the frame did not answer');
+    if (r.c > (this.frameRefs.get(id) || 0)) this.frameRefs.set(id, r.c);
+    if (r.e) throw new Error(r.e);
+    return r.v;
   }
 
-  // Runs in whichever document a target is in.
-  #jsAt(target, expr) {
+  // Asks whichever document a target is in.
+  #jsAt(target, method, ...args) {
     const frame = this.#frameOf(target);
-    return frame ? this.#frameJs(frame, expr, 5000) : this.#js(expr);
+    return frame ? this.#frameJs(frame, method, args, 5000) : this.#js(method, ...args);
   }
 
   // The frame at `path`, indexes down from `from`, as the helper counts them.
@@ -527,8 +552,7 @@ class BrowserPane extends EventEmitter {
     let y = 0;
     for (let f = frame; f.parent; f = f.parent) {
       const index = f.parent.frames.findIndex((k) => k.frameTreeNodeId === f.frameTreeNodeId);
-      const expr = `window.__conn.framePlace([${index}], ${!!show})`;
-      const at = await (f.parent.parent ? this.#frameJs(f.parent, expr) : this.#js(expr));
+      const at = await (f.parent.parent ? this.#frameJs(f.parent, 'framePlace', [[index], !!show]) : this.#js('framePlace', [index], !!show));
       x += at.x;
       y += at.y;
     }
@@ -537,7 +561,7 @@ class BrowserPane extends EventEmitter {
 
   // A target's box in the page's viewport, whichever document it is in.
   async #pointOf(target, show) {
-    const p = await this.#jsAt(target, `window.__conn.point(${JSON.stringify(target)}${show ? `, ${JSON.stringify(show)}` : ''})`);
+    const p = await this.#jsAt(target, 'point', target, show);
     const frame = this.#frameOf(target);
     if (!frame) return p;
     const o = await this.#frameOffset(frame, true);
@@ -551,7 +575,7 @@ class BrowserPane extends EventEmitter {
       const frame = this.#frameAt(from, f.path);
       if (!frame) return [];
       try {
-        const sub = await this.#frameJs(frame, read(f.depth));
+        const sub = await this.#frameJs(frame, ...read(f.depth));
         const lines = await this.#withFrames(frame, sub, read, level + 1);
         return sub.cut ? [...lines, `${'  '.repeat(f.depth)}… more in this frame`] : lines;
       } catch { return []; }
@@ -564,21 +588,47 @@ class BrowserPane extends EventEmitter {
   // --- what the vault filled ------------------------------------------------
 
   // The site whose form a target is in, a payment frame's own and not the
-  // page's, and whether it is a password field: { origin, password }.
-  fieldInfo(target) { return this.#jsAt(target, `window.__conn.fieldInfo(${JSON.stringify(target)})`); }
+  // page's, and whether it is a password field: { origin, password }. The site
+  // is Chromium's answer about the frame, never anything the page said.
+  async fieldInfo(target) {
+    this.#unscripted();
+    const info = await this.#jsAt(target, 'fieldInfo', target);
+    return { ...info, origin: (this.#frameOf(target) || this.wc.mainFrame).origin };
+  }
 
-  // `label` is what the agent sees wherever the value would have shown.
-  async fillSecret(target, value, { label, field }) {
+  // `label` is what the agent sees wherever the value would have shown, and
+  // `origin` the site it may go to.
+  async fillSecret(target, value, { label, field, origin }) {
+    this.#unscripted();
     // Guarded first: a page may show the value the moment it has it.
     this.guard.add(label, field, value);
-    await this.#jsAt(target, `window.__conn.fillSecret(${JSON.stringify(target)}, ${JSON.stringify(value)})`);
+    await this.#jsAt(target, 'fillSecret', target, value, origin);
   }
 
   // A code split one character to a box moves on by itself as it is typed.
-  async typeSecret(target, value, { label, field }) {
+  async typeSecret(target, value, { label, field, origin }) {
+    this.#unscripted();
     this.guard.add(label, field, value);
-    await this.#jsAt(target, `window.__conn.markSecret(${JSON.stringify(target)})`);
-    await this.type(value, { target, delay: 40 });
+    await this.#jsAt(target, 'markSecret', target, origin);
+    // A page can move the keyboard while it is typed, out of a frame's boxes
+    // and into its own.
+    const still = async () => {
+      let there = await this.#jsAt(target, 'typingSecret');
+      for (let f = this.#frameOf(target); there && f?.parent; f = f.parent) {
+        const index = f.parent.frames.findIndex((k) => k.frameTreeNodeId === f.frameTreeNodeId);
+        there = await (f.parent.parent ? this.#frameJs(f.parent, 'activeFrame') : this.#js('activeFrame')) === index;
+      }
+      if (!there) throw new Error('the page moved the keyboard away, so the code was not finished');
+    };
+    await this.type(value, { target, delay: 40, still });
+  }
+
+  /* A script the agent ran can wait in the page for a value and hand it back
+     in a form scrub() does not know. One goes with its document, but in a
+     window the page opened it outlives a reload and can still reach in here. */
+  #unscripted() {
+    if (this.scripted === this.docs) throw new Error('A script ran on this page, and it could read what the vault puts in. Reload the page, then fill it before running any script on it.');
+    if ([...this.popups].some((w) => this.scriptedPopups.has(w))) throw new Error('A script ran on a page that has another window open, and it could read what the vault puts in. Ask the person to close that window, then reload the page.');
   }
 
   /* Before a tool runs on a page the vault filled. The page is asked whether
@@ -588,11 +638,10 @@ class BrowserPane extends EventEmitter {
     if (!this.guard.holding) return;
     const why = this.guard.refuses(tool, args);
     if (!why && tool !== 'screenshot') return;
-    const expr = `window.__conn.holds(${JSON.stringify(this.guard.values)})`;
     let held = false;
     let shown = false;
     try {
-      const all = await Promise.all([this.#js(expr), ...this.#otherFrames().map((f) => this.#frameJs(f, expr))]);
+      const all = await Promise.all([this.#js('holds', this.guard.values), ...this.#otherFrames().map((f) => this.#frameJs(f, 'holds', [this.guard.values]))]);
       held = all.some((r) => r?.held);
       shown = all.some((r) => r?.shown);
     } catch { held = shown = true; } // a page that will not say is taken to
@@ -873,7 +922,7 @@ class BrowserPane extends EventEmitter {
       await Promise.race([drawn, sleep(COVER_MS)]);
       return await fn();
     } finally {
-      await Promise.race([this.#js(TWO_FRAMES).catch(() => {}), sleep(COVER_MS)]);
+      await Promise.race([this.#js('twoFrames').catch(() => {}), sleep(COVER_MS)]);
       this.cover = null;
       try { parent.removeChildView(cover); } catch { /* window already gone */ }
       if (!wc.isDestroyed()) wc.close();
@@ -1027,9 +1076,8 @@ class BrowserPane extends EventEmitter {
   async find(query, max = 20) {
     await this.#settled();
     const cap = Math.max(1, Math.floor(Number(max) || 20));
-    const q = JSON.stringify(String(query ?? ''));
-    const read = () => `window.__conn.hits(${q}, ${cap})`;
-    const part = await this.#js(read());
+    const read = () => ['hits', [String(query ?? ''), cap]];
+    const part = await this.#js('hits', String(query ?? ''), cap);
     const lines = await this.#withFrames(this.wc.mainFrame, part, read);
     if (!lines.length) return `no element matches ${JSON.stringify(query)}`;
     const shown = lines.slice(0, cap);
@@ -1043,8 +1091,8 @@ class BrowserPane extends EventEmitter {
   async snapshot({ max, reader = null, full = false } = {}) {
     await this.#settled();
     const cap = Number(max) || 600;
-    const part = await this.#js(`window.__conn.outline(${JSON.stringify({ max: cap })})`);
-    const all = await this.#withFrames(this.wc.mainFrame, part, (depth) => `window.__conn.outline(${JSON.stringify({ max: Math.min(cap, FRAME_LINES), depth })})`);
+    const part = await this.#js('outline', { max: cap });
+    const all = await this.#withFrames(this.wc.mainFrame, part, (depth) => ['outline', [{ max: Math.min(cap, FRAME_LINES), depth }]]);
     const lines = all.slice(0, cap);
     const cutShort = part.cut || all.length > cap;
     const head = part.head.join('\n');
@@ -1069,7 +1117,7 @@ class BrowserPane extends EventEmitter {
     if (!this.debuggerAttached) throw new Error('files cannot be added while DevTools is open on this tab');
     const mark = `conn-${crypto.randomUUID()}`;
     // By ref the button may be what the page shows and the input hidden beside it.
-    await this.#js(`window.__conn.fileField(${JSON.stringify(target)}, ${JSON.stringify(mark)})`);
+    await this.#js('fileField', target, mark);
     const { result } = await this.wc.debugger.sendCommand('Runtime.evaluate', {
       expression: `(() => { const look = (d) => { const e = d.querySelector('[data-conn-file="${mark}"]'); if (e) return e; for (const f of d.querySelectorAll('iframe')) { try { const h = f.contentDocument && look(f.contentDocument); if (h) return h; } catch {} } return null; }; return look(document); })()`,
     });
@@ -1077,7 +1125,7 @@ class BrowserPane extends EventEmitter {
       if (!result?.objectId) throw new Error('that file field is gone from the page, take a fresh snapshot');
       await this.wc.debugger.sendCommand('DOM.setFileInputFiles', { files, objectId: result.objectId });
     } finally {
-      await this.#js(`window.__conn.fileDone(${JSON.stringify(mark)})`).catch(() => {});
+      await this.#js('fileDone', mark).catch(() => {});
       if (result?.objectId) this.wc.debugger.sendCommand('Runtime.releaseObject', { objectId: result.objectId }).catch(() => {});
     }
     return { ok: true, uploaded: files.map((f) => path.basename(f)) };
@@ -1087,18 +1135,13 @@ class BrowserPane extends EventEmitter {
   // (READ in shared/browser-tools.js), and a cut says how much there was.
   async text(max) {
     const cap = Number(max) || 20000;
-    const t = await this.#js('window.__conn.text()');
+    const t = await this.#js('text');
     return t.length > cap ? `${cut(t, cap)}\n… truncated at ${cap} of ${t.length} characters; pass max for more` : t;
   }
 
   async html(max) {
     const cap = Number(max) || 200000;
-    // Without Conn's own pointer, whose reset style alone runs to 5,000
-    // characters and is not the page's. The copy is made in a document of its
-    // own, which loads nothing: a copy made in the page fetches its images again.
-    const h = await this.#js(`(() => { const d = document.implementation.createHTMLDocument('').importNode(document.documentElement, true);
-      d.querySelectorAll('#__conn-cursor, [data-conn-ripple]').forEach((n) => n.remove());
-      return d.outerHTML; })()`);
+    const h = await this.#js('html');
     return h.length > cap ? `${cut(h, cap)}\n<!-- truncated at ${cap} of ${h.length} characters; pass max for more -->` : h;
   }
 
@@ -1149,7 +1192,7 @@ class BrowserPane extends EventEmitter {
         await send('mouseMoved', x, y, 1);
         await sleep(16);
       }
-      await this.#js(`window.__conn.cursor(${b.x}, ${b.y}, "click")`).catch(() => {});
+      await this.#js('cursor', b.x, b.y, 'click').catch(() => {});
       await send('mouseReleased', b.x, b.y, 0);
       } finally {
         if (cast) {
@@ -1181,7 +1224,7 @@ class BrowserPane extends EventEmitter {
       const x = Math.round(Number(at.x));
       const y = Math.round(Number(at.y));
       if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('a point needs numeric x and y');
-      if (show) await this.#js(`window.__conn.cursor(${x}, ${y}, ${JSON.stringify(show)})`).catch(() => {});
+      if (show) await this.#js('cursor', x, y, show).catch(() => {});
       return { x, y };
     }
     const p = await this.#pointOf(at, show);
@@ -1194,7 +1237,7 @@ class BrowserPane extends EventEmitter {
      what is left of its own wait, so the two never add up. */
   async quiet(budget) {
     if (budget <= 0 || this.wc.isDestroyed()) return;
-    await this.#js(`window.__conn.settle(${QUIET_MS}, ${Math.round(budget)})`).catch(() => {});
+    await this.#js('settle', QUIET_MS, Math.round(budget)).catch(() => {});
   }
 
   /* The window brings a view into the box over several frames: shown off
@@ -1220,22 +1263,7 @@ class BrowserPane extends EventEmitter {
     return b.x >= w || b.y >= h || b.x + b.width <= 0 || b.y + b.height <= 0;
   }
 
-  // Two frames at one width. A pane just opened again draws a few while the
-  // page is still laid out at no size, with every element somewhere else.
-  #drawn() {
-    return this.#js(`Promise.race([
-      new Promise((r) => {
-        let was = 0;
-        const frame = () => {
-          if (innerWidth > 1 && innerWidth === was) return r(true);
-          was = innerWidth;
-          requestAnimationFrame(frame);
-        };
-        requestAnimationFrame(frame);
-      }),
-      new Promise((r) => setTimeout(() => r(false), 2000)),
-    ])`);
-  }
+  #drawn() { return this.#js('drawn', 2000); }
 
   /* Where a point of the page is in its view, which is what sendInputEvent
      and the debugger both take. A page with a size of its own is drawn scaled
@@ -1267,7 +1295,7 @@ class BrowserPane extends EventEmitter {
       const send = (type, rest) => this.wc.debugger.sendCommand('Input.dispatchMouseEvent', { type, x: base.x, y: base.y, modifiers: bits, ...rest });
       const frame = this.#frameOf(target);
       await this.#enterFrame(frame, base, bits);
-      await this.#frameJs(frame, 'window.__conn.awaitMouse("mousedown")');
+      await this.#frameJs(frame, 'awaitMouse', ['mousedown']);
       for (let i = 1; i <= n; i++) {
         await send('mousePressed', { button, buttons: 1, clickCount: i });
         await send('mouseReleased', { button, buttons: 0, clickCount: i });
@@ -1276,7 +1304,7 @@ class BrowserPane extends EventEmitter {
       // Said when it did not land, and never pressed again for the agent: a
       // late press and a second one would order twice. A frame that no longer
       // answers has gone where the click sent it.
-      const landed = async () => { try { return await this.#frameJs(frame, 'window.__conn.heardMouse()'); } catch { return true; } };
+      const landed = async () => { try { return await this.#frameJs(frame, 'heardMouse'); } catch { return true; } };
       for (let i = 0; !await landed(); i++) {
         if (i >= 20) throw new Error(`the click did not reach ${target}, take a fresh snapshot and try again`);
         await sleep(50);
@@ -1297,11 +1325,11 @@ class BrowserPane extends EventEmitter {
      is drawn, and until then hands the page's own document everything over it:
      the first click after a load went nowhere. */
   async #enterFrame(frame, { x, y }, modifiers = 0) {
-    await this.#frameJs(frame, 'window.__conn.awaitMouse("mousemove")');
+    await this.#frameJs(frame, 'awaitMouse', ['mousemove']);
     for (let i = 0; i < 20; i++) {
       await this.wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'none', x: x + (i % 2), y, modifiers });
       await sleep(i < 4 ? 15 : 40);
-      if (await this.#frameJs(frame, 'window.__conn.heardMouse()')) return;
+      if (await this.#frameJs(frame, 'heardMouse')) return;
     }
   }
 
@@ -1315,14 +1343,15 @@ class BrowserPane extends EventEmitter {
     });
   }
 
-  async fill(target, value) { return this.#jsAt(target, `window.__conn.fill(${JSON.stringify(target)}, ${JSON.stringify(value)})`); }
-  async select(target, value) { return this.#jsAt(target, `window.__conn.select(${JSON.stringify(target)}, ${JSON.stringify(value)})`); }
+  async fill(target, value) { return this.#jsAt(target, 'fill', target, value); }
+  async select(target, value) { return this.#jsAt(target, 'select', target, value); }
 
-  async type(text, { target, delay = 12 } = {}) {
+  async type(text, { target, delay = 12, still = null } = {}) {
     return this.#awake(async () => {
-      if (target) await this.#jsAt(target, `window.__conn.focus(${JSON.stringify(target)})`);
+      if (target) await this.#jsAt(target, 'focus', target);
       const inFrame = await this.#focusInFrame();
       for (const ch of String(text)) {
+        if (still) await still();
         if (inFrame) await this.#frameKey(ch);
         else this.#sendKey(ch);
         if (delay) await sleep(delay);
@@ -1348,7 +1377,7 @@ class BrowserPane extends EventEmitter {
   // clicks, only the debugger can deliver.
   async #focusInFrame() {
     if (!this.debuggerAttached) return false;
-    return this.#js(`(() => { let e = document.activeElement; while (e && e.tagName === 'IFRAME') { let d = null; try { d = e.contentDocument; } catch {} if (!d) return true; e = d.activeElement; } return false; })()`).catch(() => false);
+    return this.#js('focusInFrame').catch(() => false);
   }
 
   async #frameKey(keyCode, modifiers = []) {
@@ -1371,27 +1400,33 @@ class BrowserPane extends EventEmitter {
     this.wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
   }
 
-  async scroll(dy = 400, dx = 0) { return this.#js(`window.__conn.scroll(${Number(dy)}, ${Number(dx)})`); }
-  async scrollTo(target) { return this.#jsAt(target, `window.__conn.scrollTo(${JSON.stringify(target)})`); }
-  async highlight(target) { return this.#jsAt(target, `window.__conn.highlight(${JSON.stringify(target)})`); }
+  async scroll(dy = 400, dx = 0) { return this.#js('scroll', Number(dy), Number(dx)); }
+  async scrollTo(target) { return this.#jsAt(target, 'scrollTo', target); }
+  async highlight(target) { return this.#jsAt(target, 'highlight', target); }
 
   async pick() {
     this.wc.focus(); // the human is about to move the mouse over the pane
-    return this.#js('window.__conn.pick()');
+    return this.#js('pick');
   }
 
   async cancelPick() {
-    return this.#js('window.__conn.cancelPick && window.__conn.cancelPick()');
+    return this.#js('cancelPick');
   }
 
   async evaluate(code) {
+    await this.#loaded();
+    // The vault may have filled the page while this waited.
+    const why = this.guard.refuses('evaluate');
+    if (why) throw new Error(why);
+    this.scripted = this.docs;
+    for (const w of this.popups) this.scriptedPopups.add(w);
     const value = await this.wc.executeJavaScript(wrapEvaluate(code), true);
     return value === undefined ? null : value;
   }
 
   async waitFor({ selector, ms, networkIdle, timeout = 10000 } = {}) {
     if (ms) { await sleep(ms); return { ok: true, waited: ms }; }
-    if (selector) { await this.#js(`window.__conn.waitFor(${JSON.stringify(selector)}, ${timeout})`); return { ok: true, selector }; }
+    if (selector) { await this.#js('waitFor', selector, timeout); return { ok: true, selector }; }
     if (networkIdle !== false) {
       const started = Date.now();
       let quietSince = Date.now();
@@ -1470,7 +1505,7 @@ class BrowserPane extends EventEmitter {
   async screenshot({ fullPage = false, target, clip, name, detail } = {}) {
     // The pointer the last action left on the page is for the human watching
     // the pane, not for whoever reads this file.
-    await this.#js('window.__conn.cursorHide()').catch(() => {});
+    await this.#js('cursorHide').catch(() => {});
     // A page is handed over before its pictures are in, and a picture of it
     // is where they matter.
     for (const until = Date.now() + SHOT_LOAD_MS; this.wc.isLoading() && Date.now() < until;) await sleep(50);

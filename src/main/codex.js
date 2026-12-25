@@ -24,10 +24,12 @@ const path = require('path');
 const { EventEmitter } = require('events');
 const { AppServer } = require('./codex-rpc');
 const { codexBinary, CLIENT } = require('./codex-driver');
-const { configuredServers } = require('./codex-catalog');
+const { configuredServers, projectTrust } = require('./codex-catalog');
+const { isTrusted, gitEnv } = require('./folder-trust');
 const botMode = require('../shared/bot-mode');
 const { INSTRUCTIONS, TOOL_PREFIX } = require('../shared/browser-tools');
 const { CODEX_MODE, isMode, normalizeMode, decideCodex } = require('./modes');
+const { createReach } = require('./reach');
 const { refusal: guardRefusal, within } = require('../shared/project-guard');
 const { classify } = require('../shared/turn-error');
 const { codexFiles } = require('../shared/unified-diff');
@@ -180,7 +182,7 @@ class CodexSession extends EventEmitter {
   // Tests shorten it; see scripts/handoff-inject-repro.mjs.
   static injectMs = INJECT_MS;
 
-  constructor({ cwd, resume, model, mode, effort, bridgeEnv, env, previews, shared, server, instructions, pane, guard, cwdOf, bot }) {
+  constructor({ cwd, resume, model, mode, effort, bridgeEnv, env, previews, shared, server, instructions, pane, guard, reach, cwdOf, bot }) {
     super();
     // How a server is made, which a plain-node check swaps for a fake one.
     this.server = server || ((o) => new AppServer(o));
@@ -200,6 +202,8 @@ class CodexSession extends EventEmitter {
     this.pane = pane !== false;
     // A teammate's projects' folders, where it may not write (project-guard.js).
     this.guard = Array.isArray(guard) ? guard : [];
+    // The chat's folders (reach.js).
+    this.reach = createReach(reach);
     this.shared = shared || [];
     this.mode = normalizeMode(mode);
     this.preface = null;
@@ -251,6 +255,7 @@ class CodexSession extends EventEmitter {
     this.emit('stderr', `using codex binary at ${bin}\n`);
     this.bin = bin;
     if (this.resume && this.cwdOf) this.cwd = await this.cwdOf(this.resume, this.cwd).catch(() => this.cwd);
+    this.trusted = isTrusted(this.cwd);
     await this.#boot(this.resume);
     this.emit('ready', { sessionId: this.sessionId, model: this.model, mode: this.mode });
     return this;
@@ -260,7 +265,7 @@ class CodexSession extends EventEmitter {
   async #boot(resume) {
     const { sandbox, approvalPolicy } = this.#mode();
 
-    const rpc = this.server({ bin: this.bin, cwd: this.cwd, config: this.#config(), env: this.env });
+    const rpc = this.server({ bin: this.bin, cwd: this.cwd, config: this.#config(), env: { ...this.env, ...await gitEnv(this.cwd) } });
     this.rpc = rpc;
     this.connStatus = null;
     this.#dropCommands();
@@ -288,6 +293,7 @@ class CodexSession extends EventEmitter {
       cwd: this.cwd,
       sandbox,
       approvalPolicy,
+      config: this.#servers(),
       // Additive, unlike baseInstructions, which would replace the whole prompt
       // codex builds for itself and take its own tools with it.
       // A teammate's instructions go the same way, after Conn's.
@@ -303,14 +309,9 @@ class CodexSession extends EventEmitter {
     this.model = res?.model || this.model;
   }
 
-  /* Everything codex cannot be told through the protocol: the preview tools and
-     the servers from mcp-registry.js. codex spawns the preview server itself,
-     so it needs the bridge's address and token in its own environment rather
-     than ours. */
+  /* What codex is told about itself on its command line. Never a secret: every
+     account on the computer can read that line. */
   #config() {
-    // Values are parsed as TOML. A JSON string and a TOML string are the same
-    // thing and so are the arrays, but a JSON object is not a TOML table, so
-    // the environment goes in one dotted key per variable rather than whole.
     const out = [
       /* The question tool. Off by default in codex 0.150.1, which is why a codex
          chat used to answer "ask me something" with a numbered list and a
@@ -318,37 +319,44 @@ class CodexSession extends EventEmitter {
          rather than written to the person's config.toml: it is how Conn wants
          to run codex, not a change to how their codex runs. */
       'features.default_mode_request_user_input=true',
+      ...projectTrust(this.cwd),
     ];
-    if (this.previews) {
-      /* The launch spec main builds for every agent: Electron run as node
-         through the shim, and the server's unpacked path. A bare `node` on a
-         path inside app.asar worked from a checkout and nowhere else. An
-         installed Conn launched from the desktop has no node on its PATH, and
-         a real node cannot read the archive, so the server never started and
-         codex saw no browser tools. */
-      // The chat this session belongs to rides in the server's environment, so
-      // its calls name it rather than the chat on screen; conn_thread_read
-      // reads only that chat.
-      const { command, args } = this.previews;
-      const env = { ...this.previews.env, ...this.bridgeEnv };
-      out.push(`mcp_servers.conn.command=${JSON.stringify(command)}`);
-      out.push(`mcp_servers.conn.args=${JSON.stringify(args)}`);
-      for (const [k, v] of Object.entries(env)) {
-        if (v != null) out.push(`mcp_servers.conn.env.${k}=${JSON.stringify(String(v))}`);
-      }
-    }
-    // A -c override merges into a table config.toml already has rather than
+    if (this.bot) out.push(...botMode.codexConfig([...this.#ownServers().keys()].filter((name) => name !== 'conn')));
+    return out;
+  }
+
+  #ownServers() {
+    return configuredServers(shellEnv.env().CODEX_HOME || path.join(os.homedir(), '.codex'));
+  }
+
+  /* The preview tools and the servers from mcp-registry.js, as config of the
+     thread, which travels over stdin. codex spawns them itself, so the bridge's
+     token and a server's passwords have to be told to it. */
+  #servers() {
+    const out = {};
+    const add = (name, { command, args, env }) => {
+      out[`mcp_servers.${name}`] = {
+        command,
+        args: args || [],
+        env: Object.fromEntries(Object.entries(env || {}).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])),
+      };
+    };
+    /* The launch spec main builds for every agent: Electron run as node
+       through the shim, and the server's unpacked path. A bare `node` on a
+       path inside app.asar worked from a checkout and nowhere else. An
+       installed Conn launched from the desktop has no node on its PATH, and
+       a real node cannot read the archive, so the server never started and
+       codex saw no browser tools. */
+    // The chat this session belongs to rides in the server's environment, so
+    // its calls name it rather than the chat on screen; conn_thread_read
+    // reads only that chat.
+    if (this.previews) add('conn', { ...this.previews, env: { ...this.previews.env, ...this.bridgeEnv } });
+    // This config merges into a table config.toml already has rather than
     // replacing it, so a Conn server named like one of codex's own would give
     // codex a url and a command at once, and it refuses to start. Codex's own
     // server keeps the name.
-    const home = shellEnv.env().CODEX_HOME || path.join(os.homedir(), '.codex');
-    const own = configuredServers(home);
-    for (const s of this.shared.filter((x) => !own.has(x.name))) {
-      out.push(`mcp_servers.${s.name}.command=${JSON.stringify(s.command)}`);
-      out.push(`mcp_servers.${s.name}.args=${JSON.stringify(s.args)}`);
-      for (const [k, v] of Object.entries(s.env)) out.push(`mcp_servers.${s.name}.env.${k}=${JSON.stringify(String(v))}`);
-    }
-    if (this.bot) out.push(...botMode.codexConfig([...own.keys()].filter((name) => name !== 'conn')));
+    const own = this.#ownServers();
+    for (const s of this.shared) if (!own.has(s.name)) add(s.name, s);
     return out;
   }
 
@@ -1154,14 +1162,16 @@ class CodexSession extends EventEmitter {
     const input = this.#askInput(spec, params);
     // A write into one of a teammate's projects is refused whatever the mode.
     if (spec.tool === 'Edit' && guardRefusal(this.guard, 'Edit', input, this.cwd)) return respond(answer.deny(params));
-    const verdict = decideCodex(this.mode, spec.tool, input);
+    // Codex runs a command by itself while it stays in the sandbox, so one it
+    // asks about is one that would leave it.
+    const verdict = decideCodex(this.mode, spec.tool, input, { ...this.reach.of(spec.tool, input, this.cwd), leavesSandbox: spec.tool === 'Bash' });
     if (verdict.action === 'allow') return respond(answer.allow(params));
     if (verdict.action === 'deny') return respond(answer.deny(params));
 
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     this.pending.set(id, { respond, answer, params, input, tool: spec.tool });
     this.emit('permission', {
-      id, tool: spec.tool, input, reason: params.reason || verdict.reason, agent: null, forId: params.itemId || null,
+      id, tool: spec.tool, input, reason: [verdict.reason, params.reason].filter(Boolean).join('; '), agent: null, forId: params.itemId || null,
     });
   }
 
@@ -1263,7 +1273,8 @@ class CodexSession extends EventEmitter {
      edit in front of them. */
   #askInput(spec, params) {
     if (spec.tool === 'Edit') {
-      return { files: this.edits.get(params.itemId) || [] };
+      const files = this.edits.get(params.itemId) || Object.keys(params.fileChanges || {}).map((file) => ({ path: file }));
+      return { files, ...(params.grantRoot && { path: params.grantRoot }) };
     }
     if (spec.tool === 'Permissions') return { permissions: params.permissions, cwd: params.cwd };
     if (spec.tool === 'MCP') return { server: params.serverName, message: params.message, url: params.url };

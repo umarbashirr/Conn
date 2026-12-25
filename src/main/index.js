@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, dialog, webContents, Tray, nativeImage, Menu, Notification, nativeTheme, powerMonitor, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain: anyIpc, shell, dialog, webContents, Tray, nativeImage, Menu, Notification, nativeTheme, powerMonitor, safeStorage } = require('electron');
 const path = require('path');
 
 const { pathToFileURL } = require('url');
@@ -13,6 +13,7 @@ const { Terminal } = require('./terminal');
 const launchConfig = require('./launch-config');
 const { Bridge } = require('./bridge');
 const { startMobileGate } = require('./mobile-gate');
+const { createModeLimit, answersOnly } = require('./phone-limits');
 const { pairingFile } = require('./phone-pairing');
 const { createConnServer } = require('./conn-server');
 const { runTool, TAB_TOOLS, LAUNCH_TOOLS, CAUSES, SETTLES } = require('./tools');
@@ -35,6 +36,8 @@ const githubTool = require('../shared/github-tool');
 const { createVaultAsk } = require('./vault-ask');
 const vaultTool = require('../shared/vault-tool');
 const vaultKinds = require('../shared/vault-kinds');
+const vaultRules = require('./vault-rules');
+const { guardIpc } = require('./ipc-guard');
 const { createGmailApp, registerGmailIpc, DENIED: GMAIL_DENIED } = require('./gmail-app');
 const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
@@ -45,6 +48,7 @@ const { applyMenu } = require('./menu');
 const git = require('./git');
 const diff = require('./diff');
 const permissionRules = require('./permission-rules');
+const folderTrust = require('./folder-trust');
 const editors = require('./editors');
 const files = require('./files');
 const canvas = require('./canvas');
@@ -118,7 +122,9 @@ const { isMode, normalizeMode, decide } = require('./modes');
 const { createChatPrefs } = require('./chat-prefs');
 const { reuseLive } = require('../shared/run-choice');
 const { accentHex } = require('../shared/accents');
-const { ensurePrivateDir } = require('./private-dir');
+const { ensurePrivateDir, privateDir } = require('./private-dir');
+const { repoFolders } = require('./reach');
+const { attachedPaths } = require('../shared/attachments');
 const { createUsageLedger } = require('./usage-ledger');
 const { createTracer, createTraceStore } = require('./run-trace');
 const { nextModel, autoModel, createOutages } = require('./backup-models');
@@ -143,6 +149,11 @@ const fs = require('fs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const RENDERER_FILE = path.join(ROOT, 'build', 'renderer', 'index.html');
+const RENDERER_URL = pathToFileURL(RENDERER_FILE).href;
+// The Conn window's own page, or for these two the pill over a driven preview.
+const ipcMain = guardIpc(anyIpc, (event, channel) => (channel === 'overlay:take' || channel === 'overlay:handBack'
+  ? Object.values(overlays).some((o) => o.owns(event.sender))
+  : localRenderer(event, win?.webContents, RENDERER_URL)));
 const HOME_URL = 'about:blank';
 const isDev = process.argv.includes('--dev');
 
@@ -197,6 +208,7 @@ const redact = createRedactor(() => [...(vault?.values() || []), ...fetchedSecre
 const rowOf = (p) => registry?.get(p) || registry?.get('claude');
 const cat = () => rowOf(provider)?.catalog;
 const claudeCatalog = () => rowOf(provider)?.catalogKind === 'claude';
+projects.keepPrivate();
 const settings = new Settings();
 const oauth = marketplaceOAuth.load(app.isPackaged ? process.resourcesPath : undefined);
 const connServer = createConnServer({ settings: () => settings.get('server'), fallback: oauth.server?.url });
@@ -785,6 +797,8 @@ function forgetChat(chat) {
   chatProjects.delete(chat);
   chatPrefs.forget(chat);
   router.forgetChat(chat);
+  chatFiles.delete(chat);
+  chatHosts.delete(chat);
 }
 
 function stopAllChats() {
@@ -1187,6 +1201,7 @@ function isOwnFolder(dir) {
   return teammates.list().some((t) => t.dir && path.resolve(t.dir) === full);
 }
 projects.setOwnFolders(isOwnFolder);
+folderTrust.adopt(teammates.list().map((t) => t.dir).filter(isOwnFolder));
 // The folders the person has open, the ones the cap and the lists are about.
 const listedDirs = () => [...open.keys()].filter((d) => !isOwnFolder(d));
 
@@ -1695,6 +1710,40 @@ function isRepo(dir) {
 function guardOf(chat, resume) {
   return offersWork(chat, resume) ? projectsOf(teammateOfChat(chat, resume)).map(({ dir, name }) => ({ dir, name })) : [];
 }
+/* What a chat may read and write without a card in the modes that ask
+   (reach.js), and the websites it was let onto. Kept by the chat's key, since
+   its session is parked and started again under it. */
+const chatFiles = new Map(); // chat -> the files the person attached in it
+const chatHosts = new Map(); // chat -> websites
+function reachOf(chat, resume) {
+  if (!chatHosts.has(chat)) chatHosts.set(chat, new Set());
+  return {
+    hosts: chatHosts.get(chat),
+    unattended: () => unattended(chat),
+    folders: () => {
+      const mate = teammateOfChat(chat, sessions.get(chat)?.sessionId || resume);
+      const claude = shellEnv.env().CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+      const cwd = cwdOfChat(chat);
+      return {
+        write: [cwd, mate?.dir, ...(mate ? projectsOf(mate) : []).map((p) => p.dir)],
+        read: () => [
+          ...repoFolders(cwd),
+          ...(chatFiles.get(chat) || []),
+          ...['conn-attachments', 'conn-shots', 'conn-recordings'].map(privateDir),
+          library.dir,
+          mate && path.join(projects.DIR, 'teammates', mate.id),
+          ...['skills', 'plugins', 'commands', 'agents'].map((d) => path.join(claude, d)),
+          path.join(os.homedir(), '.agents', 'skills'),
+        ],
+      };
+    },
+  };
+}
+/* Whether a routine set the chat's turn going, itself or through the work or
+   the message it led to: nobody is there to answer a card. */
+function unattended(chat) {
+  return !!(teamMessages.originOf(chat)?.routine || delegations.get(delegations.runningIn(chat))?.run);
+}
 /* What the lead's chat is told about adding teammates, with the tool named
    the way this agent sees it, or '' for any other chat. A lead alone on its
    team has it too: that is when it is needed most. */
@@ -1844,6 +1893,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // Its projects' folders, where its writes are refused: a change there
     // goes to a project session (project-guard.js).
     guard: guardOf(chat, resume),
+    reach: reachOf(chat, resume),
     actions: !!messengerNote,
     work: workOn,
     team: !!teamNote,
@@ -1871,8 +1921,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // The chat rides into the conn MCP server's environment, so its calls come
     // back naming this chat instead of being guessed from the folder.
     bridgeEnv: {
-      ...bridge.env(),
-      CONN_CHAT: chat,
+      ...bridge.env(chat),
       ...(gmailAccess?.capability && { CONN_GMAIL_CAPABILITY: gmailAccess.capability }),
       ...(githubAccess?.capability && { CONN_GITHUB_CAPABILITY: githubAccess.capability }),
       ...(vaultAccess && vaultAccess !== 'claude' && { CONN_VAULT_CAPABILITY: vaultAccess }),
@@ -1995,7 +2044,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
       if (sessions.get(chat) === agent) sessionSize.turnEnded({ chat, failed });
     }
     // The mode moved mid-turn to one this session was not launched for.
-    if (m?.type === 'result' && agent.stale && sessions.get(chat) === agent) stopChat(chat);
+    if (m?.type === 'result' && (agent.stale || agent.outdated) && sessions.get(chat) === agent) stopChat(chat);
   });
   agent.on('ready', (r) => {
     // A session on a CLI the chat has since left says nothing about the
@@ -2142,7 +2191,7 @@ async function launchList(project) {
     const ours = launchRuns.has(key);
     const up = c.port ? await launchConfig.listening(c.port) : false;
     const status = launchProgress.has(key) ? 'starting' : ours || up ? 'running' : 'stopped';
-    return { ...c, status, ours, url: launchConfig.urlOf(c), progress: launchProgress.get(key) || null };
+    return { ...c, line: launchConfig.line(c), status, ours, url: launchConfig.urlOf(c), progress: launchProgress.get(key) || null };
   }));
   return { file: launchConfig.FILE, exists: read.exists, error: read.error, configurations };
 }
@@ -2150,7 +2199,7 @@ async function launchList(project) {
 // Starts a configuration, unless it is already up, and answers once its port
 // takes connections, with the URL to open. One with no port is ready when its
 // terminal prints a local URL.
-async function launchStart(project, name) {
+async function launchStart(project, name, { agent = false } = {}) {
   if (!project) throw new Error('no project is open');
   const { configurations, error } = launchConfig.read(project);
   const c = configurations.find((x) => x.name === name);
@@ -2159,6 +2208,7 @@ async function launchStart(project, name) {
     throw new Error(error || `no configuration named ${JSON.stringify(name)} in ${launchConfig.FILE}${names.length ? `; there are: ${names.join(', ')}` : ''}`);
   }
   if (c.error) throw new Error(`${c.name}: ${c.error}`);
+  if (agent && launchConfig.changed(project, c)) throw new Error(`${c.name} is not the command that was approved: ${launchConfig.FILE} changed since. Call this again to ask about the new one.`);
   const key = launchKey(project, c.name);
   if (c.port && await launchConfig.listening(c.port)) return { name: c.name, url: launchConfig.urlOf(c), already: true };
 
@@ -2243,7 +2293,7 @@ async function driveTool(tool, args, { cwd, actor, report = false, reads = repor
         // Ready, then an ordinary navigate on the agent's tab, which leases,
         // reveals and reports the way a navigate called alone does.
         start: async (name) => {
-          const started = await launchStart(cwd || focusedCwd(), name);
+          const started = await launchStart(cwd || focusedCwd(), name, { agent: modeOfChat(actor.chat) !== 'bypass' });
           const loaded = await driveTool('navigate', { url: started.url }, { cwd, actor, report });
           return report ? { result: { ...started, page: loaded.result }, caused: loaded.caused } : { ...started, page: loaded };
         },
@@ -2324,7 +2374,8 @@ function refusal(tool, verdict) {
   return err;
 }
 
-// Page changes the human already approved for this chat with Always. Cleared
+// Page changes the human already approved for this chat with Always, which a
+// dev server is not: its card names a command. Cleared
 // when the chat changes mode, so a later Plan or Ask starts clean.
 const pageGrants = new Set();
 /* A conn browser call an ACP agent's own card already asked
@@ -2352,6 +2403,18 @@ function modeOfChat(chat) {
   const live = sessions.get(chat);
   const raw = (live && !live.closed && live.mode) || chatPrefs.modeOf(chat, chosenMode);
   return normalizeMode(raw);
+}
+
+/* The freest mode a message to a teammate could run in. The window puts it in
+   one of the teammate's chats it has, else the newest one off disk, which
+   comes back in the mode Settings gives new chats, else a new one. A chat
+   only the phone has (h:) is not the window's. */
+function mateMode(mate) {
+  const freest = (list) => list.map(normalizeMode).sort((a, b) => workTools.MODE_RANK[b] - workTools.MODE_RANK[a])[0];
+  const here = [...new Set([...sessions.keys(), ...chatPrefs.chatsOf(mate.id)])]
+    .filter((chat) => !chat.startsWith('h:') && teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.id === mate.id);
+  if (here.length) return freest(here.map(modeOfChat));
+  return freest([mate.mode || chosenMode, ...(teammateLatest()[mate.id] ? [chosenMode] : [])]);
 }
 
 // The preview call arrived from a project. Use the chat on screen when that
@@ -2411,7 +2474,7 @@ function askBridge(chat, tool, args, { reason, signal, batch, app }) {
   return new Promise((resolve) => {
     const id = `b${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     const timer = setTimeout(() => settleBridge(id, 'deny'), 5 * 60 * 1000);
-    bridgePending.set(id, { resolve, timer, chat, always: app?.always });
+    bridgePending.set(id, { resolve, timer, chat, always: tool === 'previewStart' ? () => {} : app?.always });
     routines.waiting(chat, true);
     signal?.addEventListener('abort', () => settleBridge(id, 'deny'), { once: true });
     send('agent:permission', {
@@ -2421,6 +2484,7 @@ function askBridge(chat, tool, args, { reason, signal, batch, app }) {
       input: args,
       reason,
       ...(app && { title: app.title }),
+      ...(app?.once && { once: true }),
       agent: { id: 'bridge', label: app?.name || 'preview' },
       batch,
     });
@@ -2503,6 +2567,8 @@ async function vaultRequest(chat, args, { cwd } = {}) {
   const mate = vaultMateOf(chat);
   const field = typeof args.field === 'string' && args.field ? args.field : null;
   if (kind === 'code' && !field) throw new Error('Pass field, the ref of the input the code goes into.');
+  const refused = kind === 'code' && vaultRules.refuseFill(modeOfChat(chat));
+  if (refused) throw new Error(refused);
   const reason = typeof args.reason === 'string' ? args.reason.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   const page = await onVaultPage(chat, cwd, async ({ tab, site, where }) => ({ tab, site: site(), at: field ? (await where(field)).site : site() }));
   const spec = { chat, kind, site: page.at, reason, teammate: mate ? { id: mate.id, name: mate.name } : null };
@@ -2514,8 +2580,8 @@ async function vaultRequest(chat, args, { cwd } = {}) {
       await onVaultPage(chat, cwd, async ({ pane, tab, site, where }) => {
         const now = tab === page.tab && site() === page.site ? await where(field).catch(() => null) : null;
         if (now?.site !== page.at) throw new Error('The page changed while the person was typing, so the code was not entered. Ask again on the page as it is now.');
-        if (now.single) await pane.typeSecret(field, answer.code, { label: 'one-time code', field: 'code' });
-        else await pane.fillSecret(field, answer.code, { label: 'one-time code', field: 'code' });
+        if (now.single) await pane.typeSecret(field, answer.code, { label: 'one-time code', field: 'code', origin: now.site });
+        else await pane.fillSecret(field, answer.code, { label: 'one-time code', field: 'code', origin: now.site });
         if (typeof args.submit === 'string' && args.submit) await pane.click(args.submit);
       });
     }
@@ -2542,6 +2608,8 @@ async function vaultRequest(chat, args, { cwd } = {}) {
 
 async function vaultFill(chat, args, { cwd, signal } = {}) {
   if (!vault) throw new Error('The vault is not open.');
+  const refused = vaultRules.refuseFill(modeOfChat(chat));
+  if (refused) throw new Error(refused);
   const mate = vaultMateOf(chat)?.id;
   const item = (await vaultFillable(mate)).find((i) => i.id === args?.item || i.name === args?.item);
   if (!item) throw new Error('No vault item by that id is shared with this chat. Call vault_list, or vault_request to ask the person for it.');
@@ -2566,13 +2634,7 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
     const frames = sites.filter((s) => s !== page);
     const host = `${vaultKinds.hostOf(page)}${frames.length ? ` (in a form from ${frames.map(vaultKinds.hostOf).join(', ')})` : ''}`;
     const grant = [chat, item.id, page, ...sites.sort()].join('\n');
-    const strange = item.kind === 'login' ? sites.find((s) => !vaultKinds.sameSite(item.meta.site, s)) : null;
-    const lookalike = strange ? `This form is from ${vaultKinds.hostOf(strange)}, but the login was saved for ${vaultKinds.hostOf(item.meta.site)}. Only allow this if it's the same service as the saved site. A lookalike site could take your password.` : null;
-    let reason = null;
-    // Every 1Password use is the person's to approve.
-    if (item.source === '1password') reason = [`Fill ${item.name} from 1Password on ${host}.`, lookalike].filter(Boolean).join(' ');
-    else if (lookalike && !vaultGrants.has(grant)) reason = lookalike;
-    else if (item.kind === 'card' && !vaultGrants.has(grant)) reason = `Fill your ${item.meta.brand} card ending ${item.meta.last4} on ${host}.`;
+    const reason = vaultRules.askBeforeFill(item, { host, sites, granted: vaultGrants.has(grant) });
     if (reason) {
       const ok = await askBridge(chat, vaultTool.FILL, { item: vaultKinds.describe(item), page: host, fields: fields.map(([name]) => name) }, {
         reason, signal,
@@ -2597,7 +2659,7 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
       if (site() !== page || (await where(ref)).site !== places.get(name)) {
         throw new Error(`The page changed, so ${filled.length ? 'the rest was not' : 'nothing was'} filled.`);
       }
-      await pane.fillSecret(ref, value, { label: `${item.name} ${name}`, field: name });
+      await pane.fillSecret(ref, value, { label: `${item.name} ${name}`, field: name, origin: places.get(name) });
       filled.push(name);
     }
     if (!filled.length) throw new Error(`${item.name} has none of those fields saved.`);
@@ -2791,11 +2853,18 @@ async function runBridgeTool(tool, args, from, named = null, { report = false, s
     }
   }
   const mode = modeOfChat(chat);
-  const verdict = decide(mode, tool, args);
+  let verdict = decide(mode, tool, args);
+  let shown = args;
+  if (tool === 'previewStart') {
+    const judged = launchConfig.judge(from || focusedCwd(), args?.name, mode, verdict);
+    verdict = judged.verdict;
+    if (judged.command) shown = { ...args, command: judged.command };
+  }
   if (verdict.action === 'deny') throw refusal(tool, verdict);
-  if (ask || (verdict.action === 'ask' && !pageGrants.has(chat) && !takePass(chat, BROWSER_BY_ROUTE.get(tool) || `browser_${tool}`))) {
-    const ok = await askBridge(chat, tool, args, { reason: verdict.reason, signal, batch });
+  if (ask || (verdict.action === 'ask' && !(pageGrants.has(chat) && tool !== 'previewStart') && !takePass(chat, BROWSER_BY_ROUTE.get(tool) || `browser_${tool}`))) {
+    const ok = await askBridge(chat, tool, shown, { reason: verdict.reason, signal, batch });
     if (!ok) throw refusal(tool, { reason: `browser_${tool} was not approved.` });
+    if (shown.command) launchConfig.approve(from || focusedCwd(), args.name, shown.command);
   }
   return driveTool(tool, args, { cwd: from, actor: named ? actorOf(chat) : actorOf(chat, BRIDGE_ACTOR), report }).then(redact);
 }
@@ -2871,7 +2940,7 @@ async function createWindow() {
       preload: path.join(ROOT, 'src', 'preload', 'index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       // A hidden window still runs routines: its timers and streaming must
       // not stall (spec section 7.1). The end of a run never waits on it.
       backgroundThrottling: false,
@@ -2890,12 +2959,11 @@ async function createWindow() {
   // or the Browser pane. The one window the shell opens itself is the blank
   // one it floats the chat box in, and that goes in a view, not a window.
   win.webContents.setWindowOpenHandler(({ frameName, url }) => (frameName.startsWith(`${FLOAT_NAME}-`) && url === 'about:blank'
-    // Electron 45 sandboxes a popup from an unsandboxed window by default,
-    // which puts it in its own process and hands the shell a null window.
-    // This one has to share the shell's process to be drawn into.
+    // Sandboxed as the shell is: it has to share the shell's process to be
+    // drawn into, and one that differs gets its own and a null window.
     ? {
       action: 'allow',
-      overrideBrowserWindowOptions: { webPreferences: { sandbox: false, contextIsolation: true, nodeIntegration: false } },
+      overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } },
       createWindow: (options) => composerFloat.adopt(win, options.webContents, frameName),
     }
     : { action: 'deny' }));
@@ -3020,6 +3088,13 @@ const teamMessages = createTeamMessages({
   sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
   dirOf: (chat) => chatProjects.get(chat) || null,
   modeOf: (chat) => modeOfChat(chat),
+  receivesIn: (mate) => mateMode(mate),
+  // Always is not offered: each message is its own question. A terminal has
+  // no chat, so its card shows in the one on screen.
+  confirm: ({ chat, from, to, mode, own, text }) => askBridge(chat || chatForTool(null), TEAM_ROUTE, { to, mode, text }, {
+    reason: `${to} works in ${workTools.MODE_LABEL[mode]}, which is freer than ${from ? 'this chat' : 'a terminal agent'} (${workTools.MODE_LABEL[own]})`,
+    app: { name: from || 'a terminal agent', once: true, always: () => {}, ...(!from && { title: `Let a terminal agent message ${to}?` }) },
+  }),
   // The sessions other windows are running, so a message does not resume a
   // second agent on the same transcript here.
   elsewhere: () => peers.sessions(),
@@ -3340,6 +3415,11 @@ const delegations = createDelegations({
   agents: () => providerStates(),
   sessionOf: (chat) => sessions.get(chat)?.sessionId || null,
   originOf: (chat) => teamMessages.originOf(chat),
+  // Always is not offered: each piece of work is its own question.
+  confirm: ({ chat, mode, project, title, task }) => askBridge(chat, workTools.START, { project, mode, title, task }, {
+    reason: `${workTools.MODE_LABEL[mode]} is freer than this chat or the project is set to`,
+    app: { name: teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.name, once: true, always: () => {} },
+  }),
   relay: workRelay,
   report: (payload) => teamRelay.forward(payload),
   interrupt: async (chat) => {
@@ -3952,6 +4032,15 @@ async function phoneTurn(turn) {
   return { ...res, project, ...(mate && { teammate: mate.id }) };
 }
 
+/* A card's answer from the phone. An input that is not a question's answers
+   would take the place of what the person was shown. */
+function phoneDecision({ chat, id, decision, input }) {
+  const card = input && sessions.get(windowChatOf(chat))?.pending?.get(id);
+  const given = card ? answersOnly(card, input) : undefined;
+  if (given === null) throw new Error('Only a question can be answered with words. Answer this on your computer.');
+  return deliverDecision({ chat, id, decision, input: given, from: 'phone' });
+}
+
 /* What codex's reviewer is pointed at, or null for one it cannot be. The
    window names a kind and, for a branch, the branch; the commit is looked up. */
 async function reviewTarget(cwd, { type, branch } = {}) {
@@ -3962,7 +4051,19 @@ async function reviewTarget(cwd, { type, branch } = {}) {
   return sha ? { type, sha, title: title.join(' ') || null } : null;
 }
 
-async function deliverTurn({ chat, text, images, project, session, provider, from, nonce, handoff: rawHandoff, team, routine, work, review }) {
+const limitMode = createModeLimit({
+  modeOf: (chat) => modeOfChat(chat),
+  isBusy: (chat) => { const a = sessions.get(chat); return !!a && !a.closed && !!(a.working ?? a.busy); },
+  setMode: async (chat, mode) => { await changeMode(chat, mode); send('agent:mode', { chat, mode }); },
+  // As a reply, the one thing every version of the phone app draws.
+  tell: (chat, text) => mobileGate.publish('agent:message', { chat, msg: { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } } }),
+});
+
+// The words of a card answered on the phone reach the chat through the window.
+const phoneAnswered = (text) => actions.get(actionTools.splitAnswer(splitInstructions(text).text).answer?.id)?.by === 'phone';
+
+// `remote`: from the phone itself. An overlay on this computer sends as `phone` too.
+async function deliverTurn({ chat, text, images, project, session, provider, from, remote, nonce, handoff: rawHandoff, team, routine, work, review }) {
   let handoff = handoffOf(rawHandoff);
   try {
     const phone = from === 'phone';
@@ -3971,6 +4072,8 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
     // The phone hears back only once the window has the message in the chat.
     const pendingKey = phone && session ? pendingHandoffs.get(session) : null;
     if (pendingKey) {
+      const no = remote ? await limitMode(pendingKey, chat) : null;
+      if (no) return no;
       // The phone's own id for this send, so a repeat of it is not sent twice.
       const res = await phoneRelay.forward({ chat: pendingKey, text, images, ...(typeof nonce === 'string' && nonce && { turnId: nonce.slice(0, 200) }) });
       return res.ok ? { ok: true, forwarded: true } : res;
@@ -3989,6 +4092,10 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
       if (!(other?.working ?? other?.busy)) stopChat(held);
     }
     if (phone && target === chat && !chat.startsWith('h:')) phoneChats.add(chat);
+    if (remote || phoneAnswered(text)) {
+      const no = await limitMode(target, remote ? chat : phoneChatOf(target));
+      if (no) return no;
+    }
     // Session size (phase 5b): a compaction under way is waited for, and an
     // armed rollover or a long chat back from an idle break moves to a fresh
     // session first, with the last turns in front of this message.
@@ -4019,6 +4126,11 @@ async function deliverTurn({ chat, text, images, project, session, provider, fro
     const workId = !phone && typeof work?.id === 'string' && workTools.ID.test(work.id) ? work.id : null;
     const reportId = teamId && workTools.ID.test(teamId) ? teamId : null;
     const idle = !(agent.working ?? agent.busy);
+    // What the person attached is theirs to have read, wherever it lies.
+    if (!teamId && !runId && !workId) {
+      const files = attachedPaths(splitInstructions(unwrapHandoff(text).text).text);
+      if (files.length) chatFiles.set(target, new Set([...(chatFiles.get(target) || []), ...files]));
+    }
     if (runId) {
       teamMessages.started({ chat: target, team: null, routine: runId });
       routines.started({ chat: target, run: runId });
@@ -4161,6 +4273,24 @@ function deliverDecision({ chat, id, decision, input, from = null }) {
   return ok;
 }
 
+async function changeMode(chat, mode) {
+  // A mode picked in the composer is for that chat only. New chats start on
+  // the one chosen in Settings, so switching one chat to bypass never makes
+  // every chat after it run without asking.
+  if (isMode(mode)) {
+    chatPrefs.setMode(chat, mode);
+    pageGrants.delete(chat);
+    bridgePasses.delete(chat);
+  }
+  const live = sessions.get(chat);
+  if (!live) return { mode: chatPrefs.modeOf(chat, chosenMode) };
+  const next = await live.setMode(mode);
+  // Some agents take bypass only at launch. The next message resumes this
+  // transcript in a session started for the new mode, same as a new effort.
+  if (live.stale && !(live.working ?? live.busy)) stopChat(chat);
+  return { mode: next };
+}
+
 function registerIpc() {
   ipcMain.handle('bridge:info', () => ({
     url: bridge.url,
@@ -4245,6 +4375,8 @@ function registerIpc() {
     if (full?.error) return { ok: false, error: full.error };
     const res = await git.addWorktree(root, name);
     if (!res.ok) return res;
+    // The same repository, wherever git keeps its main checkout.
+    if (fs.existsSync(path.join(root, '.git')) && folderTrust.isTrusted(root)) folderTrust.trust(res.dir);
     const opened = addProject(res.dir);
     if (opened?.error) return { ok: false, error: opened.error };
     return res;
@@ -4315,6 +4447,31 @@ function registerIpc() {
     // with it. A user rule spans every project, so every chat forgets.
     if (res.ok) for (const live of liveSessions()) live.grants?.clear();
     return res;
+  });
+
+  // Whether to trust a folder is asked in this window and answered here only:
+  // no agent, terminal or phone can reach it.
+  const chatFolder = (dir) => (dir ? (known(dir) ? dir : null) : focusedCwd());
+  ipcMain.handle('trust:notice', (_e, { project, provider: on } = {}) => {
+    const dir = chatFolder(project);
+    return dir ? folderTrust.notice(dir, isProviderId(on) ? on : provider).catch(() => null) : null;
+  });
+  ipcMain.handle('trust:grant', (_e, { project } = {}) => {
+    const dir = chatFolder(project);
+    if (!dir) return { error: 'That folder is not open.' };
+    try { folderTrust.trust(dir); } catch (e) { return { error: e.message }; }
+    // What a session loads is settled when it starts, so one that started
+    // without the folder's own setup ends here, or with the turn it is in, and
+    // the next message resumes the chat in a new one.
+    for (const [chat, a] of [...sessions]) {
+      if (a.trusted !== false || !folderTrust.isTrusted(a.cwd)) continue;
+      if (a.working ?? a.busy) a.outdated = true;
+      else stopChat(chat);
+    }
+    for (const row of registry.all()) row.catalog?.invalidate?.(dir);
+    if (dir === focusedCwd()) send('agent:catalog', cat().current(dir));
+    send('trust:changed', { project: dir });
+    return { ok: true };
   });
 
   // --- terminal ---
@@ -4487,23 +4644,7 @@ function registerIpc() {
     const key = tab || shownTab;
     return { holder: leaseFor(key).current(), tab: key, project: panes.get(key)?.project || focused };
   });
-  ipcMain.handle('agent:mode', async (_e, { chat, mode }) => {
-    // A mode picked in the composer is for that chat only. New chats start on
-    // the one chosen in Settings, so switching one chat to bypass never makes
-    // every chat after it run without asking.
-    if (isMode(mode)) {
-      chatPrefs.setMode(chat, mode);
-      pageGrants.delete(chat);
-      bridgePasses.delete(chat);
-    }
-    const live = sessions.get(chat);
-    if (!live) return { mode: chatPrefs.modeOf(chat, chosenMode) };
-    const next = await live.setMode(mode);
-    // Some agents take bypass only at launch. The next message resumes this
-    // transcript in a session started for the new mode, same as a new effort.
-    if (live.stale && !(live.working ?? live.busy)) stopChat(chat);
-    return { mode: next };
-  });
+  ipcMain.handle('agent:mode', (_e, { chat, mode }) => changeMode(chat, mode));
   // Answered from the driver cache. Asking the SDK would mean starting a
   // session, and the picker is drawn before anyone has said anything.
   ipcMain.handle('agent:models', (_e, { chat, provider: hint } = {}) => {
@@ -4722,7 +4863,7 @@ function registerIpc() {
   ipcMain.handle('settings:get', () => settings.all());
   vault = createVault(path.join(app.getPath('userData'), 'vault'), safeStorage);
   const contents = () => win?.webContents;
-  const rendererUrl = pathToFileURL(RENDERER_FILE).href;
+  const rendererUrl = RENDERER_URL;
   registerVaultIpc(ipcMain, vault, contents, rendererUrl);
   // Items saved before their names and usernames were encrypted are now.
   vault.sealDetails();
@@ -4830,6 +4971,7 @@ function registerIpc() {
     settings: settings.file,
     userData: app.getPath('userData'),
     downloads: app.getPath('downloads'),
+    sandbox: !app.commandLine.hasSwitch('no-sandbox'),
     ...Object.fromEntries(registry.all().map((row) => [row.id, row.binary?.() || null])),
   }));
   ipcMain.handle('settings:reveal', () => {
@@ -4890,10 +5032,7 @@ function registerIpc() {
       return { error: e.message };
     }
   });
-  ipcMain.handle('updates:install', (_e, { path: file } = {}) => {
-    if (!file) return { error: 'nothing downloaded yet' };
-    return updates.install(file);
-  });
+  ipcMain.handle('updates:install', () => updates.install());
   ipcMain.handle('updates:openPage', () => {
     const page = updates.snapshot().app?.page;
     if (page) shell.openExternal(page);
@@ -5998,8 +6137,8 @@ app.whenReady().then(async () => {
     onLink: () => send('phone:card', mobileGate.card()),
     focused: () => focused,
     knownProject: known,
-    deliverTurn: phoneTurn,
-    deliverDecision: (d) => deliverDecision({ ...d, from: 'phone' }),
+    deliverTurn: (turn) => phoneTurn({ ...turn, remote: true }),
+    deliverDecision: phoneDecision,
     listChats: listChatsForPhone,
     listProjects: listProjectsForPhone,
     readTranscript: transcriptForPhone,

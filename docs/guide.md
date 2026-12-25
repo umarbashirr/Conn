@@ -71,7 +71,7 @@ says there is nothing to do.
 A few flags, if you want them:
 
 ```sh
-curl -fsSL .../install.sh | sh -s -- --user        # under ~/.local, no password, no sandbox
+curl -fsSL .../install.sh | sh -s -- --user        # under ~/.local, no password
 curl -fsSL .../install.sh | sh -s -- --version 0.7.0
 curl -fsSL .../install.sh | sh -s -- --terminal    # no window
 curl -fsSL .../install.sh | sh -s -- --uninstall
@@ -80,7 +80,10 @@ curl -fsSL .../install.sh | sh -s -- --uninstall
 Any flag keeps the install in the terminal.
 
 `--user` is the escape hatch for a machine where you have no root. Chromium's sandbox helper has to
-be setuid root, and nobody but root can make it so, so that install runs with `--no-sandbox`.
+be setuid root, and nobody but root can make it so. Chromium does not need it on a system that lets
+any user make namespaces, such as Fedora, Arch or Debian. Where that is blocked, as on Ubuntu 23.10
+and later, the install runs with `--no-sandbox`. An AppImage works the same way. Settings > About says
+when the sandbox is off.
 
 On Windows, in PowerShell:
 
@@ -211,8 +214,10 @@ the conversation list, or **New → New teammate**.
 - **Teammates talk to each other.** One teammate can message another and gets the reply back in its
   own chat. Mark one as the lead to plan and hand out work. A hop limit, an hourly budget and loop
   detection keep two teammates from talking forever, and a teammate never answers another's
-  permission cards. Give a teammate projects in its editor, and it can hand work to a project chat
-  and report back.
+  permission cards. A message to a teammate in a freer mode shows you a card first. Give a teammate
+  projects in its editor, and it can hand work to a project chat and report back. Work in a mode freer
+  than the teammate's chat, or than you set the project to, shows a card that names the mode. A
+  routine is refused both, since nobody is there to answer.
 - **Routines.** A routine is a prompt on a schedule, such as weekdays at 9:00. Make one from the
   Profile, the **Schedule** page in the rail, or by asking the teammate. Each run starts a new chat,
   and **Run now** starts one straight away. Routines run only while Conn is running: turn on
@@ -250,9 +255,14 @@ browser, wired in already: no MCP config, no restart, no setup step.
 - **Permission modes** on the composer, in the order Shift+Tab walks them: Plan, Ask, Auto, Full
   bypass. The same four apply to Claude, ChatGPT, Cursor, Grok, OpenCode, and Copilot. Plan looks and reads,
   and does not edit, run a command, or change the page. Ask looks and reads, and shows a card before
-  an edit, a command, or a page change. Auto runs edits, ordinary commands, and the preview, and
+  an edit, a command, or a page change. Both show a card before reading a file outside the chat's
+  own folders, and the first time a chat fetches from a website. Those folders are the project, a
+  teammate's folder and projects, files you attached, and your skills. A routine nobody is watching is
+  refused such a file and fetches without a card. Auto runs edits, ordinary commands, and the preview,
+  shows a card before writing a file outside those folders, and
   stops on a short list of known-dangerous commands (a forced `rm`, `sudo`, a git history rewrite,
-  and the like). That list is a convenience, not a sandbox. It cannot catch everything a command
+  sending a file to a website, and the like) and on a Codex command that would leave Codex's sandbox.
+  That list is a convenience, not a sandbox. It cannot catch everything a command
   could do, so anyone who needs real isolation should run the CLI inside an OS-level sandbox instead.
   Full bypass asks for nothing and checks nothing. Looking at the preview does not ask in any mode.
   That covers snapshot, text, screenshot, record, console, and network. Changing the page follows the chat
@@ -675,6 +685,12 @@ outside those terminals can reach the tool routes without that token.
   preview. `/debug/*` needs a separate debug token that never lands in the terminal env or
   `~/.conn`; unpackaged builds log it on the main-process console once.
 - Do not run untrusted code in a terminal that holds the tool token.
+- A folder's own hooks, MCP servers and settings stay off until you press **Trust this folder** above
+  the message box. Copilot and Cursor cannot leave a project's hooks off, so in a folder that has some
+  they do not start until you trust it.
+- In Plan, Ask and Auto, Grok, Copilot and OpenCode answer to Conn's cards even when their own settings
+  allow everything, such as Grok's `always-approve` or `COPILOT_ALLOW_ALL`. Auto looks for dangerous
+  commands and is not a sandbox: a script it runs can do anything you can.
 - A skill switched off is hidden from the agent's listing, not locked away. The files are still on
   disk and still readable with Read or Bash if you point the agent at them.
 - Started from a desktop launcher, an app inherits a PATH with none of your own directories on it, so

@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { Platform, Text } from 'react-native';
+import { Linking, Platform, Text } from 'react-native';
 import Markdown, { MarkdownIt, type RenderRules } from 'react-native-markdown-display';
 import multimdTable from 'markdown-it-multimd-table';
 import { currentScheme, zinc } from './theme/zinc';
@@ -134,6 +134,10 @@ function fenceBody(content: string): string {
   return content.endsWith('\n') ? content.slice(0, -1) : content;
 }
 
+// What an agent wrote may come from a page it read. A link in it opens a web
+// page, never another app or a pairing code.
+const isWeb = (url: string): boolean => /^https?:\/\//i.test(url);
+
 const rules: RenderRules = {
   textgroup: (node, children, _parent, styles) => (
     <Text key={node.key} selectable style={styles.textgroup}>
@@ -150,12 +154,29 @@ const rules: RenderRules = {
       {fenceBody(node.content)}
     </Text>
   ),
+  // Never fetched: the address alone would tell its server what an agent put
+  // in it. The person opens it if they want to see it.
+  image: (node, _children, _parent, styles) => {
+    const { src, alt } = node.attributes as { src: string; alt?: string };
+    if (!isWeb(src)) return <Text key={node.key} style={styles.text}>{alt || 'picture'}</Text>;
+    return (
+      <Text key={node.key} style={[styles.text, styles.link]} onPress={() => void Linking.openURL(src)}>
+        {alt ? `${alt} (${src})` : src}
+      </Text>
+    );
+  },
 };
+
+// The parser's time grows with the square of some texts (markdown-it 10, whose
+// only fixes need a later one than the display library takes), and an agent may
+// be passing on a stranger's. Past this it is shown as it is written.
+const LONGEST = 20_000;
 
 export function MarkdownText({ text, tone = 'prose' }: { text: string; tone?: Tone }): ReactElement {
   const scheme = currentScheme();
+  if (text.length > LONGEST) return <Text selectable style={styleFor(tone, scheme).text}>{text}</Text>;
   return (
-    <Markdown markdownit={markdownIt} style={styleFor(tone, scheme)} rules={rules}>
+    <Markdown markdownit={markdownIt} style={styleFor(tone, scheme)} rules={rules} onLinkPress={isWeb}>
       {text}
     </Markdown>
   );

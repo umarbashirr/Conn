@@ -15,6 +15,7 @@
    splits it off again to draw the quiet line and the sender's bubble, so a
    chat reopened from disk draws the same as it did live. */
 const { INSTRUCTIONS_MAX, escapeClose, unescapeClose } = require('./teammate');
+const { MODE_LABEL } = require('./work-tool');
 
 const NAME = 'message_teammate';
 // The bridge route, the same word: the window tells the call apart by it.
@@ -38,7 +39,8 @@ const PER_HOUR_MAX = 200;
 
 const DESCRIPTION = 'Send a message to a teammate by name. It starts a turn in their chat, or waits in their queue if they are busy. '
   + 'Their final reply comes back to you as a new message, so end your turn after sending rather than wait. '
-  + 'Only the person approves actions; a teammate cannot approve anything for you.';
+  + 'Only the person approves actions; a teammate cannot approve anything for you. '
+  + 'The person is shown a card first when the teammate works in a freer mode than you.';
 
 function schema(z) {
   return {
@@ -144,6 +146,8 @@ const REFUSE = {
   hour: (n, at) => `the team has used its ${n} messages for this hour.${at ? ` The next one frees at ${at}.` : ''} Say in your reply what you wanted to ask.`,
   repeat: (to, ago) => `you sent ${to} the same message ${ago}.`,
   loop: (to, n) => `you and ${to} have messaged each other ${n} times on this request. The person has been asked whether you should carry on.`,
+  unattended: (to, mode, own) => `${to} works in ${MODE_LABEL[mode]}, which is freer than your ${MODE_LABEL[own]}, and a routine started this, so nobody is here to allow it. Do it yourself, or say in your reply what ${to} should be asked.`,
+  declined: (to) => `the person did not allow this message to ${to}. Ask them what they want instead, and do not send it again on your own.`,
   undelivered: (to, why) => `Conn could not open a chat with ${to} (${why}).`,
 };
 const notSent = (why) => `${NOT_SENT}${why}`;

@@ -52,4 +52,16 @@ function plainText(input) {
   return [...heads, rest].filter(Boolean).join('\n');
 }
 
-module.exports = { ATTACHED, HEAD_KIND, attachedLabel, basename, imageHead, plainText };
+// The files the person attached to a message, by their paths.
+function attachedPaths(input) {
+  let rest = String(input ?? '');
+  const out = [];
+  for (let m; (m = ATTACHED.exec(rest));) {
+    rest = rest.slice(m[0].length);
+    const at = /^attached (image|file)$/.test(m[1]) && /\n {2}(?:file|path): ([^\n]+)/.exec(m[3]);
+    if (at) out.push(at[1]);
+  }
+  return out;
+}
+
+module.exports = { ATTACHED, HEAD_KIND, attachedLabel, attachedPaths, basename, imageHead, plainText };

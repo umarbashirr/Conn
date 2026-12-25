@@ -125,6 +125,14 @@ contextBridge.exposeInMainWorld('conn', {
     onUrl: on('term:url'),
   },
 
+  // What a folder would run by itself for a chat on `provider`, or null once
+  // it is trusted or has nothing.
+  trust: {
+    notice: (project, provider) => ipcRenderer.invoke('trust:notice', { project, provider }),
+    grant: (project) => ipcRenderer.invoke('trust:grant', { project }),
+    onChanged: on('trust:changed'),
+  },
+
   // Dev servers from a project's .claude/launch.json.
   launch: {
     list: (project) => ipcRenderer.invoke('launch:list', { project }),
@@ -645,7 +653,7 @@ contextBridge.exposeInMainWorld('conn', {
     check: () => ipcRenderer.invoke('updates:check'),
     whatsNew: () => ipcRenderer.invoke('updates:whatsNew'),
     download: () => ipcRenderer.invoke('updates:download'),
-    install: (path) => ipcRenderer.invoke('updates:install', { path }),
+    install: () => ipcRenderer.invoke('updates:install'),
     openPage: () => ipcRenderer.invoke('updates:openPage'),
     relaunch: () => ipcRenderer.invoke('updates:relaunch'),
     onProgress: on('updates:progress'),

@@ -907,7 +907,7 @@ function DevServerRow({ config, dir, tab }) {
   };
   const starting = busy || config.status === 'starting';
   const running = config.status === 'running';
-  const detail = config.error || (starting ? config.progress || 'starting' : config.port ? `port ${config.port}` : 'no port');
+  const detail = config.error || (starting ? config.progress || 'starting' : [config.line, config.port ? `port ${config.port}` : 'no port'].filter(Boolean).join(' · '));
   return (
     <div className="flex w-full items-center gap-3 px-3 py-2.5">
       <button
@@ -918,7 +918,7 @@ function DevServerRow({ config, dir, tab }) {
         <span className={`size-2 shrink-0 rounded-full ${running ? 'bg-emerald-500' : starting ? 'animate-pulse bg-amber-500' : 'bg-muted-foreground/40'}`} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px]">{config.name}</span>
-          <span className={`block truncate text-xs ${config.error ? 'text-destructive' : 'text-fg-3'}`}>{detail}</span>
+          <span className={`block truncate text-xs ${config.error ? 'text-destructive' : 'text-fg-3'}`} title={detail}>{detail}</span>
         </span>
       </button>
       {!config.error && (running && config.ours ? (

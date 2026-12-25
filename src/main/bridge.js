@@ -56,14 +56,6 @@ const callerCwd = (req, url) => {
   return sent ? path.resolve(sent) : null;
 };
 
-// Which chat is asking, when the caller is an MCP server the app started for
-// one. A terminal sends nothing. The key travels URI-encoded because chat keys
-// can be built from folder names.
-const callerChat = (req) => {
-  const sent = req.headers['x-conn-chat'];
-  if (typeof sent !== 'string' || !sent) return null;
-  try { return decodeURIComponent(sent); } catch { return null; }
-};
 
 class Bridge {
   constructor({ run, debug, captureWindow, command, ask, decide, cwd, cwds, focusWindow, sessions, clock, quit, recall, mcpHeaders, mcpToken }) {
@@ -90,6 +82,8 @@ class Bridge {
     this.recallDebug = recall || null;
     this.token = crypto.randomBytes(24).toString('hex');
     this.debugToken = this.debug ? crypto.randomBytes(24).toString('hex') : null;
+    // Signs a chat's name. Unlike the token it is written nowhere.
+    this.chatSecret = crypto.randomBytes(32);
     this.server = null;
     this.port = null;
     this.started = null;
@@ -134,7 +128,26 @@ class Bridge {
     return this.setProjects(this.cwds.filter((c) => c !== gone));
   }
 
-  env() { return { CONN_BRIDGE_URL: this.url, CONN_TOKEN: this.token }; }
+  // With a chat, for the MCP server started for it, which then speaks as it.
+  env(chat) {
+    return { CONN_BRIDGE_URL: this.url, CONN_TOKEN: this.token, ...(chat && { CONN_CHAT: chat, CONN_CHAT_KEY: this.#chatKey(chat) }) };
+  }
+
+  #chatKey(chat) { return crypto.createHmac('sha256', this.chatSecret).update(chat).digest('hex'); }
+
+  /* Which chat is asking, when the caller is an MCP server the app started for
+     one, or null for a terminal, which names none. Everything on the computer
+     that runs as this person can read the token in ~/.conn, so a name counts
+     only with the key made for it. The name travels URI-encoded because chat
+     keys can be built from folder names. */
+  #callerChat(req) {
+    const sent = req.headers['x-conn-chat'];
+    if (sent === undefined) return null;
+    let chat = '';
+    try { chat = decodeURIComponent(sent); } catch { /* names no chat */ }
+    if (!chat || !this.#matches(req.headers['x-conn-chat-key'], this.#chatKey(chat))) throw new Error('that call names a chat it was not started for');
+    return chat;
+  }
 
   stop() {
     try { this.server?.close(); } catch {}
@@ -287,6 +300,9 @@ class Bridge {
       || name === ACTION_ROUTE || name === HIRE_ROUTE || name === GITHUB_READ || name === GMAIL_READ || isVaultRoute(name) || WORK_ROUTES.has(name) || name === WORK_ROUTE;
     if (!known) return send(404, { error: `unknown tool ${name}`, tools: Object.keys(TOOLS) });
 
+    let chat;
+    try { chat = this.#callerChat(req); } catch (e) { return send(403, { error: e.message }); }
+
     let body = '';
     for await (const chunk of req) {
       body += chunk;
@@ -308,7 +324,7 @@ class Bridge {
     const gone = new AbortController();
     res.on('close', () => { if (!res.writableFinished) gone.abort(); });
     try {
-      const out = await this.run(name, args, from, callerChat(req), {
+      const out = await this.run(name, args, from, chat, {
         report, claudeCode, signal: gone.signal,
         ...(name === GMAIL_READ && { gmailCapability: req.headers['x-conn-gmail-capability'] }),
         ...(name === GITHUB_READ && { githubCapability: req.headers['x-conn-github-capability'] }),
