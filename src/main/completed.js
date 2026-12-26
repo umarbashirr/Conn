@@ -21,9 +21,8 @@ const projects = require('./projects');
 
 const FILE = path.join(projects.DIR, 'completed-chats.json');
 
-// Session ids as claude writes them. Anything else in the file is somebody
-// else's business or a corruption, and is dropped on read.
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Claude uses UUIDs, while ACP agents can use other session IDs.
+const SESSION_ID = /^[A-Za-z0-9_-]{8,128}$/;
 
 let cache = null;
 
@@ -31,7 +30,7 @@ function read() {
   if (cache) return cache;
   let raw = {};
   try { raw = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
-  cache = {};
+  cache = Object.create(null);
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     for (const [id, at] of Object.entries(raw)) {
       if (SESSION_ID.test(id)) cache[id] = Number(at) || 0;
