@@ -73,6 +73,7 @@ const { teamInstructions } = require('../shared/team-message');
 const { createRoutines, FILE_NAME: ROUTINES_FILE, LEDGER_NAME: ROUTINE_RUNS_FILE, LOCK_NAME: ROUTINES_LOCK } = require('./routines');
 const { createLimitResume } = require('./limit-resume');
 const { createWatchers, FILE_NAME: WATCHERS_FILE, STATE_NAME: WATCHERS_STATE_FILE } = require('./watchers');
+const { createHooks, FILE_NAME: HOOKS_FILE } = require('./hooks');
 const { createBackground } = require('./background');
 const routineTools = require('../shared/routine-tool');
 // The lead adds teammates (create_teammate). See hire.js.
@@ -3183,7 +3184,16 @@ const routines = createRoutines({
 /* Watchers (watchers.js): checked by the process that runs the schedule, and
    a change handed to the window over the routines' relay, in the watcher's
    kept chat or a new one. */
+const hooks = createHooks({
+  file: path.join(projects.DIR, HOOKS_FILE),
+  receive: (event) => watchers.receive(event),
+  sources: () => watchers.hookSources(),
+  server: () => connServer.current(),
+  owns: () => routines.ownsLock(),
+  onChange: () => toWindow('watchers:changed', {}),
+});
 const watchers = createWatchers({
+  hooks,
   teammates,
   file: path.join(projects.DIR, WATCHERS_FILE),
   stateFile: path.join(projects.DIR, WATCHERS_STATE_FILE),
@@ -5023,6 +5033,7 @@ function registerIpc() {
       // On with nowhere to go would come to life by itself on the next address.
       if (next.server.away && !connServer.current().origin) next = settings.patch({ server: { away: false } });
       reachPhone();
+      hooks.sync();
     }
     if (partial?.agent?.mode) {
       const mode = normalizeMode(partial.agent.mode);
@@ -6264,6 +6275,7 @@ app.on('before-quit', () => {
   routines.stop();
   limitResume.stop();
   watchers.stop();
+  hooks.stop();
   recall.stop();
   routines.release();
   abortAllRecordings();

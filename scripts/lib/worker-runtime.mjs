@@ -99,6 +99,7 @@ export async function startWorker(vars = {}) {
     sleep() {
       for (const live of spaces) for (const [id, { ctx }] of live) if (!ctx.getWebSockets().length) live.delete(id);
     },
+    fetch: (path, init = {}) => worker.fetch(new Request(`https://conn.example${path}`, init), env),
     // A socket from `address`, or the status it was refused with.
     async dial(path, address = '198.51.100.1', headers = {}) {
       const res = await worker.fetch(new Request(`https://conn.example${path}`, {

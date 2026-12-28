@@ -237,6 +237,15 @@ the conversation list, or **New → New teammate**.
   projects in its editor, and it can hand work to a project chat and report back. Work in a mode freer
   than the teammate's chat, or than you set the project to, shows a card that names the mode. A
   routine is refused both, since nobody is there to answer.
+- **Watchers.** In the teammate's editor, **Add watcher** wakes it when a folder, a file, a git branch,
+  a web page or a feed changes, or when another service sends to a **Webhook**. For a webhook, Conn
+  makes an address: copy it from the watcher's row into the other service, such as a GitHub
+  repository's **Settings → Webhooks** (content type `application/json`). Put the same secret in both
+  and Conn refuses anything not signed with it. The row lists what arrived and whether it woke the
+  teammate, and the same delivery never wakes it twice. **Reachable from the internet** brings events
+  through the Conn server, which passes them on without keeping them. Conn must be running: while it
+  is closed the sender is told so, so services that retry send it again. **Send a test** wakes the
+  teammate with a made-up event.
 - **Routines.** A routine is a prompt on a schedule, such as weekdays at 9:00. Make one from the
   Profile, the **Schedule** page in the rail, or by asking the teammate. Each run starts a new chat,
   and **Run now** starts one straight away. Routines run only while Conn is running: turn on
