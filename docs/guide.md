@@ -223,7 +223,8 @@ export CONN_APP=~/Apps/conn-0.7.1-x86_64.AppImage
 A teammate is an agent you keep by name: a role, a face, a folder it works in, instructions, and the
 agent CLI and model it runs on. First-run setup makes your first one from a template (Builder,
 Tester, Researcher, Writer, Chief of staff, or Blank). Add more with the `+` beside **Teammates** in
-the conversation list, or **New → New teammate**.
+the conversation list, or **New → New teammate**: it lists every template by the kind of work, with a
+search.
 
 - **Chat.** A teammate's chat reads like a messenger. Its tool steps fold into one line, and the
   Steps sheet shows them in full. When it needs a decision it asks with a card ("Bram asks"), and

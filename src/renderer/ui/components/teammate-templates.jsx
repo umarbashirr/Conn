@@ -1,7 +1,7 @@
 /* The template gallery (audit item 14, specs/08-onboarding.md step 5): one
    tile per template, each with its bot, its role and a line on what it does,
-   and Blank last. First-run setup and New teammate both open on it.
-   The gallery shows the starters; the Marketplace has the rest.
+   and Blank last. First-run setup opens on it, with the starters only;
+   New teammate has them all (TemplatePicker), and so has the Marketplace.
    `compact` folds it to one row of small chips once a pick has filled the
    form below, so the form and the face above it stay in view. */
 import { useMemo, useState, useSyncExternalStore } from 'react';
@@ -53,9 +53,13 @@ export function TemplateGallery({ picked = null, onPick, compact = false, classN
       </div>
     );
   }
+  return <Tiles list={starters} picked={picked} onPick={onPick} aria-label="Start from" data-slot="template-gallery" className={className} />;
+}
+
+function Tiles({ list, picked = null, onPick, className, ...rest }) {
   return (
-    <div role="radiogroup" aria-label="Start from" data-slot="template-gallery" className={cn('grid grid-cols-3 gap-2.5', className)}>
-      {starters.map((t) => {
+    <div role="radiogroup" className={cn('grid grid-cols-3 gap-2.5', className)} {...rest}>
+      {list.map((t) => {
         const on = picked === t.id;
         return (
           <button
@@ -83,6 +87,46 @@ export function TemplateGallery({ picked = null, onPick, compact = false, classN
         );
       })}
     </div>
+  );
+}
+
+/* Every template, for New teammate: the starters and Blank on top, the rest
+   under their categories, and a search over all of them. */
+export function TemplatePicker({ onPick }) {
+  const { settings } = useSettings();
+  const starters = isEveryday(settings) ? EVERYDAY_STARTERS : STARTERS;
+  const [query, setQuery] = useState('');
+  const asked = query.trim();
+  // A role by that name comes before one that only mentions it.
+  const named = (t) => matches(asked, t.role);
+  const found = TEMPLATES.filter((t) => t.id !== 'blank' && matches(asked, ...searchable(t))).sort((a, b) => named(b) - named(a));
+  const rest = CATEGORIES.map((c) => [c, TEMPLATES.filter((t) => t.category === c.id && !starters.includes(t))]).filter(([, list]) => list.length);
+  return (
+    <>
+      <div className="flex-none px-6 pb-3">
+        <SearchBox value={query} onChange={setQuery} placeholder="Search teammates" className="ml-0 w-full" />
+      </div>
+      <div data-slot="template-picker" className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+        {!asked ? (
+          <>
+            <Tiles list={starters} onPick={onPick} aria-label="Start from" />
+            {rest.map(([c, list]) => (
+              <section key={c.id} data-template-group={c.id} className="mt-5">
+                <h3 className="mb-2 font-medium text-[13px] text-fg-2">{c.label}</h3>
+                <Tiles list={list} onPick={onPick} aria-label={c.label} />
+              </section>
+            ))}
+          </>
+        ) : found.length ? (
+          <Tiles list={found} onPick={onPick} aria-label="Matches" />
+        ) : (
+          <>
+            <Empty>No teammate matches “{asked}”. Start from nothing instead:</Empty>
+            <Tiles list={TEMPLATES.filter((t) => t.id === 'blank')} onPick={onPick} aria-label="Start from" className="grid-cols-1" />
+          </>
+        )}
+      </div>
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 'use strict';
-/* Teammate templates: a head start on a role. First-run setup and New
-   teammate open on the starters (`starter: true`); the Marketplace lists
+/* Teammate templates: a head start on a role. First-run setup opens
+   on the starters (`starter: true`); New teammate and the Marketplace list
    them all, by category. A template fills the form; everything in it can be
    changed before saving, and nothing ties the teammate to its template
    afterwards.

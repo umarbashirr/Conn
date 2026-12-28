@@ -29,7 +29,7 @@ import { BackupModelsField } from '@/components/backup-models';
 import { PROVIDERS } from '@/components/settings-panel';
 import { MODES } from '@/components/composer';
 import { TeammateAvatar, tintStyle } from '@/components/teammate-avatar';
-import { TemplateGallery } from '@/components/teammate-templates';
+import { TemplatePicker } from '@/components/teammate-templates';
 import { fill, freeName, templateById } from '../../../shared/teammate-templates.js';
 import { build as buildBot, EXAMPLES as DESCRIBE_EXAMPLES } from '../../../shared/teammate-builder.js';
 import { loadRoutines } from '../shell/routines-store.js';
@@ -229,14 +229,13 @@ function EditorDialog({ editing, template }) {
         style={tintStyle({ id: editing?.id, color: form.color })}
         className="flex max-h-[calc(100vh-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[660px]">
         {picking ? (
-          <div data-slot="teammate-gallery" data-tour="teammate-gallery" className="flex min-h-0 flex-1 flex-col">
+          // As tall as the window allows, so it stays put while a search narrows.
+          <div data-slot="teammate-gallery" data-tour="teammate-gallery" className="flex h-[1000px] min-h-0 flex-col">
             <DialogHeader className="flex-none px-6 pt-5 pb-4">
               <DialogTitle>New teammate</DialogTitle>
               <DialogDescription>Start from a role, or from nothing. You can change everything before adding it.</DialogDescription>
             </DialogHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
-              <TemplateGallery onPick={pick} />
-            </div>
+            <TemplatePicker onPick={pick} />
           </div>
         ) : (
         <form onSubmit={save} className="flex min-h-0 flex-1 flex-col" noValidate>
