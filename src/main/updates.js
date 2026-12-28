@@ -68,6 +68,20 @@ function fetchJson(url, { redirects = 5, accept = 'application/json' } = {}) {
   });
 }
 
+/* The newest release's version, from where its web page redirects to. GitHub's
+   API answers an address 60 times an hour, shared by everyone behind it; this
+   page has no such limit, so it is the one asked often. */
+function latestTag(slug) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(`https://github.com/${slug}/releases/latest`, { headers: { 'user-agent': 'conn-update-check' } }, (res) => {
+      res.resume();
+      resolve(/\/releases\/tag\/v(\d+\.\d+\.\d+)$/.exec(res.headers.location || '')?.[1] || null);
+    });
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => req.destroy(new Error('timed out')));
+    req.on('error', reject);
+  });
+}
+
 // owner/repo out of whatever package.json says, so this file has no address of
 // its own to go stale.
 function repoSlug() {
@@ -314,13 +328,32 @@ class Updates extends EventEmitter {
     return this.inflight;
   }
 
+  /* Conn alone, without starting every agent CLI to ask its version, so it can
+     be asked often. The release itself is read only when there is a new one. A
+     failure leaves what is known as it is. */
+  async checkConn() {
+    await this.inflight?.catch(() => {});
+    const slug = repoSlug();
+    const tag = slug && await latestTag(slug);
+    // A release can be out minutes before its files are, so one without an
+    // installer for this system is read again.
+    if (tag && (tag !== this.cache.app?.latest || !this.cache.app.asset)) {
+      const { value, error } = await this.#checkApp();
+      if (!error) this.cache = writeCache({ ...this.cache, app: value });
+    }
+    const snap = this.snapshot();
+    this.emit('changed', snap);
+    return snap;
+  }
+
   async #check() {
     const [app, claude, codex, cursor, grok, opencode, copilot] = await Promise.all([
       this.#checkApp(), this.#checkClaude(), this.#checkCodex(),
       this.#checkCursor(), this.#checkGrok(), this.#checkOpencode(), this.#checkCopilot(),
     ]);
     this.cache = writeCache({
-      app: app.value,
+      // Offline is no reason to forget a release already found.
+      app: app.error && this.cache.app?.latest ? this.cache.app : app.value,
       claude: claude.value,
       codex: codex.value,
       cursor: cursor.value,

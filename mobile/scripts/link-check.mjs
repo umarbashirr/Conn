@@ -352,6 +352,72 @@ assert.deepEqual(texts(), ['Fix the coupon', 'Fixed.']);
   assert.equal(texts().at(-1), 'And this');
 }
 
+// Told off the screen: the link stays, with the team view alone. The phone's
+// clock runs only while a link is being made or tried.
+{
+  app.resumeLive();
+  if (socket().readyState === 0) socket().accept();
+  const holds = [];
+  const views = [];
+  app.keepLinked({ hold: (on) => { if (holds.at(-1) !== on) holds.push(on); }, team: (team, hidden) => views.push([team.n, hidden]) });
+  socket().push({ op: 'team', team: { n: 1 } });
+  const n = desk.sockets.length;
+  app.pauseLive();
+  assert.equal(socket().readyState, 1, 'the link stays up');
+  assert.equal(asked('watch'), 1, 'and the computer is told');
+  const pings = asked('ping');
+  pass(600_000);
+  assert.equal(asked('ping'), pings, 'the phone is not woken to ask');
+  const drawn = peekChatState();
+  socket().push({ op: 'team', team: { n: 2 } });
+  assert.deepEqual(views, [[1, false], [2, true]]);
+  assert.equal(peekChatState(), drawn, 'nothing is drawn for nobody');
+  assert.equal(holds.at(-1) ?? false, false);
+
+  // The network changes and the old link is dead.
+  desk.mute = true;
+  app.checkLive();
+  assert.equal(holds.at(-1), true);
+  pass(8000);
+  desk.mute = false;
+  pass(1000);
+  assert.equal(desk.sockets.length, n + 1);
+  socket().accept();
+  assert.equal(asked('watch'), 2, 'the new link is told as well');
+  assert.equal(holds.at(-1), false, 'and the phone sleeps again');
+  const good = desk.sockets.length;
+  app.checkLive();
+  assert.equal(holds.at(-1), false, 'a link that answers is left alone');
+  assert.equal(desk.sockets.length, good);
+
+  // The computer goes to sleep: tried for a minute, then only when asked.
+  socket().drop();
+  for (let i = 0; i < 30; i += 1) {
+    pass(5000);
+    if (socket().readyState === 0) socket().drop();
+  }
+  assert.equal(holds.at(-1), false, 'it gives up for now');
+  const tried = desk.sockets.length;
+  assert.ok(tried - good >= 5 && tried - good <= 12, `tried ${tried - good} times`);
+  pass(600_000);
+  assert.equal(desk.sockets.length, tried, 'and stays asleep');
+  app.checkLive();
+  assert.equal(desk.sockets.length, tried + 1);
+  socket().accept();
+  assert.equal(holds.at(-1), false);
+
+  // Back on the screen everything missed is read, on a link that has it all.
+  desk.messages.push(user('u12', 'Off screen'), said('a12', 'Written while hidden.'));
+  app.resumeLive();
+  assert.equal(desk.sockets.length, tried + 2);
+  socket().accept();
+  assert.equal(texts().at(-1), 'Written while hidden.');
+  const live = asked('watch');
+  pass(20_000);
+  assert.equal(asked('watch'), live);
+  app.keepLinked(null);
+}
+
 // Another computer, paired in the middle of a reply: nothing of the last one
 // comes along.
 {

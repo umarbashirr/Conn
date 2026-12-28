@@ -22,6 +22,26 @@ const SOCKETS_PER_ADDRESS = 100;
 // made of many machines can send both to the same one; the secret that owns
 // the room is only ever in the first frame.
 const SOCKET = /^\/v1\/(phone|host|accept)\/([0-9a-f]{64})$/;
+// Something another service tells a computer: the room, and the webhook in it.
+const HOOK = /^\/v1\/hook\/([0-9a-f]{64})\/([0-9a-f]{32})$/;
+const MAX_HOOK = 256_000;
+const HOOK_MS = 9_000;
+const HOOKS_AT_ONCE = 16;
+// What the computer reads to tell who sent it and whether it came before.
+// Nothing else about the sender is passed on.
+const HOOK_HEADERS = [
+  'content-type', 'user-agent', 'idempotency-key', 'webhook-id', 'stripe-signature',
+  'x-github-event', 'x-github-delivery', 'x-hub-signature-256', 'x-gitlab-event', 'x-gitlab-event-uuid',
+];
+const HOOK_ANSWERS = {
+  200: 'duplicate', 202: 'accepted', 401: 'signature', 404: 'not_found', 413: 'too_long', 429: 'slow_down', 503: 'away',
+};
+// The computer's word on one, as the sender is told it.
+const hookAnswer = (status) => (HOOK_ANSWERS[status] ? [status, status < 300 ? { ok: true, status: HOOK_ANSWERS[status] } : { error: HOOK_ANSWERS[status] }] : [502, { error: 'computer' }]);
+const hookFrame = (id, token, header, body) => JSON.stringify({
+  op: 'hook', id, token, body: body.toString('base64'),
+  headers: Object.fromEntries(HOOK_HEADERS.map((name) => [name, header(name)]).filter(([, value]) => typeof value === 'string').map(([name, value]) => [name, value.slice(0, 500)])),
+});
 const TOKEN = /^\/v1\/connect\/([a-z]{1,20})\/token$/;
 
 const CLOSE = {
@@ -69,5 +89,5 @@ function firstFrame(text) {
 
 module.exports = {
   MAX_FRAME, MAX_BODY, FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, MAX_ROOMS, SOCKETS_PER_ADDRESS,
-  SOCKET, TOKEN, CLOSE, NO_KEY, keyOf, placeOf, roomOf, same, sendable, firstFrame,
+  SOCKET, TOKEN, HOOK, MAX_HOOK, HOOK_MS, HOOKS_AT_ONCE, hookAnswer, hookFrame, CLOSE, NO_KEY, keyOf, placeOf, roomOf, same, sendable, firstFrame,
 };

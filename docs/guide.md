@@ -246,6 +246,15 @@ the conversation list, or **New → New teammate**.
   projects in its editor, and it can hand work to a project chat and report back. Work in a mode freer
   than the teammate's chat, or than you set the project to, shows a card that names the mode. A
   routine is refused both, since nobody is there to answer.
+- **Watchers.** In the teammate's editor, **Add watcher** wakes it when a folder, a file, a git branch,
+  a web page or a feed changes, or when another service sends to a **Webhook**. For a webhook, Conn
+  makes an address: copy it from the watcher's row into the other service, such as a GitHub
+  repository's **Settings → Webhooks** (content type `application/json`). Put the same secret in both
+  and Conn refuses anything not signed with it. The row lists what arrived and whether it woke the
+  teammate, and the same delivery never wakes it twice. **Reachable from the internet** brings events
+  through the Conn server, which passes them on without keeping them. Conn must be running: while it
+  is closed the sender is told so, so services that retry send it again. **Send a test** wakes the
+  teammate with a made-up event.
 - **Routines.** A routine is a prompt on a schedule, such as weekdays at 9:00. Make one from the
   Profile, the **Schedule** page in the rail, or by asking the teammate. Each run starts a new chat,
   and **Run now** starts one straight away. Routines run only while Conn is running: turn on
@@ -532,6 +541,14 @@ computer still has to be on with Conn open. The server can see that a phone and 
 when and how much, but not your chats. You can host one yourself: [server/README.md](../server/README.md).
 The same server also signs in Google apps in the Marketplace, if it is set up for that.
 
+The app can tell you when a teammate asks something, when a chat finishes or stops, and when a chat
+carries on after its plan's limit reset. Turn it on from the card on Home, or under **You →
+Notifications**. The phone then stays linked to your computer while the app is closed, and Android
+shows a quiet "Listening for your computer" line for as long as it does. Nothing goes through Google
+or any other notification service. While your computer is off, the phone looks for it every 15 minutes
+and whenever it changes networks. Some phones stop apps in the background to save power: if
+notifications stop coming, set Conn's battery use to **Unrestricted** in Android's settings.
+
 ## Skills and MCP servers
 
 The pill above the composer says how many of each this folder has. Click it to see them.
@@ -745,6 +762,9 @@ outside those terminals can reach the tool routes without that token.
   `docker volume rm <name>` deletes one for good. `docker image ls conn-computer` lists the image they
   ran on. Screenshots they took are in `computer-library` in
   Conn's data folder.
-- Updates are not installed silently. Conn finds a new release, downloads the installer for your
-  system and hands it over, and you finish the install. With the apt source, your system's updates do
-  this instead.
+- Updates are not installed silently. Conn looks for a new release every half hour and when you come
+  back to it, and a card says what is new. **Update now** downloads it, checks it and starts your
+  system's installer, which may ask for your password or, on a Mac, for a drag to Applications.
+  With the apt source, your system's updates bring it too.
+- The phone app shows the same card on Home. Its **Update now** downloads the new version in your
+  browser, and Android asks before it installs.

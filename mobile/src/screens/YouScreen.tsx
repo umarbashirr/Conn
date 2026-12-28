@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, StyleSheet, Switch, Text, View } from 'react-native';
 import { linkInfo, onLink } from '../conn-live';
 import { Icon } from '../components/icons';
 import { Btn, Dot, Head, Label, Rows, Screen, Sub } from '../components/ui';
@@ -7,6 +7,8 @@ import { useLink } from '../model';
 import { Press } from '../motion';
 import { go } from '../nav';
 import { setPref, usePrefs, type Prefs } from '../prefs';
+import { APP_VERSION, checkForUpdate, getUpdate, useUpdate } from '../update';
+import { canNotify, turnOnNotify } from '../watch';
 import { setAppearance, themed, useAppearance, zinc, type Appearance } from '../theme/zinc';
 
 const THEMES: readonly { value: Appearance; label: string }[] = [
@@ -15,7 +17,7 @@ const THEMES: readonly { value: Appearance; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-function Toggle({ label, note, pref }: { label: string; note?: string; pref: keyof Prefs }) {
+function Toggle({ label, note, pref, onChange }: { label: string; note?: string; pref: keyof Prefs; onChange?: (on: boolean) => void }) {
   const prefs = usePrefs();
   return (
     <View style={styles.set}>
@@ -25,11 +27,31 @@ function Toggle({ label, note, pref }: { label: string; note?: string; pref: key
       </View>
       <Switch
         value={prefs[pref]}
-        onValueChange={(on) => setPref(pref, on)}
+        onValueChange={onChange ?? ((on) => setPref(pref, on))}
         accessibilityLabel={label}
         trackColor={{ false: zinc.line2, true: zinc.working }}
         thumbColor="#FFFFFF"
       />
+    </View>
+  );
+}
+
+// Also where a card put away with Later is found again.
+function Version() {
+  const { found, checking, failed } = useUpdate();
+  const [asked, setAsked] = useState(false);
+  const note = found
+    ? `Conn ${found.version} is out`
+    : checking ? 'Checking…' : !asked ? undefined : failed ? 'Could not check. Are you online?' : 'You have the newest version';
+  return (
+    <View style={styles.set}>
+      <View style={styles.grow}>
+        <Text style={styles.setText}>{`Conn ${APP_VERSION}`}</Text>
+        {note ? <Text style={styles.note}>{note}</Text> : null}
+      </View>
+      {found
+        ? <Btn label="Update now" kind="primary" small onPress={getUpdate} />
+        : <Btn label="Check for updates" kind="quiet" busy={asked && checking} onPress={() => { setAsked(true); void checkForUpdate(); }} />}
     </View>
   );
 }
@@ -41,6 +63,13 @@ export function YouScreen() {
   // Not only on a new phase: a link can move to another way in while it reads
   // as online throughout.
   useEffect(() => onLink(() => setInfo(linkInfo())), [link.phase]);
+  const prefs = usePrefs();
+  const [refused, setRefused] = useState(false);
+  const notify = (on: boolean): void => {
+    setPref('notifyOffered', true);
+    if (!on) setPref('notify', false);
+    else void turnOnNotify().then((ok) => setRefused(!ok));
+  };
   const online = link.phase === 'online';
   const detail = online
     ? `Connected${info ? ` · ${info.through ? `through ${info.through}` : info.host}` : ''}`
@@ -100,10 +129,32 @@ export function YouScreen() {
         </Rows>
       </View>
 
+      {canNotify ? (
+        <View key="told">
+          <Label>Notifications</Label>
+          <Rows>
+            <Toggle label="Tell me when Conn needs me" note="Stays linked to your computer while the app is closed, which uses some battery" pref="notify" onChange={notify} />
+            {prefs.notify ? <Toggle label="And when a chat finishes" pref="notifyDone" /> : null}
+          </Rows>
+          {refused && !prefs.notify ? (
+            <Press onPress={() => void Linking.openSettings()} accessibilityRole="button">
+              <Text style={styles.refused}>Android is not letting Conn send notifications. Tap to allow them in its settings.</Text>
+            </Press>
+          ) : null}
+        </View>
+      ) : null}
+
       <View key="notify">
         <Label>Feedback</Label>
         <Rows>
           <Toggle label="Haptics" note="A tap when you answer or send" pref="haptics" />
+        </Rows>
+      </View>
+
+      <View key="app">
+        <Label>App</Label>
+        <Rows>
+          <Version />
         </Rows>
       </View>
     </Screen>
@@ -117,6 +168,7 @@ const styles = themed(() => StyleSheet.create({
   strong: { color: zinc.fg, fontWeight: '700', fontSize: 15 },
   note: { color: zinc.fg2, fontSize: 12.5, marginTop: 1 },
   setText: { color: zinc.fg, fontSize: 15 },
+  refused: { color: zinc.needs, fontSize: 13, marginTop: 8, marginHorizontal: 4 },
   value: { flex: 1, textAlign: 'right', color: zinc.fg2, fontSize: 13.5 },
   seg: { flexDirection: 'row', backgroundColor: zinc.raisedFill, borderRadius: 99, padding: 3 },
   segBtn: { height: 30, paddingHorizontal: 12, borderRadius: 99, justifyContent: 'center' },
