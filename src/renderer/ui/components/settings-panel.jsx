@@ -1372,7 +1372,9 @@ function Updates({ settings, set, updates }) {
           label={behind ? `${app.latest} is out` : `You are on ${app.current}`}
           hint={behind
             ? `You have ${app.current}. ${HANDOFF[kind] || ''}`
-            : updates.checkedAt
+            : kind === 'store'
+              ? 'The Microsoft Store keeps Conn up to date.'
+              : updates.checkedAt
               ? `Checked ${new Date(updates.checkedAt).toLocaleString()}.`
               : 'Not checked yet.'}>
           {progress && !progress.done
@@ -1436,7 +1438,7 @@ function Updates({ settings, set, updates }) {
 
         {app.latest && <ReleaseNotes app={app} openPage={updates.openPage} />}
 
-        <Row label="Check automatically" hint="Asks GitHub when the app starts and every six hours after.">
+        <Row label="Check automatically" hint={kind === 'store' ? 'Looks for newer agent CLIs when the app starts and every six hours after.' : 'Asks GitHub when the app starts and every six hours after.'}>
           <Switch
             checked={settings.startup.checkUpdates}
             onCheckedChange={(checkUpdates) => set({ startup: { checkUpdates } })} />
@@ -1580,7 +1582,7 @@ function DesktopPrefs({ settings, set }) {
 
 const USES = [['everyday', 'Everyday work'], ['code', 'Coding']];
 
-function Startup({ settings, set }) {
+function Startup({ settings, set, updates }) {
   const s = settings.startup;
   return (
     <>
@@ -1609,7 +1611,7 @@ function Startup({ settings, set }) {
         <Button variant="outline" size="sm" data-slot="run-setup" onClick={() => runCommand('setup')}>Run setup again</Button>
       </Row>
     </Section>
-    <RoutinePrefs settings={settings} set={set} />
+    <RoutinePrefs settings={settings} set={set} kind={updates.kind} />
     </>
   );
 }
@@ -1618,7 +1620,7 @@ function Startup({ settings, set }) {
    owner's decision): closing the window then leaves Conn running, hidden,
    so routines still happen. Start with your computer only means something
    with it on. Hide to tray, beside the window buttons, works either way. */
-function RoutinePrefs({ settings, set }) {
+function RoutinePrefs({ settings, set, kind }) {
   const r = settings.routines || {};
   return (
     <Section title="In the background" note="Teammates' routines run only while Conn is running. Hide to tray, beside the window buttons, hides the window either way.">
@@ -1630,7 +1632,10 @@ function RoutinePrefs({ settings, set }) {
           checked={!!r.background}
           onCheckedChange={(background) => set({ routines: { background, ...(!background && { openAtLogin: false }) } })} />
       </Row>
-      {r.background && (
+      {r.background && kind === 'store' && (
+        <Row label="Start with your computer" hint="Turn Conn on in Windows Settings, under Apps, then Startup. It starts hidden." />
+      )}
+      {r.background && kind !== 'store' && (
         <Row label="Start with your computer" hint="Conn starts hidden when you sign in.">
           <Switch
             data-slot="routines-login"

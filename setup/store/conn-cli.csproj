@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- conn-cli.exe, what the `conn` command runs in the Microsoft Store copy.
+       A Store package adds a command by naming an exe (extensions.xml), so the
+       conn.cmd of the ordinary install cannot do it there. -->
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>conn-cli</AssemblyName>
+    <RootNamespace>ConnCli</RootNamespace>
+    <AssemblyTitle>Conn</AssemblyTitle>
+    <Product>Conn</Product>
+    <Company>Conn</Company>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
