@@ -93,13 +93,24 @@ try {
   say(/not the file GitHub lists/.test(await card()), 'a wrong file is refused, and the card says so');
   await snap('3-failed');
   await main('globalThis.__breakDownload = false');
+  // The page keeps the record: a look from out here can take longer than a step lasts.
+  await js(`(() => {
+    window.__seen = [];
+    setInterval(() => {
+      const el = document.querySelector('[data-slot=update-card]');
+      const now = [el?.dataset.phase || 'none', /\\d+%/.exec(el?.innerText || '')?.[0]].filter(Boolean).join(' ');
+      if (window.__seen.at(-1) !== now) window.__seen.push(now);
+    }, 20);
+  })()`);
   await click(s, 'Try again');
-  await until('half the download', async () => /(4|5|6)\d%/.test(await card()));
-  say((await phase()) === 'downloading', 'the download shows how far it is');
+  await until('the download under way', async () => /\d%/.test(await card()), 1500).catch(() => {});
   await snap('4-downloading');
-  const seen = new Set();
-  await until('the restart', async () => { const p = await phase(); seen.add(p); return p === 'ready'; });
-  say(seen.has('installing') && !seen.has('offer') && !seen.has(''), 'it goes on to install without another click', [...seen].join(' '));
+  await until('the restart', async () => (await phase()) === 'ready');
+  const seen = await js('window.__seen');
+  const steps = [...new Set(seen.map((v) => v.split(' ')[0]).filter((v) => v !== 'failed'))].join(' ');
+  say(seen.filter((v) => /^downloading [1-9]\d?%$/.test(v)).length > 3, 'the download shows how far it is', seen.join(', '));
+  say(steps === 'downloading installing ready', 'it goes on to install without another click', steps);
+  say(/Restart/.test(await js(`document.querySelector('[data-slot=update-pill]')?.innerText || ''`)), 'and the button in the header says so too');
   await snap('5-ready');
   say(/Restart now/.test(await card()), 'and ends on Restart now');
 } catch (e) {

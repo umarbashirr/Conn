@@ -134,7 +134,7 @@ import { messengerRows, plainAsk, presenceOf, PRESENCE_WORD, hiddenTarget } from
 import { actionCard, answerCard, getActionsVersion, loadActions, subscribeActions } from './shell/actions-store.js';
 import { getWorkVersion, loadWork, openWork as openWorkList, subscribeWork, workEntry, delegatedBy } from './shell/work-store.js';
 import { openWork, openWorkLine } from './shell/team-jump.js';
-import { updateCard } from './shell/UpdateCard';
+import { updateCard, updatePhase } from './shell/UpdateCard';
 import { actionTool, idOf as actionIdOf, isRefusal as actionRefused, problems as actionProblems, splitAnswer } from '../../shared/action-tool.js';
 import { splitReport, splitTask, workTool } from '../../shared/work-tool.js';
 import { tourSignal } from './tours/tour-store.js';
@@ -1005,14 +1005,16 @@ export default function App() {
           {!empty && <SessionToggle />}
           {/* Stays for as long as there is a newer Conn, so a toast waved away
               or never seen is not the only place the news was. */}
-          {updates.app.behind && (
+          {updatePhase(updates) && (
             <Button
               size="xs"
+              data-slot="update-pill"
               className="rounded-full"
               title={`You are on ${updates.app.current}`}
               onClick={() => updateCard.open()}>
               <ArrowUpCircleIcon />
-              Update to {updates.app.latest}
+              {{ ready: 'Restart to update', downloading: 'Downloading', installing: 'Installing' }[updatePhase(updates)]
+                || `Update to ${updates.app.latest}`}
             </Button>
           )}
           <PanelToggle />
