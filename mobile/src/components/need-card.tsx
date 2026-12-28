@@ -4,6 +4,7 @@ import { answerNeed, ago, type Need, type NeedAnswer, type Teammate } from '../m
 import { Check, ease, Rise, wait } from '../motion';
 import { haptic } from '../prefs';
 import { mix, mono, providerHue, providerName, themed, zinc } from '../theme/zinc';
+import { AskExplain, Exact } from './ask-explain';
 import { Bot, botHex } from './bot';
 import { AgentBadge } from './icons';
 import { Btn } from './ui';
@@ -151,13 +152,11 @@ export function NeedCard({ need, teammate, gone, now, index, onOpen, onLeft }: {
             <Text style={styles.when}>{ago(need.at, now)}</Text>
           </View>
           <Text style={styles.ask}>{need.title}</Text>
-          {need.text ? <Text style={styles.text}>{need.text}</Text> : null}
+          {need.explain ? <AskExplain explain={need.explain} name={name} /> : need.text ? <Text style={styles.text}>{need.text}</Text> : null}
           {!teammate && need.chatTitle ? <Text style={styles.where} numberOfLines={1}>in {need.chatTitle}</Text> : null}
           {need.command ? (
             <View style={styles.cmd}>
-              <Text style={styles.cmdText} numberOfLines={1}>
-                $ {need.command}
-              </Text>
+              <Exact text={`$ ${need.command}`} />
             </View>
           ) : null}
           {settled ? (
@@ -226,7 +225,6 @@ const styles = themed(() => StyleSheet.create({
   text: { marginTop: -6, marginBottom: 12, fontSize: 13.5, color: zinc.fg2 },
   where: { marginTop: -8, marginBottom: 12, fontSize: 12.5, color: zinc.fg3 },
   cmd: { backgroundColor: zinc.code, borderWidth: 1, borderColor: zinc.line, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 11, marginTop: -2, marginBottom: 12 },
-  cmdText: { fontFamily: mono, fontSize: 12.5, color: zinc.fg2 },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   settled: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
   settledText: { color: zinc.fg2, fontSize: 13.5 },

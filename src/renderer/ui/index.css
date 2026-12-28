@@ -566,9 +566,20 @@
   opacity: 0;
   transition: opacity var(--dur-fast) ease;
 }
-[data-streamdown="table-wrapper"]:is(:hover, :focus-within) > div:first-child { opacity: 1; }
+[data-streamdown="table-wrapper"]:is(:hover, :focus-within, :has(> div:first-child [data-state="open"])) > div:first-child { opacity: 1; }
 [data-streamdown="table-wrapper"] svg { width: 14px; height: 14px; }
 [data-streamdown="table-header"] { background: hsl(var(--raised) / .6); }
+
+/* The same table in its full view (chat-table.jsx). Columns take the width
+   their words ask for up to a readable line, longer when there are few of
+   them, so a wide table scrolls sideways and is not crushed. Borders are the
+   cells' own: collapsed ones scroll away from under a header that stays put. */
+.conn-table-view table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
+.conn-table-view :is(th, td) { max-width: clamp(320px, 76vw / var(--columns), 640px); padding: 10px 16px; border-bottom: 1px solid hsl(var(--line)); line-height: 1.5; vertical-align: top; overflow-wrap: break-word; }
+.conn-table-view :is(th, td):first-child { padding-inline-start: 20px; }
+.conn-table-view :is(th, td):last-child { padding-inline-end: 20px; }
+.conn-table-view tbody tr:last-child td { border-bottom: 0; }
+.conn-table-view th { position: sticky; top: 0; z-index: 1; background: hsl(var(--raised)); }
 
 /* Rendered markdown on the type scale. Streamdown's own classes are rem
    sizes, which on a 13px root land between the steps (h3 16.25px, h4 16px)

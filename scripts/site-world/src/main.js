@@ -235,8 +235,9 @@ function widgets() {
   bag.addEventListener('toggle', () => { delete bag.dataset.new; });
   document.addEventListener('click', (e) => { if (bag.open && !e.composedPath().includes(bag)) bag.open = false; });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && bag.open) { bag.open = false; $('summary', bag).focus(); } });
-  const loud = $('.loud'); loud.hidden = false;
-  loud.addEventListener('click', () => { const on = sound.toggle(); loud.setAttribute('aria-pressed', String(on)); });
+  const loud = $('.loud'); loud.hidden = !window.AudioContext;
+  loud.addEventListener('click', sound.toggle);
+  sound.watch((on) => loud.setAttribute('aria-pressed', String(on)));
 }
 
 let shown = -1;

@@ -29,6 +29,9 @@ assert.equal(permPreview('MultiEdit', { edits: [{ old_string: 'a', new_string: '
 const files = [{ path: 'a.js', kind: 'update', hunks: [{ before: 'a', after: 'b' }] }];
 assert.deepEqual(permPreview('Edit', { files }).files, files, 'a Codex patch keeps its per-file grouping');
 
+assert.equal(permPreview('PowerShell', { command: 'dir' }).kind, 'command', 'a PowerShell command is shown as one');
+assert.deepEqual(permPreview('create_routine', { name: 'x' }, { tool: 'mcp__other__create_routine' }), { kind: 'input', text: '{\n  "name": "x"\n}' },
+  'another server\'s tool shows what it is given, not a card of Conn\'s own');
 assert.equal(permPreview('Read', { file_path: '/a' }), null, 'other tools keep the summary line');
 assert.equal(permPreview('Edit', { file_path: '/a' }), null, 'an edit with nothing to show keeps the summary line');
 console.log('perm-preview-check ok');

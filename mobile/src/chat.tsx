@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import type { Explain } from './explain';
 import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { withAnswers, type Question, type Reply } from '../../src/shared/ask-answers.js';
 import { MAX_PHOTOS } from '../../src/shared/phone-wire.js';
@@ -99,6 +100,7 @@ type PermItem = ItemBase & {
   readonly forId: ItemId | null;
   readonly askedBy?: string;
   readonly reason?: string;
+  readonly explain?: Explain;
   readonly answers?: Readonly<Record<string, string>>;
   readonly decided?: PermVerdict;
   // Settled away from this phone, with no word on how.

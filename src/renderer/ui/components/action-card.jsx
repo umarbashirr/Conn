@@ -5,7 +5,7 @@
    relayed into its chat.
 
    The heading line says who asks; the title is the question; one or two lines
-   of context under it; an optional Details fold. A card with `options`
+   of context under it, or `body`; an optional Details fold. A card with `options`
    answers through `onAnswer({ labels, other })`; one with `children` draws
    those as its buttons instead. Keys while the card has focus: 1 to 6 pick
    an option, Enter sends a multi, Escape leaves the card. */
@@ -42,7 +42,7 @@ function Details({ children, open: start = false, label = 'Details' }) {
 
 export function ActionCard({
   id, heading, title, text = '', kind = 'confirm', options = [], other = false, state = 'open', answer = null,
-  onAnswer, onDismiss, details = null, detailsOpen = false, detailsLabel, children, compact = false, className, ...props
+  onAnswer, onDismiss, body = null, details = null, detailsOpen = false, detailsLabel, children, compact = false, className, ...props
 }) {
   const [picked, setPicked] = useState(() => new Set());
   const [wrote, setWrote] = useState('');
@@ -104,6 +104,7 @@ export function ActionCard({
       </div>
       <div className="mt-1.5 text-[14px] text-fg">{title}</div>
       {text && <div className="mt-0.5 whitespace-pre-wrap text-[13px] text-fg-2">{text}</div>}
+      {body}
       {details && <Details open={detailsOpen} label={detailsLabel}>{details}</Details>}
       {children ? <div className="mt-3 flex flex-wrap items-center gap-1.5">{children}</div> : (
         <>

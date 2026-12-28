@@ -3,6 +3,8 @@
    plan's limit reset. Nothing is told twice. No React Native here, so
    scripts/notices-check.mjs runs it as it is. */
 
+import { explainOf } from './explain';
+
 type Rec = Record<string, unknown>;
 
 export type Notice = {
@@ -47,7 +49,7 @@ export function noticesOf(team: Rec, seen: Seen, opts: { readonly done: boolean;
     const mate = str(mates.get(str(need.teammate))?.name);
     show.push(need.state === 'failed'
       ? { key: `need:${id}`, title: str(need.title) || 'A routine failed', body: str(need.text), row: null }
-      : { key: `need:${id}`, title: mate ? `${mate} needs you` : 'Conn needs you', body: str(need.title), row: null });
+      : { key: `need:${id}`, title: mate ? `${mate} needs you` : 'Conn needs you', body: explainOf(need.explain)?.summary ?? str(need.title), row: null });
   }
   for (const id of seen.needs) if (!waiting.has(id)) clear.push(`need:${id}`);
   seen.needs.clear();

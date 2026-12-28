@@ -551,6 +551,30 @@ await check('review-v2-by-cursor-chunked-with-plan-skip', async () => {
 
 // ------------------------------------------------------------ search and the tools, through the worker
 
+await check('a-pass-with-nothing-new-leaves-the-worker-alone', async () => {
+  const real = createEmbedder({ cacheDir: path.join(home, 'emb'), fake: true });
+  let asked = 0;
+  const embedder = { ...real, ask: (m) => { if (m.type === 'index') asked += 1; return real.ask(m); } };
+  let paused = true;
+  const recall = createRecall({
+    root, mirror, embedder, memory: store, teammates, settings: () => ({ on: true, model: 'english', indexPaused: paused }), lockFile: path.join(home, 'quiet.lock'),
+  });
+  try {
+    await recall.pass();
+    await recall.pass();
+    assert.equal(asked, 1, 'nothing was written in between');
+    paused = false;
+    await recall.pass();
+    await recall.pass();
+    assert.equal(asked, 2, 'the vectors it could not make before are made once');
+    say(mirror, 'quiet', 'Something new to index', 'ok', { session: 'sess-quiet-001' });
+    await recall.pass();
+    assert.equal(asked, 3, 'a new turn is indexed');
+  } finally {
+    recall.stop();
+  }
+});
+
 await check('search-and-read-through-the-worker', async () => {
   const embedder = createEmbedder({ cacheDir: path.join(home, 'emb'), fake: true });
   const recall = createRecall({

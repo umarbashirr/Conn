@@ -30,7 +30,7 @@ Everything is in `scripts/site-world`, which has its own `package.json` (three.j
 | `npm run pictures` | Draws `site/bots/*.webp` and `site/og.png` with Google Chrome. After a change to how the characters or the first island look. |
 
 - `src/data.js` is the words: roles, jobs, routines, permission requests. Roles, names, marks and the jobs each one refuses match `src/shared/teammate-templates.js`.
-- `src/world.js` is the scene and camera, `src/bot.js` one character, `src/games.js` the five games, `src/sound.js` the sounds (off until asked for), and `src/main.js` ties them to the page.
+- `src/world.js` is the scene and camera, `src/bot.js` one character, `src/games.js` the five games, `src/sound.js` the sounds and `src/tune.js` the music (both made in code, with no audio files, and off on every visit until asked for), and `src/main.js` ties them to the page.
 - The scroll position is the only state of the walk. Nothing captures the wheel. A level holds still for 30% of a screen, and the space between two levels is the bridge.
 - With reduced motion the camera and character cut instead of moving. Without WebGL (or with `?flat`) the cards stack as an ordinary page. A slow machine gets a softer picture, then no shadows.
 - `?debug` puts `window.play` on the page.

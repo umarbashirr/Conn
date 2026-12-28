@@ -145,6 +145,7 @@ class AgentSession extends EventEmitter {
     this.ownerWaits = new Map();       // inner tool_use id -> resolve
     this.tasks = new Map();            // agent id -> { toolUseId, type, description }
     this.unfinished = new Set();       // agent ids that have started and not yet reported back
+    this.wakes = false;                // it asked to be woken later, so it is not stopped for being idle
     this.byToolUse = new Map();        // Agent tool_use id -> agent id
     // Held for setMcpServers: it replaces the whole dynamic set, so the browser
     // tools have to be handed back every time or they go with it.
@@ -589,6 +590,8 @@ class AgentSession extends EventEmitter {
     const agent = msg.parent_tool_use_id ? this.byToolUse.get(msg.parent_tool_use_id) : null;
     for (const b of msg.message?.content || []) {
       if (b?.type !== 'tool_use') continue;
+      // A wake-up or a schedule lives in this process and dies with it.
+      if (b.name === 'ScheduleWakeup' || b.name === 'CronCreate') this.wakes = true;
       this.#setOwner(b.id, agent || msg.parent_tool_use_id || 'main');
     }
   }

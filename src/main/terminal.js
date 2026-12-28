@@ -25,7 +25,7 @@ class Terminal extends EventEmitter {
       name: 'xterm-256color',
       cwd: cwd || os.homedir(),
       cols, rows,
-      env: { ...process.env, ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+      env: joinEnv(process.env, env, { TERM: 'xterm-256color', COLORTERM: 'truecolor' }),
     });
     this.proc.onData((d) => { this.emit('data', d); this.sniff(d); });
     this.proc.onExit(({ exitCode }) => this.emit('exit', exitCode));
@@ -46,6 +46,16 @@ class Terminal extends EventEmitter {
   write(data) { this.proc.write(data); }
   resize(cols, rows) { try { this.proc.resize(Math.max(2, cols), Math.max(2, rows)); } catch {} }
   kill() { try { this.proc.kill(); } catch {} }
+}
+
+// Windows reads a variable's name in any case, so its own `Path` and the PATH
+// given here are one variable. Handed both, a program sees either: PowerShell 7
+// starting Windows PowerShell picks one at random.
+function joinEnv(...layers) {
+  if (process.platform !== 'win32') return Object.assign({}, ...layers);
+  const out = new Map();
+  for (const layer of layers) for (const [name, value] of Object.entries(layer || {})) out.set(name.toUpperCase(), [name, value]);
+  return Object.fromEntries(out.values());
 }
 
 function defaultShell() {

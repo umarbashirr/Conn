@@ -35,6 +35,12 @@ const titles = (told) => told.show.map((n) => `${n.title}: ${n.body}`);
   assert.deepEqual(titles(noticesOf({ needs: [need('failed:r1', { kind: 'routine', state: 'failed', title: 'Daily digest failed', text: 'No network' })] }, seen, on)), ['Daily digest failed: No network']);
 }
 {
+  const explain = { lines: [{ text: 'Deletes the folder build.', kinds: ['delete'] }], summary: 'Deletes the folder build. There is 1 more step.', says: 'List the files' };
+  const told = noticesOf({ teammates: mates, needs: [need('c', { explain }), need('d', { explain: { lines: 'x' } })] }, newSeen(), on);
+  assert.deepEqual(titles(told), ['Builder needs you: Deletes the folder build. There is 1 more step.', 'Builder needs you: Wants to run npm test'],
+    'a request says what it will do, in the computer\'s words and never the agent\'s, or its title from an older computer');
+}
+{
   const seen = newSeen();
   for (const odd of [{}, { needs: 'x', done: null, resumed: [null, 3], teammates: {} }, { needs: [{}], done: [{}] }]) {
     assert.doesNotThrow(() => noticesOf(odd, seen, { done: true, first: true }));

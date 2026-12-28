@@ -86,6 +86,7 @@ function idle(note) {
     follow() {},
     pushTeam() {},
     card() { return off; },
+    linked() { return false; },
     renew() { return off; },
     reach() {},
   };
@@ -1062,6 +1063,7 @@ async function startMobileGate({
     },
     follow,
     card,
+    linked,
     pushTeam,
     /* Unpair: a new token, and the phone on the old one is dropped. It has
        to scan again to come back. */

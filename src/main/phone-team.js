@@ -51,6 +51,9 @@ function stepOf(name, input = {}) {
   }
 }
 
+// A long command says that it goes on.
+const cut = (s) => (s.length > COMMAND_MAX ? `${s.slice(0, COMMAND_MAX - 1)}…` : s);
+
 // What a permission card asks, as one line, and the command it would run.
 function askOf(p) {
   const i = p.input && typeof p.input === 'object' ? p.input : {};
@@ -58,7 +61,7 @@ function askOf(p) {
   // The SDK's own title is often only the tool's name, so the line is made here.
   // Typed into the card in the window, so here it only says what is wanted.
   if (tool === 'vault_request') return { title: one(p.title) || 'Needs something from your vault', command: '' };
-  if (tool === 'Bash' || (i.command && asksEachTime(tool))) return { title: i.command ? `Wants to run ${one(i.command, 80)}` : 'Wants to run a command', command: String(i.command || '').slice(0, COMMAND_MAX) };
+  if (tool === 'Bash' || (i.command && asksEachTime(tool))) return { title: i.command ? `Wants to run ${one(i.command, 80)}` : 'Wants to run a command', command: cut(String(i.command || '')) };
   if (tool === 'AskUserQuestion') {
     const q = Array.isArray(i.questions) ? i.questions[0] : null;
     return { title: one(q?.question) || 'Has a question', command: '' };
@@ -95,7 +98,7 @@ function createPhoneTeam(deps) {
     if (channel === 'agent:permission' && typeof payload?.id === 'string') {
       perms.set(payload.id, {
         chat, id: payload.id, tool: payload.tool, input: payload.input, title: payload.title || payload.displayName || '',
-        reason: payload.reason || '', at: Date.now(),
+        reason: payload.reason || '', explain: payload.explain || null, at: Date.now(),
       });
     } else if (channel === 'agent:decided' && typeof payload?.id === 'string') {
       perms.delete(payload.id);
@@ -186,6 +189,7 @@ function createPhoneTeam(deps) {
         title,
         text: one(p.reason, TEXT_MAX),
         command,
+        ...(p.explain && { explain: p.explain }),
         tool: String(p.tool || ''),
         options: question ? (q[0]?.options || []).map((o) => ({ label: String(o?.label || ''), detail: String(o?.description || '') })) : [],
         multi: question ? !!q[0]?.multiSelect : false,

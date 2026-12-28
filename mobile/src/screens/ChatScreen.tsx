@@ -16,6 +16,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { chat, ChatItemView, type Item, type PermVerdict, type TranscriptRow } from '../chat';
+import { AskExplain, Exact } from '../components/ask-explain';
 import { Bot, botHex } from '../components/bot';
 import { AgentBadge, Icon, type IconName } from '../components/icons';
 import { useKeyboardOpen } from '../components/keyboard';
@@ -163,18 +164,14 @@ function PermCard({ item, session, who, tint }: { item: PermItem; session: ChatM
         <Text style={styles.kind}>{item.askedBy ?? who} wants to {command ? 'run a command' : file ? 'change a file' : 'use a tool'}</Text>
       </View>
       <Text style={styles.q}>{item.title}</Text>
-      {item.reason ? <Text style={styles.reason}>{item.reason}</Text> : null}
+      {item.explain ? <AskExplain explain={item.explain} name={who} /> : item.reason ? <Text style={styles.reason}>{item.reason}</Text> : null}
       {command ? (
         <View style={styles.cmd}>
-          <Text style={styles.cmdText} numberOfLines={2}>
-            $ {command}
-          </Text>
+          <Exact text={`$ ${command}`} />
         </View>
       ) : file ? (
         <View style={styles.cmd}>
-          <Text style={styles.cmdText} numberOfLines={2}>
-            {file}
-          </Text>
+          <Exact text={file} />
         </View>
       ) : null}
       {settled ? (
@@ -685,7 +682,6 @@ const styles = themed(() => StyleSheet.create({
   q: { color: zinc.fg, fontWeight: '600', fontSize: 15.5, marginTop: 2, marginBottom: 10 },
   reason: { color: zinc.fg2, fontSize: 13.5, marginTop: -6, marginBottom: 10 },
   cmd: { backgroundColor: zinc.code, borderWidth: 1, borderColor: zinc.line, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 11, marginBottom: 12 },
-  cmdText: { fontFamily: mono, fontSize: 12.5, color: zinc.fg2 },
   acts: { flexDirection: 'row', gap: 8 },
   settled: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
   settledText: { color: zinc.fg2, fontSize: 13.5 },

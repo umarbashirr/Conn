@@ -77,6 +77,8 @@ function spawnWorker() {
     if (msg.ok) pending.resolve(msg);
     else pending.reject(new Error(msg.reason || 'the speech model failed'));
   });
+  // A message sent as it leaves; its exit fails what was asked.
+  child.on('error', () => {});
   // A crash fails what was asked of it, and the next take starts a fresh one.
   child.on('exit', (code, signal) => {
     // One that was stopped may exit after the next has started.

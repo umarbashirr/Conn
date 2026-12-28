@@ -48,6 +48,7 @@ function createRecall({
   let running = null;
   let lastDaily = 0;
   let toldDownload = false;
+  let indexed = null; // what the last complete pass covered: { sig, vectors }
   const stretch = new Map(); // chat key -> { head, turn } where the current stretch starts
   const stats = new Map();   // teammate -> { chunks, vectors, ... }
   let indexing = { done: 0, total: 0 };
@@ -116,6 +117,10 @@ function createRecall({
       // The model downloads by itself the first time there is something to
       // embed. Keyword search works throughout.
       let vectors = !!m && !cfg().indexPaused && !onBattery() && !busy();
+      // Nothing written since the last pass: the worker is left alone, so it
+      // and the model in it can leave after their idle minutes.
+      const sig = JSON.stringify([m, work.map((t) => [t.id, t.heads.map((h) => [h, F.stampOf(root, t.id, h)])])]);
+      if (indexed?.sig === sig && (indexed.vectors || !vectors)) { daily(); return; }
       if (vectors && m !== 'fake' && work.length) {
         if (!toldDownload && !embedder.isWarm(cfg().model)) {
           toldDownload = true;
@@ -125,7 +130,9 @@ function createRecall({
       }
       if (work.length) {
         const res = await embedder.ask({ type: 'index', root, teammates: work, model: m, embed: vectors });
-        for (const [id, s] of Object.entries(res.result || {})) stats.set(id, s);
+        const got = Object.entries(res.result || {});
+        for (const [id, s] of got) stats.set(id, s);
+        indexed = { sig, vectors: vectors && got.every(([, s]) => s.vectors >= s.chunks) };
       }
       daily();
       publish();
@@ -385,6 +392,7 @@ function createRecall({
 
   async function wipe(teammate) {
     const res = mirror.wipe(teammate);
+    indexed = null;
     try { await embedder.ask({ type: 'wipe', root, teammate }); } catch {}
     stats.delete(teammate);
     publish();
@@ -395,6 +403,7 @@ function createRecall({
     try { await embedder.ask({ type: 'wipe', root, teammate }); } catch {}
     try { require('fs').rmSync(F.indexDir(root, teammate), { recursive: true, force: true }); } catch {}
     stats.delete(teammate);
+    indexed = null;
     kick(0);
     return { ok: true };
   }

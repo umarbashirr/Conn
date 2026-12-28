@@ -157,8 +157,8 @@ const LAYERS = [
   'session-float',
   'update-card',
 ].map((slot) => `[data-slot="${slot}"]`)
-  // Streamdown's fullscreen table and diagram portal a window-sized layer onto
-  // the body with no slot, and the diagram's carries no attribute at all.
+  // Streamdown's fullscreen diagram portals a window-sized layer onto the body
+  // with no slot.
   // Toasts sit beside the pane and only land on it at full width.
   .concat('body > .fixed.inset-0', '[data-sonner-toast]')
   .join(',');

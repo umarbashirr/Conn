@@ -77,7 +77,8 @@ try {
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'T', code: 'KeyT', windowsVirtualKeyCode: 84, modifiers: 10 });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'T', code: 'KeyT', windowsVirtualKeyCode: 84, modifiers: 10 });
   await until('a prompt', () => js(`/PS .*>/.test(document.querySelector('#terms .xterm-rows')?.innerText || '')`), 40000);
-  await cdp('Input.insertText', { text: `powershell -ExecutionPolicy Bypass -File "${probe}"` });
+  // Once as a person types it, and again in the probe, a second PowerShell.
+  await cdp('Input.insertText', { text: `conn --help *> "${out('typed')}"; powershell -ExecutionPolicy Bypass -File "${probe}"` });
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
   await until('the commands typed in the terminal', () => fs.existsSync(out('done')), 60000);
   await shot('terminal');
@@ -93,7 +94,8 @@ try {
   say(fs.existsSync(path.join(own, 'bin', 'node.cmd')), "Conn's own data is in the package's folder, where its agents can read it", fs.existsSync(own) ? fs.readdirSync(own).slice(0, 8).join(' ') : `no ${own}`);
 
   console.log('  conn is', read(out('which')));
-  say(/commands:/.test(read(out('help'))), '`conn --help` in the terminal', read(out('help')).slice(0, 80));
+  say(/commands:/.test(read(out('typed'))), '`conn --help` typed at the prompt', read(out('typed')).slice(0, 80));
+  say(/commands:/.test(read(out('help'))), '`conn --help` in a PowerShell started there', read(out('help')).slice(0, 80));
   console.log('  conn open said:', read(out('open')).slice(0, 200));
   say(!/cannot|no window|error/i.test(read(out('state'))) && !!read(out('state')), '`conn state` in the terminal', read(out('state')).slice(0, 120));
   console.log('  its shim:', read(out('shim')));

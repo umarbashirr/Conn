@@ -52,6 +52,7 @@ import { editHunks, hunkStats } from '@/lib/diff';
 import { useLiveText } from '@/lib/live-text';
 import { liveView, useSteady } from '@/lib/steady';
 import { permPreview } from '@/lib/perm-preview';
+import { AskExplain } from '@/components/ask-explain';
 import { DECISION_CARD, KeyHint, NeedsYou, PermPreview, chipClass } from '@/components/perm-preview';
 import { MemoryLine, MessagedLine, MetaLine, RoutineLine, SeamLine, SkillLine } from '@/components/meta-line';
 import { dropDraft, ownedStorageKey, readDraft, storageKeyOfRow, writeDraft } from '@/lib/drafts';
@@ -1574,10 +1575,10 @@ function PermActionCard({ item, agent, who }) {
   if (isVaultAsk(item.tool)) return <VaultAskCard item={item} name={name} titleId={permTitleId(item.id)} teammate onRefuse={() => decide('deny')} />;
   const label = toolLabel(item.tool);
   const plan = label === 'ExitPlanMode';
-  const preview = plan ? null : permPreview(label, item.input || {}, { rowShown: false });
+  const preview = plan ? null : permPreview(label, item.input || {}, { rowShown: false, tool: item.tool });
   const details = plan
     ? <MessageResponse className="text-[13px]">{String(item.input?.plan || '')}</MessageResponse>
-    : preview ? <PermPreview preview={preview} /> : null;
+    : preview ? <PermPreview preview={preview} explained={!!item.explain} /> : null;
   return (
     <div
       data-perm-card={item.id}
@@ -1592,9 +1593,10 @@ function PermActionCard({ item, agent, who }) {
         id={item.id}
         heading={`${name} needs you`}
         title={plan ? `${name} has a plan` : `${name} wants to ${plainAsk(item.tool, item.input)}`}
-        text={item.reason || ''}
+        text={item.explain ? '' : item.reason || ''}
+        body={!plan && <AskExplain explain={item.explain} name={name} />}
         details={details}
-        detailsOpen={plan}
+        detailsOpen={plan || (!!preview && preview.kind !== 'diff')}
         detailsLabel={plan ? 'The plan' : 'Details'}>
         {plan ? (
           <>
@@ -1649,7 +1651,8 @@ function WorkAskCards({ agent, who }) {
           id={a.id}
           data-work-ask={a.id}
           heading={`${where} needs you · ${title}`}
-          title={a.line}>
+          title={a.line}
+          body={<AskExplain explain={a.explain} name={`The ${where} session`} />}>
           {/* Something from the vault is typed into the card in that chat. */}
           {!isVaultAsk(a.tool) && <Button size="sm" className={actionChip(true)} onClick={() => agent.decide(a.id, 'allow', undefined, a.chat.key)}>Allow</Button>}
           <Button size="sm" variant="outline" className={actionChip(false)} onClick={() => agent.decide(a.id, 'deny', undefined, a.chat.key)}>Deny</Button>
@@ -2814,7 +2817,7 @@ const Item = memo(function Item({ item, agent, mark, rowShown = false, who }) {
       );
     }
     if (isVaultAsk(item.tool)) return <VaultAskCard item={item} name={asker} titleId={permTitleId(item.id)} teammate={!!who} onRefuse={() => onDecide(item.id, 'deny')} />;
-    const preview = permPreview(label, item.input || {}, { rowShown });
+    const preview = permPreview(label, item.input || {}, { rowShown, tool: item.tool });
     return (
       <div
         data-perm-card={item.id}
@@ -2853,8 +2856,9 @@ const Item = memo(function Item({ item, agent, mark, rowShown = false, who }) {
           )}
         </div>
         {/* Why this one stopped when the mode lets other calls through. */}
-        {item.reason && <div className="mt-1 text-needs text-xs">{item.reason}</div>}
-        {preview && <PermPreview preview={preview} />}
+        {!item.explain && item.reason && <div className="mt-1 text-needs text-xs">{item.reason}</div>}
+        <AskExplain explain={item.explain} name={asker} />
+        {preview && <PermPreview preview={preview} explained={!!item.explain} />}
         <div className="mt-3 flex flex-wrap gap-1.5">
           {/* Focus lands here from a script, which Chromium leaves without a
               focus-visible ring after a mouse click, and a click on it

@@ -27,6 +27,7 @@ const { pairingFile } = require('./phone-pairing');
 const { createConnServer } = require('./conn-server');
 const { runTool, TAB_TOOLS, LAUNCH_TOOLS, CAUSES, SETTLES } = require('./tools');
 const { createTabRouter } = require('./tab-router');
+const { fateOf } = require('./tab-leftovers');
 const { AgentSession } = require('./agent');
 const { SHOT_NOTE, planBatch, runBatch } = require('../shared/browser-tools');
 const { claudeBinary, isLong, withLong, withoutLong, hasLong } = require('./driver');
@@ -39,6 +40,7 @@ const { createVault, registerVaultIpc, localRenderer } = require('./vault');
 const { createOnePassword, runOp } = require('./onepassword');
 const { loginsFrom } = require('./vault-import');
 const { createRedactor } = require('./redact');
+const { createAskNotes } = require('./ask-notes');
 const { createOpenRouter, registerOpenRouterIpc } = require('./openrouter');
 const { createGitHubApp, registerGitHubIpc, capabilityMatches, DENIED: GITHUB_DENIED } = require('./github-app');
 const githubTool = require('../shared/github-tool');
@@ -108,6 +110,8 @@ const skillTools = require('../shared/skill-tool');
 const { createMirror } = require('./recall/mirror');
 const { createRecall } = require('./recall/recall');
 const { createEmbedder } = require('./recall/embedder');
+const { createIdleSessions } = require('./idle-sessions');
+const { createCrashLog } = require('./crash-log');
 const { readThread: replayThread } = require('../shared/replay');
 const { collapseRows, foldHits, followers, persistable, recordOf, stitch } = require('../shared/chat-segments');
 const { createSerial, mayApplyModel } = require('../shared/model-pick');
@@ -180,6 +184,7 @@ let mobileGate = {
   renew() { return this.card(); },
   follow() {},
   publish() {},
+  linked() { return false; },
   pushTeam() {},
   stop() {},
   reach() {},
@@ -291,6 +296,10 @@ let popout = null;
 let poppedTab = null;
 const terms = new Map();
 
+const CRASHES = path.join(app.getPath('userData'), 'crashes.log');
+const crashLog = createCrashLog({ file: CRASHES, metrics: () => app.getAppMetrics(), mask: maskSecrets, version: app.getVersion() });
+crashLog.watchApp(app);
+
 // Which chat the panel is showing. `conn ask` from a terminal has to land in
 // the chat the human is looking at rather than opening one they cannot see.
 let activeChat = { chat: 'main', session: null };
@@ -354,6 +363,13 @@ function agentOn(tab) {
 }
 
 const captionOf = (h) => (String(h.id).startsWith('main:') ? 'The agent is using this page' : `${h.label} is using this page`);
+
+// The person took the page, so the tab is theirs from here on.
+function takeControl(tab) {
+  leaseFor(tab).seize();
+  const pane = panes.get(tab)?.pane;
+  if (pane) pane.person = true;
+}
 
 const humanOn = (tab) => !!tab && leases.get(tab)?.human;
 
@@ -805,8 +821,31 @@ function stopChat(chat) {
   a.stop();
   sessions.delete(chat);
   releaseChatEverywhere(chat);
+  tidyTabs(chat);
   return true;
 }
+
+// The chat open on the phone and the one in the teammate rail's floating
+// chat, by session or by key. The phone does not say when it leaves one, so
+// its last counts for as long as it is on the link.
+const reading = { phone: null, rail: null };
+function readElsewhere(chat) {
+  const open = [mobileGate.linked() && reading.phone, reading.rail].filter(Boolean);
+  if (!open.length) return false;
+  const session = sessions.get(chat)?.sessionId;
+  const head = recordOf(chatSegments.all(), session)?.head;
+  return open.some((id) => id === chat || id === session || id === head);
+}
+
+// A chat turned idle while the person was elsewhere (idle-sessions.js).
+const idleSessions = createIdleSessions({
+  sessions,
+  stop: stopChat,
+  keep: (chat) => chat === activeChat.chat || readElsewhere(chat)
+    || [...bridgePending.values()].some((b) => b.chat === chat)
+    || !!vaultAsk?.waitingIn(chat)
+    || sessionSize.state(chat).compacting,
+});
 
 // A chat that has been parked keeps its folder. Only closing the project drops
 // that, because the panel can hand a parked chat a message months later and it
@@ -849,8 +888,11 @@ function stopProject(dir) {
   for (const [tab, rec] of [...panes]) if (rec.project === dir) dropPane(tab);
 }
 
+// A request gets its explanation here, once, so every card for it says the same.
+const noted = createAskNotes({ cwdOf: (chat) => cwdOfChat(chat), providerOf: (chat) => sessions.get(chat)?.provider || chatPrefs.providerOf(chat, provider), homeOf: () => os.homedir() });
+
 function send(channel, payload) {
-  payload = redact(payload);
+  payload = noted(channel, redact(payload));
   // Before the window hears it, so the rail it refreshes on this finds the tag.
   tagPhoneChat(channel, payload);
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -1028,7 +1070,7 @@ function paneOf(tab, { create = true, project = focused, chat = null } = {}) {
   if (held) return held.pane;
   if (!create || !tab || !win || win.isDestroyed()) return null;
 
-  const made = new BrowserPane(win, HOME_URL, { project, cookieMode: cookieMode(), searchEngine: () => settings.get('browser').searchEngine });
+  const made = new BrowserPane(win, HOME_URL, { project, cookieMode: cookieMode(), searchEngine: () => settings.get('browser').searchEngine, inUse: () => agentWorkingOn(tab) });
   made.on('state', (st) => {
     send('browser:state', { ...st, tab, project });
     if (tab === poppedTab && popout && !popout.isDestroyed()) popout.setTitle(popoutTitle(st));
@@ -1052,24 +1094,26 @@ function paneOf(tab, { create = true, project = focused, chat = null } = {}) {
    panel and never the page another chat in the same folder has open. The one in
    the box if it is one of those, otherwise the first, otherwise a new one. With
    no chat named, any preview in the folder will do. */
-function previewOf(dir, chat = null) {
+function previewOf(dir, chat = null, by = null) {
   const key = dir && open.has(dir) ? dir : focused;
   const fits = (rec) => rec?.project === key && (!chat || rec.chat === chat);
   if (shownTab && fits(panes.get(shownTab))) return { tab: shownTab, pane: paneOf(shownTab) };
   for (const [tab, rec] of panes) if (fits(rec)) return { tab, pane: rec.pane };
-  return newTab(dir, chat);
+  return newTab(dir, chat, { by });
 }
 
 /* A fresh preview for a chat. The shell is told to draw a tab for it, because a
    page nobody can click to is a page nobody can take back off the agent.
    `activate` is whether that tab comes to the front of its strip: a page the
-   main thread opens does, a subagent's waits behind the one the person has. */
-function newTab(dir, chat, { activate = true, mate = false } = {}) {
+   main thread opens does, a subagent's waits behind the one the person has.
+   `by` is the agent that opened it, or null for the person. */
+function newTab(dir, chat, { activate = true, mate = false, by = null } = {}) {
   const key = dir && open.has(dir) ? dir : focused;
   const tab = `mn${++paneSeq}`;
   const pane = paneOf(tab, { project: key, chat });
   // One a teammate opened for itself, which is where its pages go.
   if (mate && pane) panes.get(tab).mate = true;
+  if (pane) panes.get(tab).by = by;
   send('preview:tab', { project: key, tab, chat, activate });
   return { tab, pane };
 }
@@ -1151,11 +1195,37 @@ const tabsOfChat = (chat) => [...panes].filter(([, rec]) => rec.chat === chat).m
 const router = createTabRouter({
   has: (tab) => panes.has(tab),
   ofChat: tabsOfChat,
-  defaultTab: (cwd, chat) => previewOf(cwd, chat).tab,
+  defaultTab: (cwd, chat, by) => previewOf(cwd, chat, by).tab,
   newTab: (cwd, chat, opts) => newTab(cwd, chat, opts).tab,
   mateTab: (chat) => tabsOfChat(chat).find((tab) => panes.get(tab).mate) || null,
   isMateTab: (tab) => !!panes.get(tab)?.mate,
 });
+
+// An agent whose turn is still running drives this tab, however long it has
+// been thinking since its last call.
+function agentWorkingOn(tab) {
+  const agent = sessions.get(panes.get(tab)?.chat);
+  return !!agent && router.driversOf(tab).some((id) => (agent.unfinished?.has(id) ? true : agent.busy));
+}
+
+/* The tabs a chat's agents are done with (tab-leftovers.js). `finished` is a
+   subagent that just reported back, and only its tabs are looked at; without
+   it a turn ended, or the whole session did. */
+function tidyTabs(chat, finished = null) {
+  const agent = sessions.get(chat);
+  for (const tab of tabsOfChat(chat)) {
+    const { pane, by, front } = panes.get(tab);
+    if (finished && by !== finished) continue;
+    const ended = !!by && by !== 'main' && (by === finished || !agent?.unfinished?.has(by));
+    if (ended) router.forgetActor({ chat, id: by });
+    const fate = fateOf({
+      by, ended, person: pane.person, front: front || tab === shownTab || tab === poppedTab,
+      driven: !!router.driverOf(tab), occupied: pane.occupied, forgotten: pane.forgotten,
+    });
+    if (fate === 'close') dropPane(tab);
+    else if (fate === 'sleep') pane.rest();
+  }
+}
 
 // What a chat's agents were shown of a page is gone from a session that
 // started over or compacted, so the next snapshot is a whole one again.
@@ -1841,7 +1911,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
   const live = sessions.get(chat);
   const started = live && !live.closed ? (live.provider || chatPrefs.providerOf(chat, provider)) : null;
   const requested = isProviderId(want) ? want : null;
-  if (live && !live.closed && reuseLive(started, requested)) return live;
+  if (live && !live.closed && reuseLive(started, requested)) { idleSessions.used(live); return live; }
   if (live && !live.closed) {
     if (live.working ?? live.busy) return live;
     stopChat(chat);
@@ -2047,8 +2117,9 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     if (m?.type === 'system' && m.subtype === 'task_notification') {
       releaseTaskEverywhere(m.task_id);
       router.forgetActor({ chat, id: m.task_id });
+      tidyTabs(chat, m.task_id);
     }
-    if (m?.type === 'result') releaseChatEverywhere(chat);
+    if (m?.type === 'result') { releaseChatEverywhere(chat); tidyTabs(chat); }
     // Project work (phase 6c): main keeps a delegated turn's text and files.
     delegations.message(chat, m);
     send('agent:message', { chat, msg: lighten(m) });
@@ -2180,7 +2251,13 @@ function tabOps(cwd, actor, reads = false) {
       const loaded = url ? await driveTool('navigate', { url, outline }, { cwd, actor, reads }) : null;
       return { ...page(tab), ...(loaded?.error && { error: loaded.error }), ...(loaded?.outline && { outline: loaded.outline }) };
     },
-    select: (tab) => page(router.select(actor, tab)),
+    select: (tab) => {
+      const picked = router.select(actor, tab);
+      // One a subagent opened is the main thread's once it picks it up.
+      const rec = panes.get(picked);
+      if (rec.by && !actor.background) rec.by = 'main';
+      return page(picked);
+    },
     close: (tab) => {
       const gone = router.closable(actor, tab);
       dropPane(gone);
@@ -2992,6 +3069,19 @@ async function createWindow() {
     }
     : { action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // The page loading again stops the sessions the dead one left (below).
+  crashLog.watchPage(win.webContents, {
+    load: () => win?.loadFile(RENDERER_FILE).catch(() => {}),
+    giveUp: async (reason) => {
+      const { response } = await dialog.showMessageBox({
+        type: 'error', title: 'Conn', message: 'Conn\'s window keeps stopping',
+        detail: `The last reason was "${reason}". What happened is in ${CRASHES}. Your chats are saved.`,
+        buttons: ['Restart Conn', 'Quit'], defaultId: 0, cancelId: 1,
+      });
+      if (response === 0) restartApp();
+      else background.quit();
+    },
+  });
 
   // The renderer is a Vite build: the chat pane is React, the shell is not.
   await win.loadFile(RENDERER_FILE);
@@ -3006,6 +3096,9 @@ async function createWindow() {
     // (phase 6c), so its sessions stopping here do not fail it.
     delegations.reloading();
     for (const chat of [...sessions.keys()]) stopChat(chat);
+    // Its strips went with it, so nobody could reach these pages again. One in
+    // the browser's own window is still in front of the person.
+    for (const tab of [...panes.keys()]) if (tab !== poppedTab) dropPane(tab);
     phoneRelay.failAll('Conn reloaded before it took the message. Send it again.');
     teamRelay.failAll('the window reloaded before it took it');
     routineRelay.failAll('the window reloaded before it took the run');
@@ -3405,9 +3498,11 @@ const desktop = createOverlays({
       // The card's thread switcher lists every chat; those with no session yet cannot be read by id.
       const chats = list.chats.filter((x) => x.id).map(({ id, title, at }) => ({ id, title, at }));
       if (!c) return { chat: null, session: null, state: 'idle', messages: [], chats };
+      reading.rail = c.id || null;
       const read = c.id ? await transcriptForPhone(c.project, c.id, c.provider, teammate) : null;
       return { chat: c.chat, session: c.id || null, state: c.state, messages: read?.messages || [], chats };
     },
+    closeChat: () => { reading.rail = null; return {}; },
     hideTeammate: ({ teammate }) => {
       const hidden = settings.get('desktop').railHidden || [];
       // The window's copy of the settings hears it too (Settings > Desktop).
@@ -4788,13 +4883,13 @@ function registerIpc() {
   // The human taking the preview back off whichever agent is driving it, from
   // the toolbar chip or the overlay's Take control, and handing it back.
   ipcMain.handle('preview:seize', (_e, { tab } = {}) => {
-    leaseFor(tab || shownTab).seize();
+    takeControl(tab || shownTab);
     return { ok: true };
   });
   ipcMain.on('overlay:take', (e) => {
     const tab = Object.values(overlays).find((o) => o.owns(e.sender))?.tab;
     if (!tab) return;
-    leaseFor(tab).seize();
+    takeControl(tab);
     // Straight onto the page, so the scroll that follows the click lands.
     const wc = panes.get(tab)?.pane.wc;
     if (wc && !wc.isDestroyed()) wc.focus();
@@ -6106,6 +6201,9 @@ function registerIpc() {
     if (shownTab) {
       paneOf(shownTab, { project: owner(project), chat });
       if (chat) panes.get(shownTab).chat = chat;
+      // The one its chat's panel is on, and comes back to.
+      const { chat: of } = panes.get(shownTab);
+      for (const [t, rec] of panes) if (rec.chat === of) rec.front = t === shownTab;
       popTo(shownTab);
     }
     applyShown();
@@ -6138,7 +6236,10 @@ function registerIpc() {
       : (paneOf(shownTab, { create: false }) || previewOf(focused).pane);
     if (!pane) return { error: 'no pane' };
     // Reads answer from a discarded tab's memory; anything else needs the page.
-    if (!PANE_READS.has(action)) await pane.revive();
+    if (!PANE_READS.has(action)) {
+      pane.person = true;
+      await pane.revive();
+    }
     // The person's own load takes the keyboard to the page, as in any browser.
     if (PERSON_LOADS.has(action)) pane.byPerson = true;
     if (action === 'setViewport') pane.viewportBy = null;
@@ -6326,11 +6427,11 @@ app.whenReady().then(async () => {
     onLink: () => send('phone:card', mobileGate.card()),
     focused: () => focused,
     knownProject: known,
-    deliverTurn: (turn) => phoneTurn({ ...turn, remote: true }),
+    deliverTurn: (turn) => { reading.phone = turn.session || turn.chat; return phoneTurn({ ...turn, remote: true }); },
     deliverDecision: phoneDecision,
     listChats: listChatsForPhone,
     listProjects: listProjectsForPhone,
-    readTranscript: transcriptForPhone,
+    readTranscript: (dir, id, p) => { reading.phone = id; return transcriptForPhone(dir, id, p); },
     teamSnapshot: () => phoneTeam.snapshot(),
     answerCard: answerForPhone,
     runRoutine: (id) => {
@@ -6355,6 +6456,7 @@ app.whenReady().then(async () => {
   // recorded so runs it swallowed are said to be missed for that reason, and
   // waking up looks at once.
   routines.begin();
+  idleSessions.begin();
   watchers.begin();
   limitResume.begin();
   // Recall (phase 5b): a phase 5 memories.json is migrated once, then the
@@ -6397,6 +6499,7 @@ app.on('before-quit', () => {
   // process reads the ledger next (its pid is gone).
   background.markQuitting();
   routines.stop();
+  idleSessions.stop();
   limitResume.stop();
   watchers.stop();
   hooks.stop();

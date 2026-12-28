@@ -1,4 +1,5 @@
 import type { CatalogChat, CatalogExtra, CatalogFolder, LiveEvent, SessionId } from './chat';
+import { explainOf } from './explain';
 import { clearPairing, loadPairing, savePairing } from './pairing-store';
 import type { Photo } from './photos';
 import { decodeTicket, encodeTicket, isRelay } from '../../src/shared/phone-ticket.js';
@@ -530,6 +531,7 @@ function syncPerms(): void {
       tool: str(need.tool) || 'tool',
       title: str(need.title),
       reason: str(need.text),
+      explain: need.explain,
       input: Array.isArray(need.questions) ? { questions: need.questions } : command ? { command } : {},
     });
   }
@@ -1043,6 +1045,7 @@ function onPermission(session: SessionId, payload: Record<string, unknown>): voi
     ? payload.agent.label
     : undefined;
   const questions = tool === 'AskUserQuestion' ? questionsOf(payload.input) : [];
+  const explain = explainOf(payload.explain);
   const item: LiveItem = {
     id: asItem(payload.id),
     kind: 'perm',
@@ -1053,6 +1056,7 @@ function onPermission(session: SessionId, payload: Record<string, unknown>): voi
     ask: questions.length > 0 ? { kind: 'questions', questions } : { kind: 'tool' },
     forId: parentOf(payload.forId),
     ...(reason ? { reason } : {}),
+    ...(explain ? { explain } : {}),
     ...(askedBy ? { askedBy } : {}),
   };
   emit({ type: 'upsert', session, item });

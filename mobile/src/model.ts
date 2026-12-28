@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { Explain } from './explain';
 import { replyOf, type Question } from '../../src/shared/ask-answers.js';
 import {
   chat,
@@ -57,6 +58,7 @@ export type Need = {
   readonly chat: SessionId;
   readonly title: string;
   readonly text?: string;
+  readonly explain?: Explain;
   readonly command?: string;
   readonly options?: readonly NeedOption[];
   readonly multi?: boolean;
@@ -534,7 +536,7 @@ function linkNeeds(state: ChatState, extras: Extras): Need[] {
         ...base,
         kind: 'permission',
         title: perm.title,
-        ...(perm.reason ? { text: perm.reason } : file && !command ? { text: shortPath(file) } : {}),
+        ...(perm.explain ? { explain: perm.explain } : perm.reason ? { text: perm.reason } : file && !command ? { text: shortPath(file) } : {}),
         ...(command ? { command } : {}),
       });
     }

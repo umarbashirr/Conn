@@ -17,6 +17,7 @@ import {
   UserRoundPlusIcon, UsersRoundIcon, XIcon, ZapIcon,
 } from 'lucide-react';
 
+import { AskExplain } from '@/components/ask-explain';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { HomeActivity } from '@/components/home-activity';
@@ -157,6 +158,8 @@ function NeedCard({ need: n }) {
         {n.at > 0 && <span className="ml-auto shrink-0 text-[12px] text-fg-3 tabular-nums">{relative(n.at)}</span>}
       </div>
       <p className="line-clamp-2 min-h-[2lh] text-[13px] text-fg leading-snug" title={needLine(n)}>{needLine(n)}</p>
+      {/* Allow is here, so what it allows is too. */}
+      {(n.kind === 'permission' || n.kind === 'workask') && <AskExplain explain={n.ask.explain} name={n.kind === 'permission' ? t.name : ''} className="mt-0 mb-0.5" />}
       <div className="flex flex-wrap items-center gap-1.5">
         {inPlace && card.options.map((o, i) => (
           <Button

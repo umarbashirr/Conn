@@ -10,8 +10,13 @@ const said = (v) => typeof v === 'string';
 const projectLines = (list) => (Array.isArray(list) ? list : []).filter((p) => p && said(p.project))
   .map((p) => `Project ${p.project}${runsOn(p) ? `: ${runsOn(p)}` : ''}`);
 
-export function permPreview(label, input = {}, { rowShown = false } = {}) {
-  if (label === 'Bash') {
+// `tool` is the call's whole name, which says whose it is.
+export function permPreview(label, input = {}, { rowShown = false, tool = '' } = {}) {
+  if (/^mcp__(?!conn__|preview__)/.test(tool)) {
+    return Object.keys(input).length ? { kind: 'input', text: JSON.stringify(input, null, 2) } : null;
+  }
+  if (label === 'browser_evaluate') return said(input.code) && input.code ? { kind: 'input', text: input.code } : null;
+  if (/^(Bash|PowerShell|Monitor)$/.test(label)) {
     return typeof input.command === 'string' && input.command
       ? { kind: 'command', command: input.command, description: input.description || '' }
       : null;

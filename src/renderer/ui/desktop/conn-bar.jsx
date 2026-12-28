@@ -11,6 +11,7 @@ import { initials } from '../../../shared/teammate.js';
 import { ConnMark } from '@/components/conn-mark';
 import { TeammateBot } from '@/components/teammate-bot';
 import { ActionCard } from '@/components/action-card';
+import { AskExplain } from '@/components/ask-explain';
 import { Button } from '@/components/ui/button';
 import { DECISION_CARD, KeyHint, PermPreview, chipClass } from '@/components/perm-preview';
 import { cn } from '@/lib/utils';
@@ -103,7 +104,7 @@ function Head({ mate, name, more, onNext, onClose }) {
   );
 }
 
-function PermissionCard({ need }) {
+function PermissionCard({ need, name }) {
   const { run, error, busy } = useAct();
   const decide = (decision) => run('decide', { ...need.decide, decision });
   const open = () => act('open', need.chat ? { chat: need.chat } : {});
@@ -112,7 +113,8 @@ function PermissionCard({ need }) {
   return (
     <div data-bar-card="permission" className={DECISION_CARD}>
       <div className="text-[14px]">{need.title}</div>
-      {need.text && <div className="mt-0.5 line-clamp-3 text-[13px] text-fg-2">{need.text}</div>}
+      {!need.explain && need.text && <div className="mt-0.5 line-clamp-3 text-[13px] text-fg-2">{need.text}</div>}
+      <AskExplain explain={need.explain} name={name} />
       {need.command && <PermPreview preview={{ kind: 'command', command: need.command }} />}
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         {typed ? (
@@ -307,7 +309,7 @@ export function ConnBar() {
         <div className="mb-2 px-1">
           <Head mate={mate} name={name} more={more} onNext={() => send({ type: 'next' })} onClose={() => send({ type: 'collapse' })} />
         </div>
-        <Card key={row.id} need={row} />
+        <Card key={row.id} need={row} name={mate?.name} />
       </>,
       'rounded-b-[20px] p-2.5',
     );

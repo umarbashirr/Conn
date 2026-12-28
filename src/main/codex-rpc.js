@@ -71,6 +71,9 @@ class AppServer extends EventEmitter {
       if (/bubblewrap|user namespaces/.test(s)) return;
       this.emit('stderr', s);
     });
+    // One that is gone before it is written to; its exit says so. Unheard,
+    // the error is a crash dialog from the main process.
+    this.child.stdin.on('error', () => {});
     this.child.on('error', (e) => this.#die(e.message));
     this.child.on('exit', (code) => this.#die(`codex app-server exited (${code})`));
 

@@ -11,6 +11,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ChatLink } from "@/components/chat-link";
+import { ChatTable } from "@/components/chat-table";
 import { InlineCode } from "@/components/shell-block";
 import { cn } from "@/lib/utils";
 import { inlineMath, usePlugins } from "@/lib/streamdown-plugins";
@@ -259,7 +260,7 @@ export const MessageBranchPage = ({
 // Kept whole across renders: given an inlineCode, Streamdown wraps `code` in a
 // new function each time this map changes, and that remounts every code block
 // in the message on each streamed chunk.
-const COMPONENTS = { a: ChatLink, inlineCode: InlineCode };
+const COMPONENTS = { a: ChatLink, inlineCode: InlineCode, table: ChatTable };
 
 export const MessageResponse = memo(({
   className,

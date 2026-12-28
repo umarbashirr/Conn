@@ -158,6 +158,7 @@ export function pendingAsks(items) {
         line: (question && typeof first === 'string' && first.trim()) || wants(items, i),
         tool: it.tool,
         at: it.at,
+        ...(it.explain && { explain: it.explain }),
       });
     }
   }

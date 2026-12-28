@@ -534,6 +534,20 @@ function makeHelper({ seed, prefix }) {
       return { single: el.maxLength === 1, password: el.type === 'password' || fromVault.has(el) || /\b(?:current|new)-password\b/.test(el.getAttribute('autocomplete') || '') };
     },
 
+    /* What letting this page go would lose: whether it holds something typed
+       into it, and the store that lasts only as long as the tab, which is where
+       some sites keep a sign-in. A field that was sent and emptied is nothing. */
+    resting() {
+      let unsaved = false;
+      for (const el of [...edited]) {
+        if (!el.isConnected) edited.delete(el);
+        else if ((el.value ?? el.textContent) || el.defaultValue) unsaved = true;
+      }
+      let store = null;
+      try { store = Object.entries(sessionStorage); } catch { /* a page with no site has none */ }
+      return { unsaved, store: store?.length ? store : null };
+    },
+
     /* Whether this document still has something from the vault in it: a filled
        field with a value, or one of `values` in any field, attribute or text.
        `shown` is whether a picture would show one: text on the page, or a
@@ -905,6 +919,21 @@ function makeHelper({ seed, prefix }) {
 for (const type of ['mousedown', 'click', 'keydown', 'touchend']) {
   addEventListener(type, (e) => { if (e.isTrusted && e.key !== 'Escape') ipcRenderer.send('conn:gesture'); }, { capture: true, passive: true });
 }
+
+// A tab that was asleep gets back what sessionStorage held before the page's
+// own scripts look for it. Only a page made for one asks.
+if (window === top && process.argv.includes('--conn-kept-store')) {
+  try {
+    const kept = ipcRenderer.sendSync('conn:store');
+    if (kept && !sessionStorage.length) for (const [k, v] of kept) sessionStorage.setItem(k, v);
+  } catch { /* a page with no site has none */ }
+}
+
+// What was typed, ticked or chosen in this document and is still there to lose,
+// for resting(). Heard here rather than read off the fields: a page can write a
+// field's default along with its value, and an editor has no value at all.
+const edited = new Set();
+addEventListener('input', (e) => { const el = e.composedPath()[0]; if (el?.nodeType === 1) edited.add(el); }, { capture: true, passive: true });
 
 let helper = null;
 ipcRenderer.on('conn:page', async (e, { method, args, seed, prefix }) => {

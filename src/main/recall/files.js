@@ -55,6 +55,11 @@ const liveFile = (root, teammate, head) => path.join(chatsDir(root, teammate), `
 const gzFile = (root, teammate, head) => `${liveFile(root, teammate, head)}.gz`;
 const preFile = (root, teammate, head) => path.join(chatsDir(root, teammate), `${head}.pre.jsonl`);
 
+// How big a chat's files are, which is what says there is more to index.
+function stampOf(root, teammate, head) {
+  return [liveFile, gzFile, preFile].map((f) => { try { return fs.statSync(f(root, teammate, head)).size; } catch { return 0; } }).join(':');
+}
+
 // The bytes of a records file, read whole, or of its .gz beside it.
 function readBytes(file) {
   try { return fs.readFileSync(file); } catch {}
@@ -110,6 +115,6 @@ function tagFor(head, taken = new Set()) {
 }
 
 module.exports = {
-  historyDir, chatsDir, indexDir, liveFile, gzFile, preFile, ensurePrivate, writeAtomic, readJson, readBytes, parseRecords, chatRecords,
+  historyDir, chatsDir, indexDir, liveFile, gzFile, preFile, stampOf, ensurePrivate, writeAtomic, readJson, readBytes, parseRecords, chatRecords,
   clean, tagFor, HEAD, TEAMMATE,
 };

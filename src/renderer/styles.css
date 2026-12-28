@@ -286,7 +286,7 @@ button:not(:is(#agent-root, #composer-float) button):not([data-slot] button):not
 /* Menus, dialogs and toasts portal to the end of <body>. A drag region under
    one would still take its clicks, and a region marked no-drag later in the
    document is what cuts it back out. */
-[data-window-drag] :is([data-slot$="-content"], [data-slot$="-overlay"], [data-radix-popper-content-wrapper], [data-sonner-toaster]) { -webkit-app-region: no-drag; }
+[data-window-drag] :is([data-slot$="-content"], [data-slot$="-overlay"], [data-radix-popper-content-wrapper], [data-sonner-toaster], [data-streamdown="mermaid-fullscreen"]) { -webkit-app-region: no-drag; }
 #sheet[data-right] section#right [data-head-right],
 #sheet:not([data-right]) section#agent [data-head-right] { padding-right: var(--winctl); }
 

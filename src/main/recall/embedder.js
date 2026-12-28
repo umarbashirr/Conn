@@ -54,6 +54,8 @@ function createEmbedder({ cacheDir, fake = false, log = () => {}, workerPath = p
       if (msg.ok) pending.resolve(msg);
       else pending.reject(new Error(msg.reason || 'the search worker failed'));
     });
+    // A message sent as it leaves; its exit fails what was asked.
+    child.on('error', () => {});
     child.on('exit', (code, signal) => {
       if (worker === child) worker = null;
       warmed.clear();

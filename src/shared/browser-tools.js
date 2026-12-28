@@ -398,7 +398,7 @@ const INSTRUCTIONS = [
   'The pane starts hidden and the page works while closed; a show step puts it in front of the human.',
   'Action results list console errors and failed requests seen by the time they return; later ones show in browser_console or a network step.',
   'A tabs step lists this chat\'s tabs: which you drive, which the human sees.',
-  'The tab you start on may hold the person\'s own app, so use a tab_new step for anything unrelated, like docs.',
+  'The tab you start on may hold the person\'s own app, so use a tab_new step for anything unrelated, like docs, then tab_close.',
   'A preview_start step runs a dev server the project names in .claude/launch.json and opens it; preview_list lists them.',
   'browser_tab_select changes which tab your tools act on. A subagent\'s first browser_navigate opens a tab of its own.',
 ].join(' ');

@@ -216,7 +216,7 @@ const host = (u) => {
 export function plainAsk(tool, input = {}) {
   const name = String(tool || '').replace(/^mcp__[^_]+__/, '');
   switch (name) {
-    case 'Bash': return 'run a command';
+    case 'Bash': case 'PowerShell': case 'Monitor': return 'run a command';
     case 'Edit': case 'MultiEdit': case 'NotebookEdit': return `edit ${base(input.file_path || input.notebook_path) || 'a file'}`;
     case 'Write': return `write ${base(input.file_path) || 'a file'}`;
     case 'Read': return `read ${base(input.file_path) || 'a file'}`;

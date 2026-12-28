@@ -9,7 +9,7 @@ import { alpha, mix, providerHue, providerName, zinc } from '../theme/zinc';
 export type IconName =
   | 'home' | 'team' | 'schedule' | 'you' | 'search' | 'plus' | 'back' | 'folder' | 'branch'
   | 'more' | 'camera' | 'photos' | 'clipboard' | 'hand' | 'up' | 'stop' | 'changes' | 'down'
-  | 'close' | 'qr' | 'chevron' | 'bolt' | 'sun' | 'bell' | 'phone';
+  | 'close' | 'qr' | 'chevron' | 'bolt' | 'sun' | 'bell' | 'phone' | 'warning' | 'unknown';
 
 export function Icon({ name, size = 20, color, width = 2 }: {
   name: IconName;
@@ -123,6 +123,10 @@ function draw(name: IconName, c: string, line: Line) {
       return <Rect x="7" y="7" width="10" height="10" rx="2" fill={c} />;
     case 'changes':
       return <Path {...line} d="M6 3v12a3 3 0 0 0 3 3h6M18 21V9a3 3 0 0 0-3-3H9" />;
+    case 'warning':
+      return <Path {...line} d="M12 4 2.5 20h19L12 4Zm0 6v4m0 3v.01" />;
+    case 'unknown':
+      return <Path {...line} d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2.9-1.2 1.6M12 16.8v.01" />;
     case 'close':
       return <Path {...line} d="M6 6l12 12M18 6 6 18" />;
     case 'qr':

@@ -195,7 +195,7 @@ function permissionOf(mode, call, ownCalls = new Map(), reachOf = () => ({}), ro
   if (verdict.action === 'allow') answer = 'allow';
   else if (verdict.action === 'deny') answer = 'deny';
   const bridgePass = answer === 'card' && pageChange ? tool : null;
-  return { tool, input, verdict, answer, bridgePass, host: reach.host };
+  return { tool, input, verdict, answer, bridgePass, host: reach.host, act: kind || 'other', own: !!own };
 }
 
 // The dev server a browser_preview_start call names: its arguments are the raw
@@ -752,7 +752,7 @@ class AcpSession extends EventEmitter {
 
   #permission(params, respond) {
     const call = this.spec.heard?.(params.toolCall) || params.toolCall || {};
-    const { tool, input, verdict, answer, bridgePass, host } = permissionOf(this.mode, call, this.ownCalls,
+    const { tool, input, verdict, answer, bridgePass, host, act, own } = permissionOf(this.mode, call, this.ownCalls,
       (name, known) => this.reach.of(name, known, this.cwd), this.rows.get(call.toolCallId));
     // A write into one of a teammate's projects is refused whatever the mode.
     if (guardRefusal(this.guard, KIND_TOOL[call?.kind] === 'Edit' ? 'Edit' : tool, input, this.cwd)) {
@@ -773,7 +773,7 @@ class AcpSession extends EventEmitter {
     const starts = asksEachTime(tool);
     const command = starts && launchConfig.judge(this.cwd, serverNamed(input), this.mode, verdict).command;
     // A card that could not name the command answers nothing for the bridge's, which can.
-    this.#card({ tool, input: command ? { ...input, command } : input, reason: verdict.reason, forId: call.toolCallId || null },
+    this.#card({ tool, input: command ? { ...input, command } : input, reason: verdict.reason, forId: call.toolCallId || null, act, own },
       { respond, options, input, command, bridgePass: starts && !command ? null : bridgePass, host });
   }
 

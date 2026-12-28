@@ -103,9 +103,19 @@ async function claudeIdleProbe() {
     let release;
     const idle = new Promise((r) => { release = r; });
     const abort = new AbortController();
+    // It runs every two minutes and after every turn, so it starts none of the
+    // person's hooks or MCP servers, nor a plugin's: one of those can be a
+    // `docker run`, which on Windows and a Mac wakes a virtual machine. Their
+    // settings still load, for the proxy, certificates or key helper in them.
     const q = sdk.query({
       prompt: (async function* () { await idle; })(),
-      options: { cwd: require('os').homedir(), abortController: abort, env: shellEnv.env(), pathToClaudeCodeExecutable: bin },
+      options: {
+        cwd: require('os').homedir(), abortController: abort, env: shellEnv.env(), pathToClaudeCodeExecutable: bin,
+        settingSources: ['user'],
+        strictMcpConfig: true,
+        settings: { disableAllHooks: true },
+        settingsDelivery: 'argv',
+      },
     });
     try {
       const plan = await Promise.race([

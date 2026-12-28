@@ -178,10 +178,14 @@ const KEY_ALIASES = {
 };
 
 class BrowserPane extends EventEmitter {
-  constructor(win, homeUrl, { project, searchEngine, cookieMode } = {}) {
+  constructor(win, homeUrl, { project, searchEngine, cookieMode, inUse } = {}) {
     super();
     this.win = win;
     this.searchEngine = searchEngine || (() => undefined);
+    this.inUse = inUse || (() => false); // whether an agent mid-turn is on this tab
+    this.person = false;            // whether the person has used it, which makes it theirs
+    this.usedAt = Date.now();
+    this.leftAt = 0;                // the first turn end since then that found it left behind
     this.popups = new Set();
     this.pressedAt = 0;             // when a person or an agent last pressed something in the page
     this.project = project || '';
@@ -211,6 +215,9 @@ class BrowserPane extends EventEmitter {
     this.frameRefs = new Map();     // and the same for each frame from another site, by its id
     this.docs = 0;                  // counts documents, so a snapshot is only compared within one
     this.scripted = null;           // the document an agent's script last ran in
+    this.handled = null;            // and the one anybody last pressed or typed in
+    this.lastDocument = null;       // the last request for a document, { url, method }
+    this.posted = false;            // whether the page is the answer to a form
     this.scriptedPopups = new WeakSet(); // and the windows one may have reached
     this.readers = new Map();       // reader -> the snapshot it was last given whole
     this.guard = new SecretGuard(); // what the vault put in this tab's pages
@@ -231,6 +238,7 @@ class BrowserPane extends EventEmitter {
     this.downloads = 0;             // counts downloads this tab started, so navigate can tell one apart
     this.downloading = 0;           // and those still running, which a discard would orphan
     this.discarded = null;          // what the tab showed when its page was let go, or null
+    this.keptStore = null;          // its sessionStorage then, { origin, entries }, or null
     this.reviving = null;           // the load that brings it back, while it runs
     this.idleTimer = null;
 
@@ -244,7 +252,7 @@ class BrowserPane extends EventEmitter {
      cannot drift apart. */
   #makeView() {
     this.view = new WebContentsView({
-      webPreferences: { ...PANE_PREFS, partition: this.partition },
+      webPreferences: { ...PANE_PREFS, partition: this.partition, ...(this.keptStore && { additionalArguments: ['--conn-kept-store'] }) },
     });
     this.view.setBorderRadius(10); // matches #paneslot's corners
     this.wc = this.view.webContents;
@@ -271,7 +279,7 @@ class BrowserPane extends EventEmitter {
   #wireEvents() {
     const wc = this.wc;
     // The person typing or clicking in the page is using it.
-    wc.on('before-input-event', () => this.#touch());
+    wc.on('before-input-event', () => this.#pressed());
     // A load fires start, navigate, title, favicon, dom-ready and finish within
     // a few ms, and an SPA fires in-page navigations in bursts. Each was a full
     // state over IPC and a re-render of the bar, so they share one send a frame
@@ -318,7 +326,7 @@ class BrowserPane extends EventEmitter {
     wc.on('did-start-loading', push);
     wc.on('did-stop-loading', push);
     wc.on('page-title-updated', push);
-    wc.on('did-navigate', () => { this.docs++; this.readers.clear(); this.favicon = ''; this.#touch(); this.#refit(); push(); });
+    wc.on('did-navigate', (_e, url) => { this.docs++; this.posted = this.lastDocument?.method === 'POST' && this.lastDocument.url === url.split('#')[0]; this.readers.clear(); this.favicon = ''; this.#touch(); this.#refit(); push(); });
     wc.on('did-navigate-in-page', () => { this.#touch(); push(); });
     wc.on('did-finish-load', () => { this.#inject(); this.#refit(); push(); });
     wc.on('dom-ready', () => this.#inject());
@@ -356,10 +364,23 @@ class BrowserPane extends EventEmitter {
       this.note('error', `Certificate error (${error}) for ${url}`);
       callback(false);
     });
+    // Told by Chromium which site is asking, and only while the page comes back.
+    wc.ipc.on('conn:store', (e) => {
+      const kept = this.keptStore;
+      e.returnValue = kept && kept.origin === e.senderFrame?.origin ? kept.entries : null;
+    });
     this.#guardOpens(wc);
     wc.on('will-navigate', (e, url) => {
       if (!isAllowedUrl(url)) e.preventDefault();
     });
+  }
+
+  // Somebody pressed or typed in the page: the agent when one of its calls is
+  // running, and otherwise the person.
+  #pressed() {
+    this.handled = this.docs;
+    if (!this.holds) this.person = true;
+    this.#touch();
   }
 
   /* How the pane and every window it opens handle window.open. A scripted
@@ -370,7 +391,7 @@ class BrowserPane extends EventEmitter {
      target=_blank links open in the pane rather than in a detached window.
      Either takes a press in the page first, and one press opens one. */
   #guardOpens(wc, scripted = () => this.scripted === this.docs) {
-    wc.ipc.on('conn:gesture', () => { this.pressedAt = Date.now(); });
+    wc.ipc.on('conn:gesture', () => { this.pressedAt = Date.now(); this.#pressed(); });
     wc.setWindowOpenHandler(({ url, disposition }) => {
       if (!isAllowedUrl(url)) return { action: 'deny' };
       const pressed = Date.now() - this.pressedAt < GESTURE_MS;
@@ -425,6 +446,7 @@ class BrowserPane extends EventEmitter {
     if (method === 'Page.screencastFrame') return this.recorder.onFrame(p);
     this.lastActivity = Date.now();
     if (method === 'Network.requestWillBeSent') {
+      if (p.type === 'Document') this.lastDocument = { url: p.request.url, method: p.request.method };
       this.pending.add(p.requestId);
       // Chromium does not promise a terminal event for every request: a page
       // torn down mid-flight simply stops reporting. Drop the oldest rather
@@ -697,13 +719,16 @@ class BrowserPane extends EventEmitter {
   // A discarded tab put in the box is made again at once, so the box is never
   // empty; its page follows when the load lands.
   setVisible(v) {
+    const moved = v !== this.visible;
     this.visible = v;
     if (v && this.discarded) this.revive().catch(() => {});
     if (!this.borrowed && !this.discarded) this.view.setVisible(v);
     this.cover?.setVisible(v);
     if (v) this.#refit();
     this.#retune();
-    this.#touch();
+    // Every tab hears this whenever any of them changes places. Only the one
+    // that moved was being used.
+    if (moved) this.#touch();
   }
 
   /* A hidden tab is throttled like a background tab in any browser: timers
@@ -730,18 +755,66 @@ class BrowserPane extends EventEmitter {
      is what a parked tab costs, and a folder of old tabs adds up. The tab
      itself stays, with its id, its place in the strip and its agent, and comes
      back on the url it was on the next time anything needs the page. One
-     timer per tab, pushed back by any use, and checked again when it fires. */
+     timer per tab, pushed back by any use, and checked again when it fires. A
+     page with something typed in it, one that answered a form and one an agent
+     is still on are kept, however long it takes. */
   #touch() {
     if (this.disposed) return;
+    this.usedAt = Date.now();
+    this.#wait();
+  }
+
+  #wait() {
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => this.#idle(), DISCARD_AFTER_MS);
     this.idleTimer.unref?.();
   }
 
-  #idle() {
+  async #idle() {
     this.idleTimer = null;
-    if (this.#discardable()) this.#discard();
-    else this.#touch();
+    if (this.#discardable()) {
+      const { docs } = this;
+      const left = await this.#resting();
+      // Asked of the page, so it may have been used or gone meanwhile.
+      if (left && docs === this.docs && this.#discardable()) { this.#discard(left.store); return; }
+    }
+    if (!this.disposed && !this.idleTimer) this.#wait();
+  }
+
+  /* The agent that opened this tab is done with it. A page that was only read
+     comes back as it was, so it need not wait to be let go. One that anybody
+     pressed, typed or ran a script in waits like any other tab. */
+  rest() {
+    if (this.usedAt > this.leftAt) this.leftAt = Date.now();
+    if (this.discarded || this.handled === this.docs || this.scripted === this.docs) return;
+    this.heldUntil = 0;
+    clearTimeout(this.idleTimer);
+    this.#idle();
+  }
+
+  // Asleep, and unused since a turn ended at least as long ago as a tab is left
+  // before it sleeps. A turn that ran longer than that forgot nothing yet.
+  get forgotten() { return !!this.discarded && this.leftAt >= this.usedAt && Date.now() - this.leftAt >= DISCARD_AFTER_MS; }
+
+  // Something is going on in it that closing the tab would cut off.
+  get occupied() {
+    if (this.recorder.recording || this.popups.size || this.downloading) return true;
+    try { return !this.discarded && this.wc.isDevToolsOpened(); } catch { return false; }
+  }
+
+  // What the page would lose, or null when it must not be let go.
+  async #resting() {
+    if (!this.wc.getURL()) return { store: null };
+    try {
+      const { mainFrame } = this.wc;
+      const [top, ...rest] = await Promise.all([
+        within(this.#js('resting'), FRAME_WAIT_MS, 'the page did not answer'),
+        // A frame that does not answer has nothing of ours to ask, as in #withFrames.
+        ...mainFrame.framesInSubtree.filter((f) => f !== mainFrame).map((f) => this.#frameJs(f, 'resting').catch(() => null)),
+      ]);
+      if (top.unsaved || rest.some((r) => r?.unsaved)) return null;
+      return { store: top.store && { origin: mainFrame.origin, entries: top.store } };
+    } catch { return null; }
   }
 
   // Anything in doubt keeps the page: a page let go by mistake loses its
@@ -749,14 +822,14 @@ class BrowserPane extends EventEmitter {
   #discardable() {
     if (this.disposed || this.discarded || this.reviving || this.wc.isDestroyed()) return false;
     if (this.visible || this.borrowed || this.holds > 0 || this.heldUntil > Date.now()) return false;
-    if (this.recorder.recording || this.popups.size || this.downloading) return false;
+    if (this.occupied || this.posted || this.inUse()) return false;
     try {
-      if (this.wc.isLoading() || this.wc.isDevToolsOpened() || this.wc.isCurrentlyAudible()) return false;
+      if (this.wc.isLoading() || this.wc.isCurrentlyAudible()) return false;
     } catch { return false; }
     return true;
   }
 
-  #discard() {
+  #discard(store = null) {
     const was = this.state();
     // Back and forward come back with the page: the entries and where in them
     // it stood are handed to the new page on revive.
@@ -767,6 +840,7 @@ class BrowserPane extends EventEmitter {
     } catch {}
     this.discarded = { ...was, loading: false, recording: false, discarded: true };
     this.discardedHistory = history;
+    this.keptStore = store;
     this.#dropView();
     this.emit('state', this.state());
   }
@@ -790,7 +864,7 @@ class BrowserPane extends EventEmitter {
     this.#makeView();
     this.reviving = this.#restore(history, url)
       .catch(() => {})
-      .then(() => { this.reviving = null; this.#touch(); });
+      .then(() => { this.reviving = null; this.keptStore = null; this.#touch(); });
     return this.reviving;
   }
 
@@ -800,7 +874,7 @@ class BrowserPane extends EventEmitter {
   rehome(mode) {
     const partition = partitionFor(this.project, mode);
     if (partition === this.partition || this.disposed) return Promise.resolve();
-    if (this.discarded) { this.partition = partition; return Promise.resolve(); }
+    if (this.discarded) { this.partition = partition; this.keptStore = null; return Promise.resolve(); }
     const busy = this.reviving || Promise.resolve();
     return busy.then(() => {
       if (this.disposed) return;

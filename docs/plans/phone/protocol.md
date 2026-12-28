@@ -174,7 +174,8 @@ The whole team view. Sent right after auth and again whenever it changes, deboun
 | `project` | string \| null | |
 | `title` | string | One line: the card's question, `Wants to run npm test`, `Fuel report failed`, `Daily digest is waiting for you`. |
 | `text` | string | More words: the card's text, a permission's reason, a failed run's error. |
-| `command` | string | A Bash permission's command, else `""`. |
+| `command` | string | A Bash permission's command, else `""`. One over 600 characters is cut and ends in `…`. |
+| `explain` | object | Only on a permission (new): what it will do, `{ lines, summary, says, by, why }`. `lines` are Conn's own sentences, `{ text, kinds }`, where `kinds` holds `delete`, `overwrite`, `send`, `download`, `admin`, `outside`, `history`, `system` or `unknown` and is empty for a plain step. `summary` is one line for a notification. `says` is the agent's own words, or those of the server `by` names, and is shown as theirs, never as Conn's; `null` when there are none. `why` is why the mode asked, or `null`. An older desktop sends none: show `title`, `text` and `command`. The `agent:permission` event carries the same `explain`. |
 | `tool` | string | `ask_person`, the permission's tool name, or `""`. |
 | `options` | `{label, detail}[]` | A question's answers; `[]` otherwise. |
 | `multi` | boolean | More than one option may be picked. |

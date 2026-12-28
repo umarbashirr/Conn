@@ -1,12 +1,21 @@
-/* Sounds, made on the spot: no files. Off until somebody turns them on. */
-let ctx = null; let out = null; let on = false;
-export const isOn = () => on;
+/* The music and the sounds, made on the spot: no files. Off until somebody turns them on. */
+import { playTune } from './tune.js';
+
+let ctx = null; let out = null; let on = false; let tell = () => {};
+// On is what can be heard, not what was asked for: the browser has the last word.
+export const isOn = () => on && ctx?.state === 'running';
+export const watch = (fn) => { tell = fn; };
 export function toggle() {
-  on = !on;
-  if (on && !ctx) { ctx = new AudioContext(); out = ctx.createGain(); out.gain.value = 0.16; out.connect(ctx.destination); }
-  if (on) { ctx.resume(); play('win'); } else ctx?.suspend();
-  return on;
+  on = !isOn();
+  if (on && !ctx) {
+    ctx = new AudioContext(); out = ctx.createGain(); out.gain.value = 0.3; out.connect(ctx.destination);
+    ctx.onstatechange = () => tell(isOn());
+    const music = ctx.createGain(); music.gain.value = 1.6; music.connect(out); playTune(ctx, music);
+  }
+  if (on) { ctx.resume(); play('win'); } else ctx.suspend();
 }
+// Nobody wants music from a tab they cannot see.
+document.addEventListener('visibilitychange', () => { if (on) document.hidden ? ctx.suspend() : ctx.resume(); });
 function note(from, to, at, long, type = 'sine', loud = 1) {
   const t = ctx.currentTime + at;
   const o = ctx.createOscillator(); const g = ctx.createGain();
@@ -25,4 +34,4 @@ const SOUNDS = {
   bell: () => { note(1180, 1170, 0, 0.8, 'sine', 0.6); note(2360, 2340, 0, 0.4, 'sine', 0.2); },
   win: () => [523, 659, 784, 1047].forEach((f, i) => note(f, f, i * 0.09, 0.24, 'triangle', 0.8)),
 };
-export function play(name) { if (on && ctx) SOUNDS[name]?.(); }
+export function play(name) { if (on) SOUNDS[name]?.(); }

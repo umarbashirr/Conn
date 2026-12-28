@@ -147,6 +147,8 @@ const ACTIONS = {
       return { teammate: a.teammate, session: a.session || null };
     },
   },
+  // The floating chat was put away.
+  closeChat: { keys: [], parse: () => ({}) },
   // Take a teammate off the rail (Settings > Desktop puts it back).
   hideTeammate: { keys: ['teammate'], parse: (a) => (mate(a.teammate) ? { teammate: a.teammate } : null) },
   // The rail dragged by its grip: where it now sits down the edge, 0 to 1.

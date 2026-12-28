@@ -427,6 +427,7 @@ function useConversation(t) {
     }, () => { if (live) setConv((c) => c || { error: 'Could not read this chat.', messages: [] }); });
     return () => { live = false; };
   }, [t.id, session, beat]);
+  useEffect(() => () => { act('closeChat', {}); }, []);
   // Another of its chats: drop what the last one showed while it is read.
   const pick = useCallback((id) => { setConv(null); setSession(id); }, []);
   return [conv, setConv, setSession, pick];
@@ -631,6 +632,7 @@ const MENU_ITEM = 'gap-2 rounded-[10px] px-2.5 py-1.5 text-[13px] focus:bg-(--do
 
 // Both sides of the chat are bubbles; the person's in the teammate's colour.
 const BUBBLE = 'max-w-[85%] rounded-[22px] px-3 py-2 text-[14px] leading-normal [overflow-wrap:anywhere]';
+const NO_FULL_VIEW = { table: { fullscreen: false } };
 const ICON_BUTTON = 'grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-full text-fg-3 transition-colors hover:bg-(--dock-hover) hover:text-white';
 
 function PersonBubble({ text, pending = false }) {
@@ -650,8 +652,9 @@ function ChatRow({ row, teammate }) {
   return (
     <div data-rail-row="bot" className={cn(BUBBLE, 'dock-bot min-w-0 self-start text-fg')}>
       {/* Streamdown as the app's MessageResponse draws it, without the
-          app's link and shell handlers, which need Conn's window. */}
-      <Streamdown className="size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0" linkSafety={{ enabled: false }}>{row.item.text}</Streamdown>
+          app's link and shell handlers, which need Conn's window. A table's
+          full view needs it too: this window is cut to the shape of the chat. */}
+      <Streamdown className="size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0" linkSafety={{ enabled: false }} controls={NO_FULL_VIEW}>{row.item.text}</Streamdown>
     </div>
   );
 }

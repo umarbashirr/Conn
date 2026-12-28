@@ -2,8 +2,9 @@
 /* A table or diagram in the chat opened full window, with a page up in the
    preview. The preview is a native view the window paints above the document,
    so it has to be frozen behind a still while anything covers it. Streamdown's
-   fullscreen layers are not Radix layers, nobody froze the pane for them, and
-   the live page painted straight through the open table.
+   fullscreen diagram is not a Radix layer, nor was its table before
+   chat-table.jsx, nobody froze the pane for them, and the live page painted
+   straight through the open table.
 
    The agent is answered from the main process over the Node inspector. What
    main is told about the pane's visibility is read off the same IPC that sets
@@ -95,7 +96,7 @@ const RESULT = { type: 'result', subtype: 'success', duration_ms: 10 };
 
 function fullscreenButton(scope) {
   const block = document.querySelector(scope);
-  const btn = block && [...block.querySelectorAll('button')].find((b) => b.title === 'View fullscreen');
+  const btn = block && [...block.querySelectorAll('button')].find((b) => b.title === 'View fullscreen' || b.title === 'Open full view');
   if (!btn) return null;
   const r = btn.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -162,7 +163,7 @@ async function main() {
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
 
     for (const [name, scope, layer] of [
-      ['table', '[data-streamdown="table-wrapper"]', '[data-streamdown="table-fullscreen"]'],
+      ['table', '[data-streamdown="table-wrapper"]', '.conn-table-view'],
       ['mermaid', '[data-streamdown="mermaid-block"]', 'body > .fixed.inset-0'],
     ]) {
       const at = await until(page, fullscreenButton, scope, 20000);

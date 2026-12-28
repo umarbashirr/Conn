@@ -2,7 +2,8 @@
 /* A Claude chat's main thread has the person's app open in a tab. A subagent
    it starts goes off to read the web. The subagent's first navigate opens a tab
    of its own behind the app, so the app's page and the strip's front tab are
-   untouched, and once the subagent finishes its tab stays for anyone to pick up.
+   untouched. The main thread picks the tab up, so it stays when the subagent
+   finishes; one nobody picked up goes (tab-leftovers.js).
 
    Claude's side is stood in for from the main process over the Node inspector:
    AgentSession starts no CLI, and the browser tools are called through the same
@@ -162,13 +163,15 @@ async function main() {
     const research = listed?.tabs?.find((t) => t.url === at('research'));
     check('listing-names-the-subagent', research?.driver === SUB.label && listed?.tabs?.find((t) => t.url === at('app'))?.driver === 'you', JSON.stringify(listed));
 
-    await main.run(`globalThis.__agent.emit('message', { type: 'system', subtype: 'task_notification', task_id: ${JSON.stringify(SUB.id)}, status: 'completed' })`);
-    const after = await invoke('tabs', {}, MAIN);
-    check('finished-subagent-lets-go', after?.tabs?.length === 2 && after.tabs.find((t) => t.url === at('research'))?.driver === null, JSON.stringify(after));
-
     await invoke('tabSelect', { tab: research?.id }, MAIN);
     const picked = await invoke('state', {}, MAIN);
     check('main-thread-picks-up-the-research', picked?.url === at('research'), `main thread reads ${picked?.url}`);
+    await invoke('tabNew', { url: at('more') }, SUB);
+
+    await main.run(`globalThis.__agent.emit('message', { type: 'system', subtype: 'task_notification', task_id: ${JSON.stringify(SUB.id)}, status: 'completed' })`);
+    const after = await invoke('tabs', {}, MAIN);
+    const left = after?.tabs?.map((t) => t.url);
+    check('finished-subagent-lets-go', left?.includes(at('research')) && !left.includes(at('more')) && after.tabs.find((t) => t.url === at('research'))?.driver === 'you', JSON.stringify(after));
 
     page.ws.close();
     main.ws.close();

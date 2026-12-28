@@ -26,20 +26,22 @@ export const chipClass = (primary) => cn(
   primary ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'border-line bg-transparent hover:bg-hover',
 );
 
-export function PermPreview({ preview }) {
-  if (preview.kind === 'command') {
+// `explained`: the card has said what it does (ask-explain.jsx), so the preview
+// is only the exact thing.
+export function PermPreview({ preview, explained = false }) {
+  if (preview.kind === 'command' || preview.kind === 'input') {
     return (
       <div className="mt-2.5 flex flex-col gap-1.5">
         <div className="flex gap-2 rounded-[10px] border border-line bg-raised px-3 py-2.5 font-mono text-[12px] leading-prose">
-          <span aria-hidden="true" className="select-none text-fg-3">$</span>
+          {preview.kind === 'command' && <span aria-hidden="true" className="select-none text-fg-3">$</span>}
           <pre
             tabIndex={0}
-            aria-label="Command"
-            className="max-h-[15lh] min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-sm font-mono">
-            {preview.command}
+            aria-label={preview.kind === 'command' ? 'Command' : 'What it is given'}
+            className="max-h-[8lh] min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-sm font-mono">
+            {preview.kind === 'command' ? preview.command : preview.text}
           </pre>
         </div>
-        {preview.description && <div className="text-fg-2 text-xs">{preview.description}</div>}
+        {preview.description && !explained && <div className="text-fg-2 text-xs">{preview.description}</div>}
       </div>
     );
   }

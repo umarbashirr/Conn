@@ -87,7 +87,8 @@
       <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15L19.5 12z"/></symbol>
       <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></symbol>
       <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM9 4V3.5A1.5 1.5 0 0 1 10.500 2h3A1.500 1.500 0 0 1 15 3.500V4M9 21v-5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v5M9 10h6"/></symbol>
-      <symbol id="i-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="waves" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="mute" d="m16 9.500 5 5M21 9.500l-5 5"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="m16 9.500 5 5M21 9.500l-5 5"/></symbol>
     </svg>
     <a class="skip" href="#main">Skip to content</a>
     <img class="waking" src="bots/builder.webp" alt="" width="232" height="232" />
@@ -99,7 +100,7 @@
       <div class="hud-right">
         <p class="chip tokens" title="Tasks picked up on the way"><i aria-hidden="true"></i><span class="sr-only">Tasks picked up: </span><span data-tokens>0/30</span></p>
         <details class="bag"><summary class="chip"><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-bag" /></svg><span class="sr-only">Backpack, items won: </span><span data-bag>0</span></summary><div class="bag-pop"><h2>Backpack</h2><p>Win something on each island. <span data-name>Bram</span> will wear it.</p><ul class="bag-list"></ul></div></details>
-        <button class="chip loud" type="button" aria-pressed="false" aria-label="Sound" hidden><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-sound" /></svg></button>
+        <button class="chip loud" type="button" aria-pressed="false" aria-label="Music and sounds" title="Music and sounds" hidden><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use class="waves" href="#i-sound" /><use class="mute" href="#i-mute" /></svg></button>
         <a class="chip gh" href="https://github.com/umarbashirr/Conn" aria-label="Conn on GitHub"><svg class="ico" width="20" height="20" aria-hidden="true" focusable="false"><use href="#logo-github" /></svg><span class="stars" data-stars hidden><span data-stars-count></span></span></a>
         <a class="btn go nav-download" href="#download"><svg class="ico" width="17" height="17" aria-hidden="true" focusable="false"><use data-logo href="#i-download" /></svg><span>Download</span></a>
       </div>

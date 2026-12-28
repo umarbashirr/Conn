@@ -1171,7 +1171,10 @@ class CodexSession extends EventEmitter {
     const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     this.pending.set(id, { respond, answer, params, input, tool: spec.tool });
     this.emit('permission', {
-      id, tool: spec.tool, input, reason: [verdict.reason, params.reason].filter(Boolean).join('; '), agent: null, forId: params.itemId || null,
+      id, tool: spec.tool, input, reason: verdict.reason, agent: null, forId: params.itemId || null,
+      // Codex's own words for why, which the card shows as its words, not Conn's.
+      ...(typeof params.reason === 'string' && params.reason && { said: params.reason }),
+      ...(Array.isArray(params.command) && { argv: params.command }),
     });
   }
 
