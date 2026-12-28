@@ -14,6 +14,7 @@ const os = require('os');
 const crypto = require('crypto');
 const path = require('path');
 const https = require('https');
+const { trustSystemSoon, notTrusted } = require('./system-ca');
 const { EventEmitter } = require('events');
 const { execFile } = require('child_process');
 
@@ -341,12 +342,18 @@ class Updates extends EventEmitter {
     }
 
     try {
+      await trustSystemSoon();
       const rel = await fetchJson(`https://api.github.com/repos/${slug}/releases/latest`, {
         accept: 'application/vnd.github+json',
       });
       return { value: { current, ...releaseFrom(rel, kind) }, error: null };
     } catch (e) {
-      return { value: { current, latest: null }, error: `Could not reach GitHub: ${e.message}` };
+      return {
+        value: { current, latest: null },
+        error: notTrusted(e)
+          ? "Could not check for updates. Something on this computer or its network, such as an antivirus or a company's filter, opens secure connections with a certificate this computer does not trust. New versions are also at useconn.dev."
+          : `Could not reach GitHub: ${e.message}`,
+      };
     }
   }
 

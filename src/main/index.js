@@ -43,6 +43,7 @@ const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
 const { createAppApprovals, registerAppApprovalsIpc } = require('./app-approvals');
 const { Updates } = require('./updates');
+const { trustSystemSoon } = require('./system-ca');
 const shellEnv = require('./shell-env');
 const { applyMenu } = require('./menu');
 const git = require('./git');
@@ -6063,6 +6064,7 @@ function registerIpc() {
   });
 }
 
+trustSystemSoon();
 app.whenReady().then(async () => {
   // A bare launch while a background Conn runs shows that one and stops here.
   if (await background.handoff({ lockFile: path.join(projects.DIR, ROUTINES_LOCK), isAlive: (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } } })) {

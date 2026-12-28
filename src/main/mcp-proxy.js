@@ -11,6 +11,7 @@ const { pipeline } = require('stream/promises');
 const { pathToFileURL } = require('url');
 const { proxyLaunch } = require('./mcp-registry');
 const { EARLY } = require('./mcp-signin');
+const { trustSystem } = require('./system-ca');
 
 // These describe one connection, not the message, or are filled in again by
 // fetch. It also unpacks the body, so the encoding and length no longer hold.
@@ -86,6 +87,7 @@ async function startTokenRelay(target, ask) {
 }
 
 async function main() {
+  trustSystem();
   const name = process.argv[2];
   const { entry, args, env, vaultHeaders, via } = proxyLaunch(name);
   Object.assign(process.env, env);
