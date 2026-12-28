@@ -14,7 +14,7 @@ const PLACES = ['changes', 'browser', 'terminal', 'files', 'worktrees'];
 const FOLDERLESS_PLACES = ['browser', 'terminal'];
 
 // Every item in transcript order, a subagent's own steps right after it.
-function* walk(items) {
+export function* walk(items) {
   for (const it of items) {
     yield it;
     if (it.children) yield* walk(it.children);

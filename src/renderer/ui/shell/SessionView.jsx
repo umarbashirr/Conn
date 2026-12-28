@@ -1,6 +1,6 @@
 /* Session details: one chat at a glance, a column docked on the chat's right
    (floating over its top right corner where a column has no room).
-   Where it runs, its plan and running work, the MCP servers it has, the files
+   Where it runs, its plan and running work, the connectors it used, the files
    it made or changed, its pull requests and open places, and what it has
    spent against the plan and on its own. A section with nothing in it is left
    out. It took over from the chat overview
@@ -13,7 +13,7 @@
 
    Buttons say what they do with `title` rather than a Tooltip, for the reason
    ChangesView gives: the preview is a native view over this document. */
-import { Component, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   BookOpenIcon, BrainIcon, CheckIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, ChevronRightIcon, CodeXmlIcon, FileIcon, FilePenIcon, FolderIcon, GitBranchIcon, GitForkIcon, LaptopIcon, 
 } from 'lucide-react';
@@ -27,6 +27,7 @@ import { chosenEditor, editors, getEditorsVersion, loadEditors, openEditor, subs
 import { Background, Places, Prs, useOverview } from '@/components/chat-overview';
 import { useCatalog } from '../useCatalog';
 import { changedFiles } from '@/lib/overview';
+import { usedConnectors } from '@/lib/session-connectors';
 import { compact, money } from '@/lib/usage';
 import { spell, useTick } from '@/lib/clock';
 import { useProject, shortPath } from '../useProject';
@@ -332,25 +333,27 @@ const MCP_STATE = {
   pending: ['bg-working/50', 'Connecting'],
   disabled: ['bg-fg-3/50', 'Off'],
   configured: ['bg-fg-3/50', 'Configured'],
-  absent: ['bg-fg-3/50', 'Not in this chat'],
+  absent: ['bg-fg-3/50', 'Not connected'],
 };
 // Never folded away: these want the person.
 const NEEDS_YOU = new Set(['failed', 'needs-auth']);
 
-// The MCP servers this folder gives a chat, with what the session says of each.
-function Connectors({ onAct }) {
-  const catalog = useCatalog();
-  if (!catalog.mcp.length) return null;
+// The connectors this chat has called, with how each stands now. Everything the
+// folder has is behind Manage.
+function Connectors({ agent, onAct }) {
+  const { mcp } = useCatalog();
+  const used = useMemo(() => usedConnectors(agent.items || [], mcp), [agent.items, mcp]);
+  if (!used.length) return null;
   const manage = () => { window.connChat?.customize?.('mcp'); onAct(); };
   return (
     <Section
       title="Connectors"
       slot="connectors"
       action={<button type="button" className="rounded px-1 font-normal text-[13px] text-fg-2 transition-colors hover:text-foreground" onClick={manage}>Manage</button>}>
-      <Folded slot="connectors" items={catalog.mcp} keep={(m) => NEEDS_YOU.has(m.status)}>{(m) => {
+      <Folded slot="connectors" items={used} keep={(m) => NEEDS_YOU.has(m.status)}>{(m) => {
         const [dot, word] = MCP_STATE[m.status] || MCP_STATE.configured;
         return (
-          <button key={`${m.scope}:${m.name}`} type="button" data-connector={m.name} data-state={m.status} className={cn(ROW, LINK)} onClick={manage} title={m.error || word}>
+          <button key={m.name} type="button" data-connector={m.name} data-state={m.status} className={cn(ROW, LINK)} onClick={manage} title={m.error || word}>
             <span className={cn('mx-1 size-2 shrink-0 rounded-full', dot)} />
             <span className="min-w-0 flex-1 truncate">{m.name}</span>
             <span className="shrink-0 text-[13px] text-fg-2">{word}</span>
@@ -496,7 +499,7 @@ function SessionSections({ agent, info }) {
           <Background {...overview.background} onAct={close} />
         </Section>
       )}
-      <Connectors onAct={close} />
+      <Connectors agent={agent} onAct={close} />
       <Outputs agent={agent} mine={mine} />
       {overview.prs && (
         <Section title="Pull requests" slot="prs">
