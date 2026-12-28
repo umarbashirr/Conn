@@ -56,6 +56,14 @@ try {
     say(!text.includes('Mira here.') && text.split('John is done.').length === 2, `John's chat shows his message once, visit ${round}`);
   }
 
+  // A new, empty chat in a project, opened while John is still at work.
+  await js(`window.connChat.newChat(${JSON.stringify(s.project)})`);
+  await until('the new chat', async () => (await column()).includes('What should change?'));
+  await new Promise((r) => { setTimeout(r, 400); });
+  const blank = await column();
+  say(!blank.includes('John is done.') && !blank.includes('Mira here.'), 'a new chat opens empty');
+  await shot(s, `/tmp/verify-evidence/new-chat-${at > 0 ? 'before' : 'after'}.png`);
+
   // The chat main remembers as the newest has no transcript any more.
   const gone = await add('Nora');
   await js(`window.conn.teammates.tag('0a0a0a0a-1111-4222-8333-444444444444', '${gone}', 'An old reply', ${JSON.stringify(s.project)}, Date.now())`);
