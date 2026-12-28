@@ -15,8 +15,8 @@
 
    The words are Conn's own. `names` are offered in order, skipping any a
    teammate already has; `color` and `mark` are a starting face; `lead` makes
-   it the one that plans and hands out work; `hires` lets it add teammates
-   with create_teammate. `apps` are the Conn apps it works best with. `tasks` are first
+   it the one that plans and hands out work; `hires` lets it add and
+   change teammates. `apps` are the Conn apps it works best with. `tasks` are first
    things to say to it. `routines` are first routines, each { name, prompt,
    schedule } in routines.js's own schedule shape. `{folder}` in a task or a
    prompt is the teammate's folder's name, filled by `fill`. */

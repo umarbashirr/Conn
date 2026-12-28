@@ -167,7 +167,13 @@ function EditorDialog({ editing, template }) {
     ? [...models, { value: form.model, displayName: form.model }]
     : models;
 
-  const pickProvider = (id) => setForm((f) => ({ ...f, provider: id, model: '' }));
+  // A project that named a model and no agent meant one of the old agent's.
+  const pickProvider = (id) => setForm((f) => ({
+    ...f,
+    provider: id,
+    model: '',
+    projects: (f.projects || []).map((p) => (p.provider ? p : { ...p, model: undefined, effort: undefined })),
+  }));
 
   const pickFolder = async () => {
     const dir = await window.conn.teammates.pickFolder(form.dir && form.dir !== OWN ? form.dir : undefined).catch(() => null);
@@ -191,7 +197,7 @@ function EditorDialog({ editing, template }) {
       memory: form.memory !== false, review: form.review !== false, history: form.history !== false,
       fullSetup: !!form.fullSetup, bot: !!form.bot, autoBackup: !!form.autoBackup,
       models: [{ provider: form.provider, model: form.model || '' }, ...(form.models || []).slice(1)],
-      projects: (form.projects || []).map(({ dir, name, provider }) => ({ dir, name, ...(provider ? { provider } : {}) })),
+      projects: form.projects || [],
     };
     const res = editing
       ? await window.conn.teammates.update(editing.id, body).catch((err) => ({ error: err.message }))
@@ -446,7 +452,7 @@ function EditorDialog({ editing, template }) {
 
             <BackupModelsField form={form} set={set} providers={catalog.providers} models={catalog.models} />
 
-            <ProjectsField form={form} set={set} others={others} home={home} providers={catalog.providers} error={errors.projects} />
+            <ProjectsField form={form} set={set} others={others} home={home} providers={catalog.providers} models={catalog.models} error={errors.projects} />
 
             {editing && <SkillsRow editing={editing} />}
 
@@ -509,15 +515,15 @@ function EditorDialog({ editing, template }) {
                 )} />
 
               {/* create_teammate for a teammate that is not the lead: a bot
-                  designer. The lead can always add teammates. */}
+                  designer. The lead always can. */}
               <ToggleRow
                 id="teammate-hires"
                 slot="teammate-hires-switch"
-                label="Adds teammates"
+                label="Adds and changes teammates"
                 checked={!!form.lead || !!form.hires}
                 disabled={!!form.lead}
                 onChange={set('hires')}
-                line={form.lead ? 'The lead can always add teammates when you ask.' : 'Can add new teammates to the team when you ask it to.'} />
+                line={form.lead ? 'The lead can always add and change teammates when you ask.' : 'Can add teammates, and change the ones on the team, when you ask it to.'} />
 
               {!editing && templateById(form.template)?.routines?.length > 0 && (
                 <ToggleRow
@@ -755,11 +761,45 @@ function MemoryRow({ form, set, editing }) {
 
 /* Projects (teammates phase 6c, spec section 9): the folders this teammate
    may start project sessions in. Each is named for what the teammate calls
-   it; a project runs on the teammate's agent unless one is picked for it. */
+   it, and runs on the teammate's agent, model, effort and mode unless one is
+   picked for it, here or by the lead with edit_teammate. */
 const SAME = '__same__';
 const lastSeg = (dir) => String(dir || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir;
 
-function ProjectsField({ form, set, others, home, providers, error }) {
+const EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
+
+// What a project's work runs on, each one the teammate's own until picked.
+function ProjectRuns({ p, form, providers, models, onChange }) {
+  const agent = p.provider || form.provider;
+  const listed = (models || []).filter((m) => (m.provider || 'claude') === agent && m.value !== 'default');
+  const shown = p.model && !listed.some((m) => m.value === p.model) ? [...listed, { value: p.model }] : listed;
+  const agents = (providers || []).filter((x) => x.installed && x.id !== form.provider).map((x) => x.id);
+  if (p.provider && p.provider !== form.provider && !agents.includes(p.provider)) agents.push(p.provider);
+  const picks = [
+    // A model and its effort belong to the agent they were picked for.
+    { slot: 'project-runs-on', label: 'Agent', value: agent === form.provider ? '' : agent, same: providerLabel(form.provider), options: agents.map((id) => [id, providerLabel(id)]), set: (v) => ({ provider: v, model: undefined, effort: undefined }) },
+    { slot: 'project-model', label: 'Model', value: p.model, same: agent === form.provider ? 'Same model' : 'Default model', options: shown.map((m) => [m.value, m.displayName || m.value]), set: (v) => ({ model: v }) },
+    { slot: 'project-effort', label: 'Effort', value: p.effort, same: 'Same effort', options: EFFORTS, set: (v) => ({ effort: v }) },
+    { slot: 'project-mode', label: 'Permission mode', value: p.mode, same: 'Same mode', options: MODES.map(([value, label]) => [value, label]), set: (v) => ({ mode: v }) },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+      {picks.map((x) => (
+        <Select key={x.slot} value={x.value || SAME} onValueChange={(v) => onChange(x.set(v === SAME ? undefined : v))}>
+          <SelectTrigger size="sm" aria-label={`${x.label} for ${p.name}`} data-slot={x.slot} className="h-7 w-full min-w-0 text-[12px]"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value={SAME}>{x.same}</SelectItem>
+              {x.options.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      ))}
+    </div>
+  );
+}
+
+function ProjectsField({ form, set, others, home, providers, models, error }) {
   const list = form.projects || [];
   const full = list.length >= PROJECTS_MAX;
   const have = new Set(list.map((p) => p.dir));
@@ -778,38 +818,29 @@ function ProjectsField({ form, set, others, home, providers, error }) {
   // Its own folder first, then each teammate's, each once.
   const theirs = [{ id: 'self', name: form.name.trim() || 'Its', dir: form.dir === OWN ? '' : form.dir }, ...(others || [])]
     .filter((t, i, all) => t.dir && !have.has(t.dir) && all.findIndex((x) => x.dir === t.dir) === i);
-  const recents = [...new Set([...(project.projects || []).map((p) => p.dir || p), ...(project.recents || []).map((r) => r.dir || r)])]
+  const recents = [...new Set([...(project.projects || []).map((p) => p.dir || p), ...(project.recents || []).map((r) => r.path || r)])]
     .filter((d) => typeof d === 'string' && d && !have.has(d) && !theirs.some((t) => t.dir === d)).slice(0, 6);
-  const runsOn = form.provider;
   return (
     <Field data-invalid={!!error || undefined} className="gap-1.5">
       <FieldLabel>Projects</FieldLabel>
       <p className="-mt-1 text-[12px] text-fg-3">Folders it can start work in. The work runs as a project chat you can open.</p>
       <div data-slot="teammate-projects" className="flex flex-col gap-1.5">
         {list.map((p, i) => (
-          <div key={p.dir} data-project={p.name} className="flex items-center gap-2 rounded-md border border-line px-2 py-1">
-            <FolderIcon className="size-3.5 shrink-0 text-fg-3" />
-            <Input
-              aria-label="Project name"
-              value={p.name}
-              maxLength={40}
-              onChange={(e) => edit(i, { name: e.target.value })}
-              className="h-7 w-32 shrink-0 border-none px-1 text-[13px] shadow-none" />
-            <span title={p.dir} className="min-w-0 flex-1 truncate text-[12px] text-fg-3">{shortDir(p.dir, home)}</span>
-            <Select value={p.provider || SAME} onValueChange={(v) => edit(i, { provider: v === SAME ? undefined : v })}>
-              <SelectTrigger size="sm" aria-label="Runs on" data-slot="project-runs-on" className="h-7 w-auto shrink-0 text-[12px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={SAME}>Same as {form.name.trim() || 'teammate'}</SelectItem>
-                  {(providers || []).filter((x) => x.installed && x.id !== runsOn).map((x) => (
-                    <SelectItem key={x.id} value={x.id}>Runs on {providerLabel(x.id)}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Remove ${p.name}`} onClick={() => drop(i)}>
-              <XIcon />
-            </Button>
+          <div key={p.dir} data-project={p.name} className="flex flex-col gap-1.5 rounded-md border border-line px-2 py-1.5">
+            <div className="flex items-center gap-2">
+              <FolderIcon className="size-3.5 shrink-0 text-fg-3" />
+              <Input
+                aria-label="Project name"
+                value={p.name}
+                maxLength={40}
+                onChange={(e) => edit(i, { name: e.target.value })}
+                className="h-7 w-32 shrink-0 border-none px-1 text-[13px] shadow-none" />
+              <span title={p.dir} className="min-w-0 flex-1 truncate text-[12px] text-fg-3">{shortDir(p.dir, home)}</span>
+              <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Remove ${p.name}`} onClick={() => drop(i)}>
+                <XIcon />
+              </Button>
+            </div>
+            <ProjectRuns p={p} form={form} providers={providers} models={models} onChange={(patch) => edit(i, patch)} />
           </div>
         ))}
         <DropdownMenu>

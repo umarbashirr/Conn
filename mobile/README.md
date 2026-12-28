@@ -34,6 +34,12 @@ The phone reaches the computer at its address on the Wi-Fi. When the code also n
 
 Every frame on the link is sealed with a key derived from the token in the code, and the token itself never crosses the network (`docs/plans/phone/protocol.md`, "Sealing"). The app and the desktop have to be on the same protocol version: a 0.2.0 app is refused with "update the app", and this app says so when the desktop is the older one.
 
+## Notifications
+
+With **Tell me when Conn needs me** on (`src/watch.ts`), an Android service (`modules/conn-watch`, Kotlin) keeps the app running with its screen off. The link then carries only the team view (`watch` in the protocol), and `src/notices.ts` decides what in it is new enough to tell. No push service is used. React Native stops JavaScript timers off the screen, so the link runs on what it hears, and the service holds the phone awake only while a link is being made or checked: when it drops, when the network changes and every 15 minutes. It starts again by itself after a restart or an update. iOS has no such service, so the switch is not shown there.
+
+The module is native code, so it needs a build: Expo Go runs the app without it.
+
 ## Setup
 
 From this folder:
@@ -56,6 +62,7 @@ To use the app without a dev server, install the Android APK from the `mobile-v*
 | `npm run ios` | Open on iOS (macOS) |
 | `npm run web` | Open in a browser |
 | `npm run typecheck` | `tsc --noEmit` |
+| `npm run notices-check` | What the phone tells the person about |
 
 ## Identifiers
 

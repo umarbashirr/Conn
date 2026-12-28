@@ -18,11 +18,13 @@ const pass = (what) => { passed += 1; console.log(`PASS ${what}`); };
 const project = path.resolve('/tmp/shop');
 const read = [];
 const turns = [];
+const team = { needs: [] };
 const moves = [];
 const gate = await startMobileGate({
   focused: () => project,
   knownProject: (dir) => dir === project,
   deliverTurn: async (turn) => { turns.push(turn); return { sessionId: 's1' }; },
+  teamSnapshot: async () => ({ v: 1, at: Date.now(), needs: team.needs }),
   readTranscript: async (_dir, id) => { read.push(id); return { messages: [] }; },
   deliverDecision: () => true,
   chatModel: async (ask) => { moves.push(ask); return { provider: ask.provider, model: ask.model || 'auto', name: 'Auto' }; },
@@ -126,6 +128,23 @@ try {
   }
   pass('a chat is named by its id, and an id that is a path is refused');
 
+  // Off its screen a phone hears how the team stands, not every word.
+  await answers(again);
+  again.send({ op: 'watch' });
+  await again.waitFor((f) => f.of === 'watch');
+  const words = () => again.frames.filter((f) => f.op === 'live').length;
+  const before = words();
+  for (let i = 0; i < 20; i += 1) {
+    gate.publish('agent:message', { chat: 'c1', msg: { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'word ' } } } });
+  }
+  gate.publish('agent:ready', { chat: 'c1', sessionId: 's1' });
+  team.needs = [{ id: 'perm:1', title: 'Wants to run npm test' }];
+  await gate.pushTeam();
+  await again.waitFor((f) => f.op === 'team' && f.team.needs.length === 1);
+  await wait(200);
+  assert.equal(words(), before);
+  assert.equal(await answers(again), true);
+  pass('a phone off its screen gets the team view and none of the chats');
   // ---- A chat's model ---------------------------------------------------------
   const model = { op: 'chatModel', chat: 'h:copilot:s1', session: 's1', provider: 'copilot' };
   assert.deepEqual([(await ask(model)).model, (await ask({ ...model, model: 'gpt-6.2-sol' })).model], ['auto', 'gpt-6.2-sol']);

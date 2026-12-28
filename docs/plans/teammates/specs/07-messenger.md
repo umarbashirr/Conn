@@ -683,9 +683,8 @@ is not offered (the tool list stays smaller).
 
 | Rule | Number | What happens |
 | --- | --- | --- |
-| Running work per bot | 2 (setting, 1–4) | Further starts are `queued` in main, oldest first |
-| Running work across Conn | 4 | Same queue; one that waited 30 minutes is refused back to the bot as a report with `state="failed"`, "waited too long to start" |
-| Starts per bot per hour | 10 (setting, 0–50) | Refused, with when the next frees |
+| Running work per bot | None (setting) | With one set, further starts are `queued` in main, oldest first; one that waited 30 minutes is refused back to the bot as a report with `state="failed"`, "waited too long to start" |
+| Starts per bot per hour | None (setting) | With one set, refused, with when the next frees |
 | Follow-ups without the person | 5 continuations per work since the person last wrote in the bot's chat | Refused; reset by any message from the person to the bot |
 | Task size | 8000 characters | Refused, "put long material in a file in the project and name it" |
 | Open action cards per bot | 5 | Refused |
@@ -708,11 +707,11 @@ is not offered (the tool list stays smaller).
   `normalize()` in `src/shared/teammate.js` keeps up to 12, absolute dirs only, names unique
   within the list (default the folder's last part), provider from `AGENTS`, mode from `MODES`;
   missing means `[]`. `problems()` adds `projects` ("Two projects are called shop").
-- `settings.json` (`DEFAULTS` in `src/main/settings.js`): `work: { on: true, perBot: 2, perHour: 10
-  }` and `messenger: { on: true }` (the view and the notes, one switch, for anyone who wants the old
+- `settings.json` (`DEFAULTS` in `src/main/settings.js`): `work: { on: true, atOnce: 0, hourly: 0
+  }` (0 is no limit) and `messenger: { on: true }` (the view and the notes, one switch, for anyone who wants the old
   view back on a teammate while this settles). Settings › Teammates gains **Project work** (switch,
   "Teammates can start work in the projects you give them"; then "Running at once" and "Starts per
-  hour", `data-slot=work-per-bot` and `work-per-hour`) and **Messenger view** (`messenger-on`).
+  hour", `data-slot=work-at-once` and `work-hourly`) and **Messenger view** (`messenger-on`).
   `wants()` in `activity.js` is exported for 7.1.
 - `actions.json`, `delegations.json`, `chat-delegations.json` in the Conn data dir (sections 5.3,
   6.3, 6.4).

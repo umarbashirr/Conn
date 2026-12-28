@@ -31,6 +31,7 @@ import { ProviderLogo } from '@/components/provider-logo';
 import { cn } from '@/lib/utils';
 import { MODES } from '@/components/composer';
 import { KeyboardPage } from '@/components/keyboard-page';
+import { TrustedFolders } from '@/components/trusted-folders';
 import { PermissionRules } from '@/components/permission-rules';
 import { VaultSettings } from '@/components/vault-settings';
 import { CHAT_SIZES, runCommand, toast, ZOOM_STEPS } from '../../app.js';
@@ -41,6 +42,7 @@ import {
   startRecall, subscribeRecall,
 } from '../shell/recall-store.js';
 import { getTeammatesVersion, subscribeTeammates, teammateById } from '../shell/teammates-store.js';
+import { updateCard, updatePhase } from '../shell/UpdateCard';
 
 // The Settings page's nav: what is yours wherever you sit, what belongs to
 // this machine, and the agents. The ids are the sections `settings` opens at.
@@ -74,11 +76,12 @@ const THEMES = [
 // What each install can actually do with a downloaded file, said plainly rather
 // than left for the person to find out.
 const HANDOFF = {
-  deb: 'Opens in your package installer, which will ask for your password.',
-  tree: 'Unpacks over /opt/conn after asking for your password.',
+  deb: 'Your computer asks for your password, then Conn restarts.',
+  tree: 'Your computer asks for your password, then Conn restarts.',
+  'tree-user': 'Conn restarts when it is in.',
   appimage: 'Lands in Downloads and is made executable. Swap it for the one you run.',
   dmg: 'Opens the disk image. Drag Conn across to replace it.',
-  nsis: 'Opens the installer.',
+  nsis: 'Conn closes and opens again on the new version.',
   dev: 'This is a checkout, not an install. Pull and rebuild instead.',
 };
 
@@ -837,37 +840,40 @@ function TeamPrefs({ settings, set }) {
   );
 }
 
-/* The messenger and project work (teammates phase 6c). The messenger off,
-   a teammate's chat reads as any chat and ask_person is turned away; project
-   work off, the work tools are refused and nothing new starts. */
-function NumberRow({ label, hint, value, min, max, slot, onCommit }) {
-  const [v, setV] = useState(String(value));
-  useEffect(() => { setV(String(value)); }, [value]);
+// A limit the person may set. Empty, or 0, is none.
+function LimitRow({ label, hint, value, slot, onCommit }) {
+  const shown = (n) => (n > 0 ? String(n) : '');
+  const [v, setV] = useState(shown(value));
+  useEffect(() => { setV(shown(value)); }, [value]);
   const commit = () => {
-    const n = Math.min(max, Math.max(min, Math.round(Number(v))));
+    const n = Math.min(1000, Math.max(0, Math.round(Number(v))));
     const next = Number.isFinite(n) ? n : value;
-    setV(String(next));
+    setV(shown(next));
     if (next !== value) onCommit(next);
   };
   return (
     <Row label={label} hint={hint}>
       <Input
         type="number"
-        min={min}
-        max={max}
+        min={0}
+        max={1000}
         value={v}
+        placeholder="No limit"
         data-slot={slot}
         aria-label={label}
         onChange={(e) => setV(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-        className="w-20 text-right tabular-nums" />
+        className="w-28 text-right tabular-nums" />
     </Row>
   );
 }
 
+/* The messenger and project work (teammates phase 6c). The messenger off,
+   a teammate's chat reads as any chat and ask_person is turned away; project
+   work off, the work tools are refused and nothing new starts. */
 function WorkPrefs({ settings, set }) {
-  const work = settings.work || { on: true, perBot: 2, perHour: 10 };
+  const work = settings.work || { on: true, atOnce: 0, hourly: 0 };
   const messenger = settings.messenger || { on: true };
   return (
     <Section title="Messenger and project work" note="A teammate's chat reads like a messenger: its answers, the cards it sends you, and the work it hands to projects. Each step it took stays one click away.">
@@ -877,22 +883,18 @@ function WorkPrefs({ settings, set }) {
       <Row label="Teammates can start project work" hint="Off, a teammate cannot start work in its projects. Work already running carries on until it ends or you stop it.">
         <Switch data-slot="work-on" checked={work.on !== false} onCheckedChange={(on) => set({ work: { on } })} />
       </Row>
-      <NumberRow
+      <LimitRow
         label="Running at once, per teammate"
-        hint="More than this waits its turn."
-        value={work.perBot ?? 2}
-        min={1}
-        max={4}
-        slot="work-per-bot"
-        onCommit={(perBot) => set({ work: { perBot } })} />
-      <NumberRow
+        hint="Leave empty for no limit. With one, the rest waits its turn."
+        value={work.atOnce ?? 0}
+        slot="work-at-once"
+        onCommit={(atOnce) => set({ work: { atOnce } })} />
+      <LimitRow
         label="Started per hour, per teammate"
-        hint="Follow-ups to work already started do not count."
-        value={work.perHour ?? 10}
-        min={0}
-        max={50}
-        slot="work-per-hour"
-        onCommit={(perHour) => set({ work: { perHour } })} />
+        hint="Leave empty for no limit. Each piece is a session of its own and uses your plan."
+        value={work.hourly ?? 0}
+        slot="work-hourly"
+        onCommit={(hourly) => set({ work: { hourly } })} />
     </Section>
   );
 }
@@ -1352,79 +1354,42 @@ function ReleaseNotes({ app, openPage }) {
 }
 
 function Updates({ settings, set, updates }) {
-  const { app, claude, codex, cursor, grok, opencode, kind, progress, file, checking } = updates;
+  const { app, kind, checking } = updates;
   const behind = app.behind;
+  const phase = updatePhase(updates);
+  // The card is over the rail, under this dialog, and carries the update from
+  // there. The offer starts at once: the button here already said so.
+  const showCard = () => {
+    window.connChat?.settings();
+    updateCard.open();
+    if (phase === 'offer' && app.asset) updates.updateNow();
+  };
 
   return (
     <>
-      {updates.restart?.ready && (
-        <Alert className="mb-7">
-          <RefreshCwIcon />
-          <AlertDescription className="flex w-full flex-wrap items-center justify-between gap-3">
-            <span>Conn {updates.restart.installed} is installed. Restart to use it.</span>
-            <Button size="sm" onClick={updates.relaunch}>Restart now</Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
       <Section title="Conn">
         <Row
           label={behind ? `${app.latest} is out` : `You are on ${app.current}`}
           hint={behind
             ? `You have ${app.current}. ${HANDOFF[kind] || ''}`
-            : updates.checkedAt
+            : kind === 'store'
+              ? 'The Microsoft Store keeps Conn up to date.'
+              : updates.checkedAt
               ? `Checked ${new Date(updates.checkedAt).toLocaleString()}.`
               : 'Not checked yet.'}>
-          {progress && !progress.done
-            ? <Downloading received={progress.received} total={progress.total} />
-            : (
-              <>
-                <Button
-                  variant="outline"
-                  disabled={checking}
-                  onClick={updates.check}>
-                  <RefreshCwIcon className={cn('size-4', checking && 'animate-spin')} />
-                  Check
-                </Button>
-                {behind && app.asset && kind !== 'dev' && (
-                  file
-                    ? (
-                      <Button
-                        disabled={updates.installing || updates.installed}
-                        onClick={() => updates.install()}>
-                        {updates.installing
-                          ? <RefreshCwIcon className="size-4 animate-spin" />
-                          : <CheckIcon className="size-4" />}
-                        {updates.installed ? 'Installed' : updates.installing ? 'Installing' : 'Install'}
-                      </Button>
-                    )
-                    : (
-                      <Button onClick={updates.download}>
-                        <DownloadIcon className="size-4" />
-                        Download {app.asset.size ? sizeLabel(app.asset.size) : ''}
-                      </Button>
-                    )
-                )}
-              </>
-            )}
-        </Row>
-
-        {file && (
-          <Row
-            label="Downloaded"
-            hint={updates.installed
-              ? 'Installed. Restart Conn to run the new version.'
-              : file}>
-            <Button
-              disabled={updates.installing || updates.installed}
-              onClick={() => updates.install()}>
-              {updates.installing && <RefreshCwIcon className="size-4 animate-spin" />}
-              {kind === 'appimage'
-                ? 'Show in folder'
-                : updates.installed ? 'Installed' : updates.installing ? 'Installing' : 'Install'}
+          <Button
+            variant="outline"
+            disabled={checking}
+            onClick={updates.check}>
+            <RefreshCwIcon className={cn('size-4', checking && 'animate-spin')} />
+            Check
+          </Button>
+          {phase && (
+            <Button onClick={showCard}>
+              {{ offer: 'Update now', ready: 'Restart to update' }[phase] || 'Show the update'}
             </Button>
-          </Row>
-        )}
+          )}
+        </Row>
 
         {behind && !app.asset && kind !== 'dev' && (
           <Row
@@ -1436,7 +1401,7 @@ function Updates({ settings, set, updates }) {
 
         {app.latest && <ReleaseNotes app={app} openPage={updates.openPage} />}
 
-        <Row label="Check automatically" hint="Asks GitHub when the app starts and every six hours after.">
+        <Row label="Check automatically" hint={kind === 'store' ? 'Looks for newer agent CLIs when Conn starts and every six hours after.' : 'Asks GitHub when Conn starts and every half hour while it runs.'}>
           <Switch
             checked={settings.startup.checkUpdates}
             onCheckedChange={(checkUpdates) => set({ startup: { checkUpdates } })} />
@@ -1580,7 +1545,7 @@ function DesktopPrefs({ settings, set }) {
 
 const USES = [['everyday', 'Everyday work'], ['code', 'Coding']];
 
-function Startup({ settings, set }) {
+function Startup({ settings, set, updates }) {
   const s = settings.startup;
   return (
     <>
@@ -1609,7 +1574,7 @@ function Startup({ settings, set }) {
         <Button variant="outline" size="sm" data-slot="run-setup" onClick={() => runCommand('setup')}>Run setup again</Button>
       </Row>
     </Section>
-    <RoutinePrefs settings={settings} set={set} />
+    <RoutinePrefs settings={settings} set={set} kind={updates.kind} />
     </>
   );
 }
@@ -1618,7 +1583,7 @@ function Startup({ settings, set }) {
    owner's decision): closing the window then leaves Conn running, hidden,
    so routines still happen. Start with your computer only means something
    with it on. Hide to tray, beside the window buttons, works either way. */
-function RoutinePrefs({ settings, set }) {
+function RoutinePrefs({ settings, set, kind }) {
   const r = settings.routines || {};
   return (
     <Section title="In the background" note="Teammates' routines run only while Conn is running. Hide to tray, beside the window buttons, hides the window either way.">
@@ -1630,7 +1595,10 @@ function RoutinePrefs({ settings, set }) {
           checked={!!r.background}
           onCheckedChange={(background) => set({ routines: { background, ...(!background && { openAtLogin: false }) } })} />
       </Row>
-      {r.background && (
+      {r.background && kind === 'store' && (
+        <Row label="Start with your computer" hint="Turn Conn on in Windows Settings, under Apps, then Startup. It starts hidden." />
+      )}
+      {r.background && kind !== 'store' && (
         <Row label="Start with your computer" hint="Conn starts hidden when you sign in.">
           <Switch
             data-slot="routines-login"
@@ -2032,7 +2000,7 @@ export function SettingsPanel({ section, ...props }) {
       {section?.startsWith('agent-') && PROVIDERS[section.slice(6)] && (
         <AgentPage key={section} provider={section.slice(6)} {...props} />
       )}
-      {section === 'permissions' && <PermissionRules />}
+      {section === 'permissions' && <><TrustedFolders /><PermissionRules /></>}
       {section === 'vault' && <VaultSettings />}
       {section === 'team' && <TeamPrefs {...props} />}
       {section === 'team' && <WorkPrefs {...props} />}

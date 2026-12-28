@@ -53,6 +53,10 @@ let updateState = {
   file: null,
   installing: false,
   installed: false,
+  // Why the last try ended, and what was done with the file when the last step
+  // is the person's.
+  failed: null,
+  handed: null,
   error: null,
 };
 let updateEventsStarted = false;
@@ -75,7 +79,12 @@ export function useUpdates() {
     if (updateEventsStarted) return;
     updateEventsStarted = true;
     conn().updates.info().then((v) => v && setUpdateState(v)).catch(() => {});
-    conn().updates.onChanged((v) => { if (v) setUpdateState(v); });
+    conn().updates.onChanged((v) => {
+      if (!v) return;
+      // A release after the one being installed starts over.
+      const next = v.app?.latest !== updateState.app?.latest && !updateState.progress && !updateState.installing;
+      setUpdateState({ ...v, ...(next && { file: null, handed: null, failed: null, installed: false }) });
+    });
     conn().updates.onProgress((progress) => setUpdateState({ progress }));
   }, []);
 
@@ -93,41 +102,25 @@ export function useUpdates() {
     }
   }, []);
 
-  // A quarter of a gigabyte over a home connection, so this is deliberately two
-  // steps: fetch, then hand the file to the installer when the person says so.
-  const download = useCallback(async () => {
-    setUpdateState({
-      error: null,
-      progress: { received: 0, total: updateState.app?.asset?.size || 0, done: false },
-    });
+  // The whole update behind one button: fetch the file, then hand it to
+  // whatever installs it here. A file already fetched is not fetched again.
+  const updateNow = useCallback(async () => {
+    if (updateState.progress || updateState.installing) return;
+    const ended = (patch) => setUpdateState({ progress: null, installing: false, ...patch });
+    setUpdateState({ failed: null, handed: null });
     try {
-      const res = await conn().updates.download();
-      if (res?.error) {
-        setUpdateState({ error: res.error });
-        return null;
-      }
-      setUpdateState({ file: res.path });
-      return res.path;
-    } catch (e) {
-      setUpdateState({ error: e.message });
-      return null;
-    } finally {
-      setUpdateState({ progress: null });
-    }
-  }, []);
-
-  // apt unpacking a quarter of a gigabyte takes long enough that a button which
-  // does nothing visible reads as a button that did nothing.
-  const install = useCallback(async () => {
-    setUpdateState({ error: null, installing: true });
-    try {
+      if (!updateState.file) {
+        setUpdateState({ progress: { received: 0, total: updateState.app?.asset?.size || 0, done: false } });
+        const got = await conn().updates.download();
+        if (!got?.path) return ended({ failed: got?.error || 'The download did not finish.' });
+        setUpdateState({ file: got.path, progress: null, installing: true });
+      } else setUpdateState({ installing: true });
       const res = await conn().updates.install();
-      // The file did not pass, so the way on is to download it again.
-      if (res?.error) setUpdateState({ error: res.error, ...(res.again && { file: null }) });
-      else if (res?.action === 'installed') setUpdateState({ installed: true });
-      return res;
-    } finally {
-      setUpdateState({ installing: false });
+      // `again`: the file did not pass, so the way on is to download it again.
+      if (res?.error) return ended({ failed: res.error, ...(res.again && { file: null }) });
+      return ended(res?.action === 'installed' ? { installed: true } : { handed: res?.action || 'opened' });
+    } catch (e) {
+      return ended({ failed: e.message });
     }
   }, []);
 
@@ -135,8 +128,7 @@ export function useUpdates() {
     ...state,
     error: state.error || null,
     check,
-    download,
-    install,
+    updateNow,
     openPage: () => conn().updates.openPage(),
     relaunch: () => conn().updates.relaunch(),
   };

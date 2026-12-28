@@ -38,7 +38,7 @@ const teamNote = process.env.CONN_CHAT ? String(process.env.CONN_TEAM_NOTE || ''
 // the one sentence a teammate is told about them.
 const routines = process.env.CONN_ROUTINES === '1' && !!process.env.CONN_CHAT;
 const routinesNote = routines ? String(process.env.CONN_ROUTINES_NOTE || '').trim() : '';
-// create_teammate: the lead's chat only (CONN_HIRE), never a shell.
+// create_teammate and edit_teammate: the lead's chat only (CONN_HIRE), never a shell.
 const hire = process.env.CONN_HIRE === '1' && !!process.env.CONN_CHAT;
 const hireNote = hire ? String(process.env.CONN_HIRE_NOTE || '').trim() : '';
 // The memory tools: a teammate's chat with memory on only
@@ -318,7 +318,7 @@ const own = (names, refuse) => {
   }
 };
 if (actions) own([[actionTool.NAME, actionTool.DESCRIPTION, actionTool.schema]], (said) => (actionTool.isRefusal(said) ? said : actionTool.notShown(said)));
-if (hire) own([[hireTool.NAME, hireTool.DESCRIPTION, hireTool.schema]], (said) => (hireTool.isRefusal(said) ? said : hireTool.notAdded(said)));
+if (hire) for (const n of hireTool.NAMES) own([[n, hireTool.DESCRIPTIONS[n], hireTool.SCHEMAS[n]]], (said) => (hireTool.isRefusal(said) ? said : hireTool.refusalFor(n)(said)));
 if (work) own(workTool.NAMES.map((n) => [n, workTool.DESCRIPTIONS[n], (zz) => workTool.schema(n, zz)]), (said) => said);
 
 // A client lists the tools only once it has said it is initialized, so the

@@ -40,7 +40,7 @@ import { workNote } from '../../shared/work-tool';
 import { splitRoutine } from '../../shared/routine';
 import { routinesNote } from '../../shared/routine-tool';
 import { hireNote } from '../../shared/hire-tool';
-import { RESUME_TEXT, limitEnd, waitsByItself } from '@/lib/limit-wait';
+import { RESUME_TEXT, TAKE_OVER_TEXT, limitEnd, waitsByItself } from '@/lib/limit-wait';
 import { cancelLimitWait, limitRows, limitWait, subscribeLimits, waitForLimit } from './shell/limit-store.js';
 
 /* The sessions other windows are running, from main. null means a window did
@@ -2120,6 +2120,14 @@ export function useAgent() {
       if (!background) switchTo(known.key);
       return known.key;
     }
+    // Nothing saved to read. A teammate gets a new chat; anything else named a
+    // chat that has left this window.
+    if (!s.id) {
+      const mate = s.teammate && teammateById(s.teammate);
+      if (mate) return startRef.current(mate, { background });
+      if (!background) toast('That chat is not open here any more.');
+      return null;
+    }
 
     // A chat that changed agent opens on the one it was last on.
     const segs = s.segments?.length > 1 ? s.segments : null;
@@ -2166,7 +2174,7 @@ export function useAgent() {
       return chat.key;
     }
     try {
-      const t = await conn().agent.transcript(s.id, chat.project);
+      const t = await conn().agent.transcript(s.id, chat.project, { provider: s.provider });
       const span = storedWindow(t);
       const next = replayStored(t, span.from);
       // How full it was, so a switch away from it records how much room it
@@ -2435,9 +2443,9 @@ export function useAgent() {
   /* Backup models (spec 16): main found this chat's model out of reach and
      named the next one. Once the chat is idle it moves there the way a pick
      in the picker does, says which model answers now, and sends the last
-     message again. A switch the picker refused leaves the chat as it was. */
+     message again, or, when the turn had begun to act, asks it to go on. A switch the picker refused leaves the chat as it was. */
   const fallback = useRef(null);
-  fallback.current = async ({ chat: key, from, to, said } = {}) => {
+  fallback.current = async ({ chat: key, from, to, said, acted } = {}) => {
     if (!key || !to?.provider) return;
     let chat = null;
     for (let i = 0; i < 100; i++) {
@@ -2458,7 +2466,8 @@ export function useAgent() {
       ...c,
       items: [...c.items, { id: uid('f'), kind: 'note', fallback: true, text: `${name(from)} is unavailable${said ? ` (${said})` : ''}. ${name(to)} answers instead.` }],
     }));
-    if (user) sendTo(key, user.text, user.images || [], { resent: 'retry' });
+    if (acted) sendTo(key, TAKE_OVER_TEXT);
+    else if (user) sendTo(key, user.text, user.images || [], { resent: 'retry' });
   };
   useEffect(() => conn().agent.onFallback?.((p) => fallback.current?.(p)), []);
 

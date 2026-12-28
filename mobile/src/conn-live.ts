@@ -149,6 +149,20 @@ let pulse: ReturnType<typeof setInterval> | null = null;
 let replyTimer: ReturnType<typeof setTimeout> | null = null;
 // The app is off the screen. Nothing it hears there is shown to anyone.
 let paused = false;
+// Set while the person wants to be told when the computer needs them
+// (watch.ts). Off the screen the link then stays up and carries only the team
+// view. `hold` keeps the phone's clock running, which it otherwise does not
+// off the screen; it costs battery, so only a link being made or tried has it.
+export type Keeper = {
+  readonly hold: (on: boolean) => void;
+  readonly team: (team: Record<string, unknown>, hidden: boolean) => void;
+};
+let keeper: Keeper | null = null;
+// The link that was told the app is off the screen.
+let watched: WebSocket | null = null;
+// A computer that is off is not tried all night, only this long at a time.
+const TRY_MS = 60_000;
+let tryUntil = 0;
 // Coming back to the app reconnects, and says so only if that takes a while.
 // Looking for the Wi-Fi before the server's way is allowed its time on top.
 const QUIET_RETURN_MS = 1500;
@@ -534,6 +548,9 @@ function onTeamFrame(raw: unknown): void {
   teamSupport = 'yes';
   if (teamTimer) clearTimeout(teamTimer);
   teamTimer = null;
+  const hidden = isWatching();
+  keeper?.team(raw, hidden);
+  if (hidden) return;
   emitCatalog();
   for (const cb of teamListeners) cb();
 }
@@ -1113,12 +1130,16 @@ function onAck(frame: Record<string, unknown>): void {
     wasDown = false;
     if (returnTimer) clearTimeout(returnTimer);
     returnTimer = null;
-    startPulse();
     // Before the list is asked for, which then says what is still running.
     if (again) emit({ type: 'gap' });
     flush();
-    refreshChats();
     setLink(true);
+    if (isWatching()) {
+      tellWatching();
+      return;
+    }
+    startPulse();
+    refreshChats();
     if (teamSupport !== 'yes') {
       if (teamTimer) clearTimeout(teamTimer);
       teamTimer = setTimeout(() => {
@@ -1278,6 +1299,7 @@ function refused(): void {
   authFailed = true;
   authed = false;
   setLink(false, 'Conn didn’t accept this phone. Scan the code again.');
+  keeper?.hold(false);
 }
 
 // The computer says which server it can be reached through, or null for none.
@@ -1359,6 +1381,10 @@ function clearRetry(): void {
 
 function scheduleReconnect(): void {
   if (retry !== null || authFailed) return;
+  if (isWatching() && Date.now() > tryUntil) {
+    keeper?.hold(false);
+    return;
+  }
   retry = setTimeout(() => {
     retry = null;
     openSocket();
@@ -1375,6 +1401,7 @@ function heard(): void {
   heardAt = Date.now();
   if (replyTimer) clearTimeout(replyTimer);
   replyTimer = null;
+  if (authed && isWatching()) keeper?.hold(false);
 }
 
 function probe(): void {
@@ -1416,17 +1443,64 @@ function stopPulse(): void {
 // through unseen. The link reads as online meanwhile, since coming back
 // opens it again.
 function rest(): void {
-  if (!paused || waiters.size > 0 || inflight.size > 0 || decides.size > 0) return;
+  if (!paused || keeper || waiters.size > 0 || inflight.size > 0 || decides.size > 0) return;
   stopPulse();
   clearRetry();
   if (teamTimer) clearTimeout(teamTimer);
   teamTimer = null;
+  letGo();
+}
+
+function letGo(): void {
   const ws = socket;
   socket = null;
   authed = false;
   seal = null;
   ways = { ...ways, now: ways.best };
   ws?.close();
+}
+
+function isWatching(): boolean {
+  return paused && keeper !== null;
+}
+
+function tellWatching(): void {
+  stopPulse();
+  if (!socket || !canSend()) return;
+  watched = socket;
+  const frame = encodeFrame({ op: 'watch' });
+  if (frame) writeFrame(socket, frame);
+  keeper?.hold(false);
+}
+
+export function keepLinked(next: Keeper | null): void {
+  keeper = next;
+  if (!next && paused) rest();
+}
+
+// Off the screen, now and then and when the phone changes networks: is the
+// link still good, and if there is none, can there be one? It also starts the
+// link when the phone started the app by itself, with no screen.
+export function checkLive(): void {
+  if (!started) {
+    paused = true;
+    tryUntil = Date.now() + TRY_MS;
+    connectLive();
+    return;
+  }
+  if (!isWatching() || !binding || authFailed) {
+    keeper?.hold(false);
+    return;
+  }
+  tryUntil = Date.now() + TRY_MS;
+  delayMs = 1000;
+  keeper?.hold(true);
+  if (canSend()) {
+    probe();
+    return;
+  }
+  clearRetry();
+  openSocket();
 }
 
 function openSocket(): void {
@@ -1492,6 +1566,10 @@ function openSocket(): void {
 function lost(ws: WebSocket, event?: CloseEvent): void {
   if (socket !== ws) return;
   const worked = authed;
+  if (isWatching()) {
+    if (worked) tryUntil = Date.now() + TRY_MS;
+    keeper?.hold(true);
+  }
   socket = null;
   authed = false;
   seal = null;
@@ -1515,6 +1593,7 @@ function lost(ws: WebSocket, event?: CloseEvent): void {
   }
   if (event?.code === 4000 && event.reason === 'replaced') {
     setLink(false, 'Another phone is connected to Conn.');
+    keeper?.hold(false);
     return;
   }
   if (hadAuth) {
@@ -1548,6 +1627,7 @@ async function hydrate(): Promise<void> {
   binding = next;
   emitPhone(next ? 'bound' : 'empty');
   if (next) openSocket();
+  else keeper?.hold(false);
 }
 
 function replaceSocket(): void {
@@ -1636,8 +1716,15 @@ export function connectLive(): void {
 
 export function resumeLive(): void {
   paused = false;
+  keeper?.hold(false);
   if (!started) return;
   authFailed = false;
+  // It has not heard the chats meanwhile, so what was missed is read again.
+  if (socket && socket === watched) {
+    dropWaiters();
+    letGo();
+  }
+  watched = null;
   if (!socket && ways.best === 'relay' && Date.now() - ways.wifiAt > WIFI_AGAIN_MS) {
     ways = { ...ways, best: 'wifi', now: 'wifi' };
   }
@@ -1661,7 +1748,12 @@ export function pauseLive(): void {
   paused = true;
   if (returnTimer) clearTimeout(returnTimer);
   returnTimer = null;
-  rest();
+  if (!keeper) {
+    rest();
+    return;
+  }
+  if (canSend()) tellWatching();
+  else checkLive();
 }
 
 export function refreshChats(): void {

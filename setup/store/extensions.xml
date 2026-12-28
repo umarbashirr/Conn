@@ -1,0 +1,8 @@
+<uap5:Extension Category="windows.appExecutionAlias" Executable="app\bin\conn-cli.exe" EntryPoint="Windows.FullTrustApplication">
+  <uap5:AppExecutionAlias>
+    <uap5:ExecutionAlias Alias="conn.exe" />
+  </uap5:AppExecutionAlias>
+</uap5:Extension>
+<uap5:Extension Category="windows.startupTask" Executable="app\conn.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--background">
+  <uap5:StartupTask TaskId="ConnStartup" Enabled="false" DisplayName="Conn" />
+</uap5:Extension>

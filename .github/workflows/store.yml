@@ -1,0 +1,98 @@
+# The Microsoft Store package. Built, installed and tried on a Windows runner
+# when something about it changes, and by hand to get the file to upload in
+# Partner Center:
+#
+#   gh workflow run store.yml
+#
+# The upload file needs the three names Partner Center gives the reserved app
+# (Product identity), as repository variables: CONN_STORE_IDENTITY,
+# CONN_STORE_PUBLISHER, CONN_STORE_PUBLISHER_NAME. The Store signs it.
+name: Store package
+
+on:
+  pull_request:
+    paths:
+      - setup/store/**
+      - build/appx/**
+      - src/main/store-data.js
+      - .github/workflows/store.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CONN_GITHUB_CLIENT_ID: ${{ vars.CONN_GITHUB_CLIENT_ID }}
+  CONN_GITHUB_APP_SLUG: ${{ vars.CONN_GITHUB_APP_SLUG }}
+  CONN_GMAIL_CLIENT_ID: ${{ vars.CONN_GMAIL_CLIENT_ID }}
+  CONN_GMAIL_DESKTOP_CLIENT_SECRET: ${{ secrets.CONN_GMAIL_DESKTOP_CLIENT_SECRET }}
+  CONN_SERVER_URL: ${{ vars.CONN_SERVER_URL }}
+
+jobs:
+  store:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the renderer
+        run: npm run build:renderer
+
+      - name: Build the conn command
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          dotnet build setup/store/conn-cli.csproj -c Release -nologo -v quiet -p:Version="$version" -p:BaseIntermediateOutputPath="$RUNNER_TEMP/conn-cli/" -o dist/store
+
+      - name: Build the test package
+        shell: bash
+        run: npx electron-builder --config setup/store/builder.config.js --win appx --publish never -c.npmRebuild=false
+
+      - name: Install it and try it
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force test | Out-Null
+          Copy-Item (Get-Item dist/conn-*.appx).FullName test/conn-test.appx
+          ./setup/store/check.ps1 (Resolve-Path test/conn-test.appx) test/shots
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: store-check
+          path: test/shots
+          if-no-files-found: ignore
+
+      # Same files, the Store's own names.
+      - name: Build the package to upload
+        if: github.event_name == 'workflow_dispatch' && vars.CONN_STORE_IDENTITY != ''
+        shell: bash
+        env:
+          CONN_STORE_IDENTITY: ${{ vars.CONN_STORE_IDENTITY }}
+          CONN_STORE_PUBLISHER: ${{ vars.CONN_STORE_PUBLISHER }}
+          CONN_STORE_PUBLISHER_NAME: ${{ vars.CONN_STORE_PUBLISHER_NAME }}
+        run: npx electron-builder --config setup/store/builder.config.js --win appx --prepackaged dist/win-unpacked --publish never
+
+      - name: Keep the package to upload
+        if: github.event_name == 'workflow_dispatch' && vars.CONN_STORE_IDENTITY != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: conn-store-package
+          path: dist/conn-*.appx
+          if-no-files-found: error

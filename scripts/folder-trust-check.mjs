@@ -148,7 +148,7 @@ await check('Copilot and Cursor do not start where they would run an untrusted f
   for (const [id, label] of [['copilot', 'Copilot'], ['cursor', 'Cursor']]) {
     const why = await refused(id, evil);
     assert.match(why, new RegExp(`^${label} would run this folder's own hooks`));
-    assert.match(why, /"Trust this folder"/, 'and says what to do about it');
+    assert.match(why, /click Restricted above the chat/, 'and says what to do about it');
     assert.doesNotMatch(await refused(id, good), /hooks/, 'a trusted folder is as before');
     assert.doesNotMatch(await refused(id, folder('bare')), /hooks/, 'and so is one with none');
   }
@@ -255,11 +255,51 @@ await check('git hooks and filters are named, and asking runs none of them', asy
   assert.equal(fs.existsSync(path.join(home, 'fsm-ran')), false);
 });
 
+await check('the question shows what is in the folder word for word, but no value of a variable', async () => {
+  const dir = folder('shown');
+  write(path.join(dir, '.claude', 'settings.json'), { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo a\u202e\nb' }] }] }, env: { TOKEN: 'secret-value' } });
+  write(path.join(dir, '.mcp.json'), { mcpServers: { db: { command: 'npx', args: ['-y', 'db'] }, far: { url: 'https://x.test/mcp' }, odd: null } });
+  const { exactly } = await T.notice(dir, 'claude');
+  const of = (label) => exactly.find((g) => g.label === label)?.lines;
+  assert.deepEqual(of('Hooks'), ['Stop: echo a b'], 'on one line, with nothing that hides or turns the text around');
+  assert.deepEqual(of('MCP servers'), ['db: npx -y db', 'far: https://x.test/mcp', 'odd:']);
+  assert.deepEqual(of('Environment variables'), ['TOKEN']);
+  assert.ok(!JSON.stringify(exactly).includes('secret-value'));
+  for (const on of ['claude', 'codex', 'opencode', 'copilot', 'cursor']) assert.ok((await T.notice(evil, on)).exactly.length, on);
+  write(path.join(dir, '.claude', 'settings.json'), { hooks: { Stop: 'text' }, permissions: { allow: [1] }, enabledPlugins: 'x' });
+  assert.ok((await T.notice(dir, 'claude')).items.length, 'settings in a strange shape still ask');
+});
+
+await check('a folder taken off the list is not trusted, unless another one holds it', () => {
+  const [side, inner] = [folder('side'), folder('side', 'inner')];
+  T.trust(inner);
+  T.trust(side);
+  T.untrust(inner);
+  assert.equal(T.isTrusted(inner), true, 'side holds it');
+  T.untrust(side);
+  assert.equal(T.isTrusted(inner), false);
+  assert.ok(T.isTrusted(good), 'the others stay');
+  const gone = folder('gone');
+  T.trust(gone);
+  fs.rmdirSync(gone);
+  assert.deepEqual(T.list().find((f) => f.dir === gone), { dir: gone, missing: true }, 'one that was deleted can still be taken off');
+});
+
+await check('the folder above is offered only when a yes to it could be meant', () => {
+  assert.equal(T.parentOf(folder('work', 'shop')), null, 'not in the temporary folder');
+  const tmpdir = os.tmpdir;
+  os.tmpdir = () => folder('tmp');
+  try {
+    assert.equal(T.parentOf(folder('work', 'shop')), path.join(home, 'work'));
+    for (const p of [folder('alone'), folder('Downloads', 'zip'), folder('tmp', 'x'), home, '/opt']) assert.equal(T.parentOf(p), null, p);
+  } finally { os.tmpdir = tmpdir; }
+});
+
 await check('no phone or agent channel can grant trust', () => {
   const callers = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).map(String)
     .filter((f) => /\.(js|jsx)$/.test(f) && /trust:grant|folderTrust\.trust\(|folder-trust'\)\.trust/.test(fs.readFileSync(path.join(ROOT, 'src', f), 'utf8'))).sort();
   assert.deepEqual(callers, ['main/index.js', 'preload/index.js']);
-  assert.ok(!/trust:grant/.test(fs.readFileSync(path.join(ROOT, 'src/main/mobile-gate.js'), 'utf8')));
+  assert.ok(!/trust:(grant|revoke)/.test(fs.readFileSync(path.join(ROOT, 'src/main/mobile-gate.js'), 'utf8')));
 });
 
 fs.rmSync(home, { recursive: true, force: true });

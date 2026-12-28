@@ -32,7 +32,7 @@ const AGENTS = [
   { id: 'claude', installed: true }, { id: 'codex', installed: true }, { id: 'cursor', installed: false },
 ];
 
-function setup({ chatMode = 'ask', origin = null, say = true, modes = {} } = {}) {
+function setup({ chatMode = 'ask', origin = null, say = true, modes = {}, settings } = {}) {
   const sent = [];
   const cards = [];
   const mate = {
@@ -56,6 +56,7 @@ function setup({ chatMode = 'ask', origin = null, say = true, modes = {} } = {})
     originOf: () => origin,
     confirm: async (card) => { cards.push(card); return say; },
     isDir: () => true,
+    ...(settings && { settings: () => settings }),
     relay: { forward: async (p) => { sent.push(p); n += 1; return { ok: true, chat: p.chat || `chat-${n}`, session: `s-${n}` }; } },
   });
   const start = (args) => d.start({ chat: 'ada-chat', args: { task: 'Do the thing.', ...args } });
@@ -212,11 +213,67 @@ await check('a follow-up keeps the model and mode its work started with', async 
   assert.equal(sent.length, 2);
 });
 
+await check('the effort asked for is the one the work runs at', async () => {
+  const { sent, start } = setup();
+  const res = await start({ project: 'shop', model: 'opus', effort: 'high' });
+  assert.equal(sent[0].effort, 'high', res.text);
+  assert.match(res.text, /high effort/);
+  assert.match((await start({ project: 'shop', effort: 'huge' })).text, /^Not started: effort is one of low/);
+});
+
 await check('the tool offers agent, model and every mode', () => {
   const z = require('zod');
   const shape = W.schema(W.START, z.z || z);
   assert.ok(shape.agent && shape.model && shape.mode, 'start_project_work takes agent, model and mode');
   assert.deepEqual([...shape.mode.unwrap().options], ['plan', 'ask', 'auto', 'bypass']);
+});
+
+await check('as Conn comes, a teammate starts as much work as it is asked to, all at once', async () => {
+  const { DEFAULTS } = require('../src/main/settings.js');
+  const { sent, start } = setup({ settings: DEFAULTS.work });
+  for (let i = 0; i < 60; i += 1) {
+    const res = await start({ project: 'shop', title: `Piece ${i}` });
+    assert.match(res.text, /^Started in shop/, `piece ${i}: ${res.text}`);
+  }
+  assert.equal(sent.length, 60);
+});
+
+await check('a limit the person set still holds', async () => {
+  const one = setup({ settings: { on: true, atOnce: 1, hourly: 0 } });
+  assert.match((await one.start({ project: 'shop' })).text, /^Started/);
+  assert.match((await one.start({ project: 'shop' })).text, /^Queued/);
+  assert.equal(one.sent.length, 1);
+  const two = setup({ settings: { on: true, atOnce: 0, hourly: 2 } });
+  await two.start({ project: 'shop' });
+  await two.start({ project: 'shop' });
+  assert.match((await two.start({ project: 'shop' })).text, /you have started 2 pieces of work this hour/);
+});
+
+await check('the old numbers every settings file holds are dropped, and a stricter one is kept', () => {
+  const { Settings } = require('../src/main/settings.js');
+  const read = (work) => {
+    const file = path.join(tmp, `settings-${Math.random().toString(16).slice(2)}.json`);
+    fs.writeFileSync(file, JSON.stringify({ work }));
+    return new Settings(file).get('work');
+  };
+  assert.deepEqual(read({ on: true, perBot: 2, perHour: 10 }), { on: true, atOnce: 0, hourly: 0 });
+  assert.deepEqual(read({ on: true, perBot: 4, perHour: 50 }), { on: true, atOnce: 0, hourly: 0 });
+  assert.deepEqual(read({ on: true, perBot: 1, perHour: 3 }), { on: true, atOnce: 1, hourly: 3 });
+  assert.deepEqual(read({ on: true, perBot: 2, perHour: 0 }), { on: false, atOnce: 0, hourly: 0 }, '0 an hour meant none may start');
+  assert.deepEqual(read({ on: true, atOnce: 0, hourly: 0, perBot: 1, perHour: 0 }), { on: true, atOnce: 0, hourly: 0 }, 'the new keys win');
+});
+
+await check('a lead adds as many teammates as the person asks for', async () => {
+  const { createHire } = require('../src/main/hire.js');
+  const team = [];
+  const hire = createHire({
+    teammates: { list: () => team, create: (t) => { const made = { ...t, id: `tm_${String(team.length).padStart(8, '0')}` }; team.push(made); return made; } },
+    agents: () => AGENTS, models: () => MODELS, labelOf: (id) => id, ownFolder: (name) => path.join(tmp, name),
+  });
+  const mate = { id: 'tm_lead0001', lead: true, provider: 'claude' };
+  for (let i = 0; i < 30; i += 1) assert.ok(!(await hire.call({ mate, args: { name: `Bot ${i}` } })).isError, `teammate ${i}`);
+  assert.equal(team.length, 30);
+  assert.ok((await hire.call({ mate, origin: 'routine', args: { name: 'No' } })).isError, 'still only on the person\'s word');
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

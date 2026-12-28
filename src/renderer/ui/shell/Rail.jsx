@@ -135,6 +135,16 @@ export async function openTeammate(teammate) {
     await refreshRail();
     chat = latestTeammateChat(teammate.id);
   }
+  // The newest chat main wrote down may have no transcript any more: its CLI
+  // cleared it, or it was deleted outside Conn. It can be neither shown nor
+  // carried on, so the newest one that can is opened instead.
+  const rows = () => teammateChats(teammate.id);
+  if (chat && !chat.key && !rows().some((r) => r.id === chat.id)) {
+    await refreshRail();
+    const gone = !rows().some((r) => r.id === chat.id)
+      && await window.conn.agent.transcript(chat.id, chat.project, { limit: 1 }).then(() => false, () => true);
+    if (gone) chat = rows()[0] || null;
+  }
   if (chat) window.connChat?.open(chat);
   else await window.connChat?.startTeammate(teammate);
   focusComposer();

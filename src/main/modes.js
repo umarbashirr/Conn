@@ -13,7 +13,7 @@ const { vaultTool } = require('../shared/vault-tool');
 const { recallTool } = require('../shared/recall-tool');
 const { actionTool } = require('../shared/action-tool');
 const { workTool, STATUS: WORK_STATUS } = require('../shared/work-tool');
-const { hireTool } = require('../shared/hire-tool');
+const { hireTool, editReads, EDIT: EDIT_TEAMMATE } = require('../shared/hire-tool');
 const { riskOf } = require('./command-risk');
 
 // Matches bare browser_* names and mcp__(preview|conn)__browser_* only.
@@ -150,9 +150,12 @@ function decide(mode, tool, input, reach = {}) {
 
   // create_teammate grows the person's team with an agent that can then
   // act, so it is judged like setting up a routine: Ask shows a card, Auto
-  // and Full bypass let it through, Plan refuses.
-  if (hireTool(tool)) {
-    if (mode === 'plan') return deny('plan mode does not add teammates');
+  // and Full bypass let it through, Plan refuses. edit_teammate is judged the
+  // same, except that naming only the teammate reads how it is set up.
+  const hire = hireTool(tool);
+  if (hire) {
+    if (hire === EDIT_TEAMMATE && editReads(input)) return ALLOW;
+    if (mode === 'plan') return deny('plan mode does not add or change teammates');
     return mode === 'ask' ? ask() : ALLOW;
   }
 

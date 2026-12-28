@@ -190,6 +190,8 @@ The whole team view. Sent right after auth and again whenever it changes, deboun
 
 **Done**: `{ chat, session, teammate (string|null), project, title, line, failed (boolean), at }`. `line` is the first line of the reply, or the error.
 
+**Resumed** (new, `team.resumed`): `{ chat, session, teammate (string|null), project, title, at }`, newest first, at most 10. A chat that waited for its plan's usage limit to reset and is going again.
+
 **Routine**
 
 | Field | Type | |
@@ -231,6 +233,18 @@ Keys: `op`. Asks for a word back, to tell a quiet link from a dead one. The app 
 ```
 
 The desktop does the same with WebSocket pings, every 30 seconds.
+
+### `watch` (new)
+
+Keys: `op`. The app is off the screen and stays linked only to tell the person things. From here on this socket gets no `live` frames; `team` still comes whenever it changes, and acks as before. There is no way back on the same socket: an app that is opened again makes a new link, and so reads what it missed. A desktop from before it answers `unknown op` and goes on sending `live`, which the app leaves unread.
+
+```json
+{ "op": "watch" }
+```
+
+```json
+{ "op": "ack", "of": "watch" }
+```
 
 ### `projects`
 

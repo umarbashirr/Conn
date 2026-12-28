@@ -14,6 +14,7 @@ const os = require('os');
 const crypto = require('crypto');
 const path = require('path');
 const https = require('https');
+const { trustSystemSoon, notTrusted } = require('./system-ca');
 const { EventEmitter } = require('events');
 const { execFile } = require('child_process');
 
@@ -68,6 +69,20 @@ function fetchJson(url, { redirects = 5, accept = 'application/json' } = {}) {
   });
 }
 
+/* The newest release's version, from where its web page redirects to. GitHub's
+   API answers an address 60 times an hour, shared by everyone behind it; this
+   page has no such limit, so it is the one asked often. */
+function latestTag(slug) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(`https://github.com/${slug}/releases/latest`, { headers: { 'user-agent': 'conn-update-check' } }, (res) => {
+      res.resume();
+      resolve(/\/releases\/tag\/v(\d+\.\d+\.\d+)$/.exec(res.headers.location || '')?.[1] || null);
+    });
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => req.destroy(new Error('timed out')));
+    req.on('error', reject);
+  });
+}
+
 // owner/repo out of whatever package.json says, so this file has no address of
 // its own to go stale.
 function repoSlug() {
@@ -94,7 +109,8 @@ function installKind() {
   try { packaged = require('electron').app.isPackaged; } catch {}
   if (!packaged) return 'dev';
   if (process.platform === 'darwin') return 'dmg';
-  if (process.platform === 'win32') return 'nsis';
+  // The Store updates its own copy, so that one never looks for a newer Conn.
+  if (process.platform === 'win32') return process.windowsStore ? 'store' : 'nsis';
   // install.sh unpacks the AppImage into /opt (or ~/.local) and leaves this
   // marker behind. Without it this copy would look like a .deb and try to
   // update itself with a package manager the machine does not have.
@@ -272,7 +288,9 @@ class Updates extends EventEmitter {
   // rather than read from a cache that the previous version may have written.
   snapshot() {
     const current = currentVersion();
-    const latest = this.cache.app?.latest || null;
+    // An ordinary install beside the Store copy shares this cache, and what it
+    // found is not for the Store copy.
+    const latest = (installKind() !== 'store' && this.cache.app?.latest) || null;
     return {
       app: { ...this.cache.app, current, latest, behind: !!latest && compareVersions(latest, current) > 0 },
       claude: this.claudeFor(),
@@ -311,13 +329,32 @@ class Updates extends EventEmitter {
     return this.inflight;
   }
 
+  /* Conn alone, without starting every agent CLI to ask its version, so it can
+     be asked often. The release itself is read only when there is a new one. A
+     failure leaves what is known as it is. */
+  async checkConn() {
+    await this.inflight?.catch(() => {});
+    const slug = repoSlug();
+    const tag = slug && await latestTag(slug);
+    // A release can be out minutes before its files are, so one without an
+    // installer for this system is read again.
+    if (tag && (tag !== this.cache.app?.latest || !this.cache.app.asset)) {
+      const { value, error } = await this.#checkApp();
+      if (!error) this.cache = writeCache({ ...this.cache, app: value });
+    }
+    const snap = this.snapshot();
+    this.emit('changed', snap);
+    return snap;
+  }
+
   async #check() {
     const [app, claude, codex, cursor, grok, opencode, copilot] = await Promise.all([
       this.#checkApp(), this.#checkClaude(), this.#checkCodex(),
       this.#checkCursor(), this.#checkGrok(), this.#checkOpencode(), this.#checkCopilot(),
     ]);
     this.cache = writeCache({
-      app: app.value,
+      // Offline is no reason to forget a release already found.
+      app: app.error && this.cache.app?.latest ? this.cache.app : app.value,
       claude: claude.value,
       codex: codex.value,
       cursor: cursor.value,
@@ -335,18 +372,25 @@ class Updates extends EventEmitter {
   async #checkApp() {
     const current = currentVersion();
     const kind = installKind();
+    if (kind === 'store') return { value: { current, latest: null }, error: null };
     const slug = repoSlug();
     if (!slug) {
       return { value: { current, latest: null }, error: 'No repository is set in package.json.' };
     }
 
     try {
+      await trustSystemSoon();
       const rel = await fetchJson(`https://api.github.com/repos/${slug}/releases/latest`, {
         accept: 'application/vnd.github+json',
       });
       return { value: { current, ...releaseFrom(rel, kind) }, error: null };
     } catch (e) {
-      return { value: { current, latest: null }, error: `Could not reach GitHub: ${e.message}` };
+      return {
+        value: { current, latest: null },
+        error: notTrusted(e)
+          ? "Could not check for updates. Something on this computer or its network, such as an antivirus or a company's filter, opens secure connections with a certificate this computer does not trust. New versions are also at useconn.dev."
+          : `Could not reach GitHub: ${e.message}`,
+      };
     }
   }
 

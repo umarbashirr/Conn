@@ -43,12 +43,13 @@ export const deleteItemAsync = async (k) => { store.delete(\`secure:\${k}\`); };
   'react-native-safe-area-context': 'export const SafeAreaProvider = null;',
   shell: 'export const Shell = null;',
   extras: 'export const startLinkExtras = () => {};',
+  watch: 'export const startWatch = () => {}; export const openTapped = () => {};',
   fixtures: 'export const startFixtures = () => {};',
   zinc: 'export const useScheme = () => "dark"; export const zinc = {};',
 };
 const at = (name) => join(outDir, `${name.replace(/\W/g, '_')}.mjs`);
 for (const [name, text] of Object.entries(stubs)) writeFileSync(at(name), text);
-const local = { './src/screens/Shell': 'shell', './src/link-extras': 'extras', './src/fixtures': 'fixtures', './src/theme/zinc': 'zinc' };
+const local = { './src/screens/Shell': 'shell', './src/link-extras': 'extras', './src/watch': 'watch', './src/fixtures': 'fixtures', './src/theme/zinc': 'zinc' };
 
 await build({
   entryPoints: [join(root, 'App.tsx')],

@@ -146,7 +146,7 @@ function callInput(update) {
    only (teammates phase 3), and so are the routine tools (phase 4) and the
    memory tools (phase 5), the skill tools (phase 6) and the history tools
    (phase 5b). */
-const OWN_NAME = /^(?:mcp__conn__|conn-|conn_)(browser_\w+|conn_thread_read|message_teammate|create_routine|list_routines|update_routine|create_teammate|remember|update_memory|list_memories|list_skills|read_skill|save_skill|search_history|read_history|work|ask_person|start_project_work|project_work_status|stop_project_work|github_read|gmail_read|vault_list|vault_request|vault_fill)$/;
+const OWN_NAME = /^(?:mcp__conn__|conn-|conn_)(browser_\w+|conn_thread_read|message_teammate|create_routine|list_routines|update_routine|create_teammate|edit_teammate|remember|update_memory|list_memories|list_skills|read_skill|save_skill|search_history|read_history|work|ask_person|start_project_work|project_work_status|stop_project_work|github_read|gmail_read|vault_list|vault_request|vault_fill)$/;
 const HOST_KINDS = new Set(['execute', 'edit', 'delete', 'move']);
 function ownTool(call) {
   const kind = call?.kind || call?._meta?.['x.ai/tool']?.kind;
@@ -335,7 +335,7 @@ class AcpSession extends EventEmitter {
 
     if (!this.trusted) {
       const runs = runsAnyway(this.cwd, this.spec.id);
-      if (runs) throw new Error(`${runs} would run this folder's own hooks, and it has no way to leave them off. To use ${runs} here, choose "Trust this folder" above the message box. Another agent works without that.`);
+      if (runs) throw new Error(`${runs} would run this folder's own hooks, and it has no way to leave them off. To use ${runs} here, click Restricted above the chat and choose "Trust folder". Another agent works without that.`);
       const off = brings(this.cwd, this.spec.id).length ? this.spec.untrusted?.(this.cwd, new Set(this.#servers().map((s) => s.name))) : null;
       this.withheld = { ...off, env: { ...await gitEnv(this.cwd), ...off?.env } };
     }

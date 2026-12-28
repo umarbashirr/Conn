@@ -2,6 +2,7 @@ import type { Question } from '../../src/shared/ask-answers.js';
 import { acceptLive, peekChatState, rewire, type Item, type ItemId, type LiveEvent, type SessionId } from './chat';
 import { EMPTY_EXTRAS, installExtrasSource, type Extras, type ExtrasSource } from './extras';
 import { fixtureLink, type Need, type Routine, type Teammate } from './model';
+import { pretendUpdate } from './update';
 
 /* DEV ONLY. The prototype's sample data (docs/plans/phone/prototype), so
    every screen and animation can be seen before the desktop sends
@@ -336,5 +337,15 @@ export function startFixtures(): void {
     }
   });
   const g = globalThis as unknown as { connFixtures?: object };
-  g.connFixtures = { offline, load, state: peekChatState };
+  g.connFixtures = {
+    offline,
+    load,
+    state: peekChatState,
+    update: () => pretendUpdate({
+      version: '9.9.0',
+      url: 'https://example.com/conn-mobile-9.9.0.apk',
+      page: 'https://example.com/',
+      highlights: ['Notifications when a teammate needs you.', 'Chats open twice as fast.', 'A photo can go with your message.'],
+    }),
+  };
 }

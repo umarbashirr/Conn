@@ -2,6 +2,15 @@
 const { app, BrowserWindow, ipcMain: anyIpc, shell, dialog, webContents, Tray, nativeImage, Menu, Notification, nativeTheme, powerMonitor, safeStorage } = require('electron');
 const path = require('path');
 
+// Before anything asks where Conn's data is: see store-data.js.
+if (process.windowsStore && !app.commandLine.hasSwitch('user-data-dir')) {
+  const dir = require('./store-data').storeDataDir(process.execPath, process.env.LOCALAPPDATA);
+  if (dir) {
+    require('fs').mkdirSync(dir, { recursive: true });
+    app.setPath('userData', dir);
+  }
+}
+
 const { pathToFileURL } = require('url');
 const { randomBytes } = require('crypto');
 const { spawn } = require('child_process');
@@ -43,6 +52,8 @@ const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
 const { createAppApprovals, registerAppApprovalsIpc } = require('./app-approvals');
 const { Updates } = require('./updates');
+const { highlights } = require('../shared/release');
+const { trustSystemSoon } = require('./system-ca');
 const shellEnv = require('./shell-env');
 const { applyMenu } = require('./menu');
 const git = require('./git');
@@ -61,7 +72,7 @@ const { createStitchCache } = require('./stitch-cache');
 const { createSessionLists } = require('./session-lists');
 const { createRelay } = require('./window-relay');
 const { createThreadReader } = require('./thread-read');
-const { THREAD_ROUTE, TEAM_ROUTE, ACTION_ROUTE, HIRE_ROUTE, WORK_ROUTES, WORK_ROUTE, ROUTINE_ROUTES, ROUTINES_ROUTE, MEMORY_ROUTES, MEMORIES_ROUTE, RECALL_ROUTES, HISTORY_ROUTE, SKILL_ROUTES, SKILLS_ROUTE } = require('./bridge');
+const { THREAD_ROUTE, TEAM_ROUTE, ACTION_ROUTE, HIRE_ROUTES, WORK_ROUTES, WORK_ROUTE, ROUTINE_ROUTES, ROUTINES_ROUTE, MEMORY_ROUTES, MEMORIES_ROUTE, RECALL_ROUTES, HISTORY_ROUTE, SKILL_ROUTES, SKILLS_ROUTE } = require('./bridge');
 const { createTeamMessages, FILE_NAME: TEAM_FILE } = require('./team-messages');
 // The messenger (teammates phase 6c): cards for the person and project work.
 const { createActions, FILE_NAME: ACTIONS_FILE } = require('./actions');
@@ -73,9 +84,10 @@ const { teamInstructions } = require('../shared/team-message');
 const { createRoutines, FILE_NAME: ROUTINES_FILE, LEDGER_NAME: ROUTINE_RUNS_FILE, LOCK_NAME: ROUTINES_LOCK } = require('./routines');
 const { createLimitResume } = require('./limit-resume');
 const { createWatchers, FILE_NAME: WATCHERS_FILE, STATE_NAME: WATCHERS_STATE_FILE } = require('./watchers');
+const { createHooks, FILE_NAME: HOOKS_FILE } = require('./hooks');
 const { createBackground } = require('./background');
 const routineTools = require('../shared/routine-tool');
-// The lead adds teammates (create_teammate). See hire.js.
+// The lead adds teammates and changes them. See hire.js.
 const hireTools = require('../shared/hire-tool');
 const { createHire } = require('./hire');
 const routineRules = require('../shared/routine');
@@ -129,7 +141,7 @@ const { repoFolders } = require('./reach');
 const { attachedPaths } = require('../shared/attachments');
 const { createUsageLedger } = require('./usage-ledger');
 const { createTracer, createTraceStore } = require('./run-trace');
-const { nextModel, autoModel, createOutages } = require('./backup-models');
+const { acted, nextModel, autoModel, createOutages } = require('./backup-models');
 const { createUsageHistory } = require('./usage-history');
 const { accountFor } = require('./provider-accounts');
 const { recentRepos, ownFolder, ownRoot } = require('./onboarding');
@@ -226,6 +238,8 @@ function reachPhone() {
 if (process.platform === 'linux' && (process.env.CONN_X11 === '1' || settings.get('desktop').x11)) app.commandLine.appendSwitch('ozone-platform', 'x11');
 let updates = null;
 const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+// Conn's own release is asked for on its own, and more often.
+const CONN_CHECK_EVERY_MS = 30 * 60 * 1000;
 let provider = isProviderId(settings.get('agent').provider) ? settings.get('agent').provider : 'claude';
 const chosenModels = {};
 let chosenMode = normalizeMode(settings.get('agent').mode);
@@ -237,13 +251,21 @@ let chosenEffort = EFFORT.includes(settings.get('agent').effort) ? settings.get(
 const chatPrefs = createChatPrefs();
 // The saved agents the rail lists first. See teammates.js.
 const teammates = new Teammates();
-// create_teammate, judged against what this computer has installed.
+// create_teammate and edit_teammate, judged against what this computer has
+// installed.
 const hire = createHire({
   teammates,
   agents: () => providerStates(),
   models: () => allModels(),
   labelOf: (id) => registry?.get(id)?.label || id,
   ownFolder,
+  // What a project may be named by: every folder the person has opened.
+  folders: () => [...listedDirs(), ...projects.recents().map((r) => r.path)],
+  // A teammate the person lets do anything is not changed unasked.
+  confirm: ({ chat, args, who }) => askBridge(chat, hireTools.EDIT, args, {
+    reason: `${who} works in Full bypass, freer than this chat`,
+    app: { name: teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.name, once: true, always: () => {} },
+  }),
 });
 let ledger = null;
 const usageLedger = () => (ledger ||= createUsageLedger(app.getPath('userData')));
@@ -1950,8 +1972,8 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
         ? teamMessages.send({ chat, args }).then((result) => (opts?.report ? { result } : result))
       : ROUTINE_ROUTES.has(tool)
         ? Promise.resolve(routineToolCall(chat, tool, args)).then((result) => (opts?.report ? { result } : result))
-      : tool === HIRE_ROUTE
-        ? Promise.resolve(hireToolCall(chat, args)).then((result) => (opts?.report ? { result } : result))
+      : HIRE_ROUTES.has(tool)
+        ? hireToolCall(chat, tool, args).then((result) => (opts?.report ? { result } : result))
       : MEMORY_ROUTES.has(tool)
         ? Promise.resolve(memoryToolCall(chat, tool, args, opts?.toolUseId)).then((result) => (opts?.report ? { result } : result))
       : RECALL_ROUTES.has(tool)
@@ -1989,7 +2011,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // Backup models (spec 16): an unreachable model hands the turn on.
     if (trace) { if (trace.ok) outages.worked(runs); else outages.failed(runs, trace.error); }
     const fallback = trace && !trace.ok ? fallbackFor(chat, runs, mate, trace.error) : null;
-    if (fallback) trace.fallback = fallback;
+    if (fallback) { trace.fallback = fallback; if (acted(trace)) fallback.acted = true; }
     if (trace && traceStore().append(trace)) m = { ...m, traceId: trace.turn };
     if (m?.type === 'result' || m?.type === 'rate_limit_event') soonPlans();
     wrote(agent.sessionId);
@@ -2744,11 +2766,11 @@ async function runBridgeTool(tool, args, from, named = null, { report = false, s
     if (out.isError) throw new Error(out.text);
     return report ? { result: out.text } : out.text;
   }
-  /* create_teammate, as the calling chat's teammate, which must be the
-     lead. A terminal belongs to no teammate, so it cannot add one. */
-  if (tool === HIRE_ROUTE) {
-    if (!named || !chatProjects.has(named)) throw new Error(hireTools.notAdded(hireTools.REFUSE.notTeammate()));
-    const out = hireToolCall(named, args);
+  /* create_teammate and edit_teammate, as the calling chat's teammate, which
+     must be the lead. A terminal belongs to no teammate, so it has neither. */
+  if (HIRE_ROUTES.has(tool)) {
+    if (!named || !chatProjects.has(named)) throw new Error(hireTools.refusalFor(tool)(hireTools.REFUSE.notTeammate()));
+    const out = await hireToolCall(named, tool, args);
     if (out.isError) throw new Error(out.text);
     return report ? { result: out.text } : out.text;
   }
@@ -3021,7 +3043,7 @@ async function createWindow() {
   // window is the moment an update finished outside Conn's own Install
   // button (a terminal `apt upgrade`, or install.sh run by hand) is most
   // likely to be caught.
-  win.on('focus', () => updates?.checkRestart().catch(() => {}));
+  win.on('focus', () => { updates?.checkRestart().catch(() => {}); lookForConn(); });
   win.on('focus', () => win.flashFrame(false));
 
   win.on('closed', () => {
@@ -3117,13 +3139,15 @@ const teamMessages = createTeamMessages({
    can be answered, and a desktop's notification banner drops over the very
    spot it sits in, so only the taskbar flashes then. */
 const heldNotes = new Set();
+// Answers whether a notification went up.
 function notifyMain(title, body, { chat = null, page = null, filter = null } = {}) {
   const shown = settings.get('notifications').enabled && !!win && !win.isDestroyed() && !win.isFocused();
-  const onBar = shown && desktop.barUp();
+  // The bar says nothing of a new Conn.
+  const onBar = shown && page !== 'update' && desktop.barUp();
   console.log(`[conn] notify: ${String(title)}${!shown ? ' (not shown: the window is focused or notifications are off)' : onBar ? ' (not shown: the Conn bar shows it)' : ''}`);
-  if (!shown) return;
+  if (!shown) return false;
   if (win.isVisible()) win.flashFrame(true);
-  if (onBar || !Notification.isSupported()) return;
+  if (onBar || !Notification.isSupported()) return false;
   const note = new Notification({ title: String(title), body: String(body || ''), icon: iconPath(), silent: settings.get('notifications').sound === false });
   heldNotes.add(note);
   note.on('close', () => heldNotes.delete(note));
@@ -3132,8 +3156,30 @@ function notifyMain(title, body, { chat = null, page = null, filter = null } = {
     showWindow();
     if (chat) send('agent:reveal', { chat });
     if (page === 'schedule') toWindow('routines:open', { filter });
+    if (page === 'update') toWindow('updates:open');
   });
   note.show();
+  return true;
+}
+
+/* A new Conn, looked for while this one runs: every half hour, and when the
+   window is come back to or the computer wakes after longer than that. */
+let lookedForConn = 0;
+function lookForConn() {
+  if (!updates || !settings.get('startup').checkUpdates || Date.now() - lookedForConn < CONN_CHECK_EVERY_MS - 1000) return;
+  lookedForConn = Date.now();
+  updates.checkConn().catch(() => {});
+}
+
+/* Said by the system once per version, for someone who is not looking at
+   Conn. In the window the update card says it (shell/UpdateCard.jsx). */
+function tellUpdate({ app: found, kind }) {
+  if (!found.behind || !found.asset || kind === 'dev' || !settings.get('startup').checkUpdates) return;
+  if (settings.get('notices').appTold === found.latest) return;
+  const what = highlights(found.notes, 2).join(' · ');
+  if (notifyMain(`Conn ${found.latest} is out`, what || 'Click to update.', { page: 'update' })) {
+    settings.patch({ notices: { appTold: found.latest } });
+  }
 }
 
 // Straight to the window, not the phone: the schedule is the window's.
@@ -3184,7 +3230,16 @@ const routines = createRoutines({
 /* Watchers (watchers.js): checked by the process that runs the schedule, and
    a change handed to the window over the routines' relay, in the watcher's
    kept chat or a new one. */
+const hooks = createHooks({
+  file: path.join(projects.DIR, HOOKS_FILE),
+  receive: (event) => watchers.receive(event),
+  sources: () => watchers.hookSources(),
+  server: () => connServer.current(),
+  owns: () => routines.ownsLock(),
+  onChange: () => toWindow('watchers:changed', {}),
+});
 const watchers = createWatchers({
+  hooks,
   teammates,
   file: path.join(projects.DIR, WATCHERS_FILE),
   stateFile: path.join(projects.DIR, WATCHERS_STATE_FILE),
@@ -3209,7 +3264,10 @@ const limitResume = createLimitResume({
   dir: projects.DIR,
   start: async (wait) => {
     const res = await limitRelay.forward({ wait, elsewhere: await peers.sessions() });
-    if (res.ok) notifyMain(wait.title || 'Conn', 'The usage limit reset. Carrying on.', { chat: res.chat || null });
+    if (res.ok) {
+      notifyMain(wait.title || 'Conn', 'The usage limit reset. Carrying on.', { chat: res.chat || null });
+      if (res.chat) phoneTeam?.carriedOn(res.chat, wait.title);
+    }
     return res;
   },
   notify: (wait, body) => notifyMain(wait.title || 'Conn', body),
@@ -3515,12 +3573,12 @@ function routineToolCall(chat, tool, args) {
   });
 }
 
-/* create_teammate from a teammate's chat. The chat says who is asking;
-   hire.js refuses anyone but the lead, and any turn the person did not
-   start. */
-function hireToolCall(chat, args) {
+/* create_teammate or edit_teammate from a teammate's chat. The chat says who
+   is asking; hire.js refuses anyone but the lead, and any turn the person did
+   not start. */
+async function hireToolCall(chat, tool, args) {
   const mate = teammateOfChat(chat, sessions.get(chat)?.sessionId || null);
-  return hire.call({ mate, origin: turnOrigin(chat), args: args && typeof args === 'object' ? args : {} });
+  return hire.call({ tool, chat, mate, mode: modeOfChat(chat), origin: turnOrigin(chat), args: args && typeof args === 'object' ? args : {} });
 }
 
 /* A messenger tool call (phase 6c) from a teammate's chat: ask_person, or
@@ -4554,21 +4612,32 @@ function registerIpc() {
     const dir = chatFolder(project);
     return dir ? folderTrust.notice(dir, isProviderId(on) ? on : provider).catch(() => null) : null;
   });
-  ipcMain.handle('trust:grant', (_e, { project } = {}) => {
-    const dir = chatFolder(project);
-    if (!dir) return { error: 'That folder is not open.' };
-    try { folderTrust.trust(dir); } catch (e) { return { error: e.message }; }
-    // What a session loads is settled when it starts, so one that started
-    // without the folder's own setup ends here, or with the turn it is in, and
-    // the next message resumes the chat in a new one.
+  // What a session loads is settled when it starts, so one that started on the
+  // other answer ends here, or with the turn it is in, and the next message
+  // resumes the chat in a new one.
+  const trustMoved = () => {
     for (const [chat, a] of [...sessions]) {
-      if (a.trusted !== false || !folderTrust.isTrusted(a.cwd)) continue;
+      if (typeof a.trusted !== 'boolean' || a.trusted === folderTrust.isTrusted(a.cwd)) continue;
       if (a.working ?? a.busy) a.outdated = true;
       else stopChat(chat);
     }
-    for (const row of registry.all()) row.catalog?.invalidate?.(dir);
-    if (dir === focusedCwd()) send('agent:catalog', cat().current(dir));
-    send('trust:changed', { project: dir });
+    for (const row of registry.all()) for (const dir of open.keys()) row.catalog?.invalidate?.(dir);
+    const dir = focusedCwd();
+    if (dir) send('agent:catalog', cat().current(dir));
+    send('trust:changed', {});
+  };
+  // `parent`: the folder it is in as well, which only parentOf may name.
+  ipcMain.handle('trust:grant', (_e, { project, parent } = {}) => {
+    const dir = chatFolder(project);
+    if (!dir) return { error: 'That folder is not open.' };
+    try { folderTrust.trust((parent === true && folderTrust.parentOf(dir)) || dir); } catch (e) { return { error: e.message }; }
+    trustMoved();
+    return { ok: true };
+  });
+  ipcMain.handle('trust:list', () => folderTrust.list());
+  ipcMain.handle('trust:revoke', (_e, { dir } = {}) => {
+    try { folderTrust.untrust(String(dir || '')); } catch (e) { return { error: e.message }; }
+    trustMoved();
     return { ok: true };
   });
 
@@ -5087,6 +5156,7 @@ function registerIpc() {
       // On with nowhere to go would come to life by itself on the next address.
       if (next.server.away && !connServer.current().origin) next = settings.patch({ server: { away: false } });
       reachPhone();
+      hooks.sync();
     }
     if (partial?.agent?.mode) {
       const mode = normalizeMode(partial.agent.mode);
@@ -6127,6 +6197,7 @@ function registerIpc() {
   });
 }
 
+trustSystemSoon();
 app.whenReady().then(async () => {
   // A bare launch while a background Conn runs shows that one and stops here.
   if (await background.handoff({ lockFile: path.join(projects.DIR, ROUTINES_LOCK), isAlive: (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } } })) {
@@ -6150,7 +6221,7 @@ app.whenReady().then(async () => {
     });
   }
   updates = new Updates();
-  updates.on('changed', (snap) => send('updates:changed', snap));
+  updates.on('changed', (snap) => { send('updates:changed', snap); tellUpdate(snap); });
   // Every idle CLI, so the picker has Cursor, Grok and OpenCode the first time it opens.
   // A missing binary is cheap: no spawn, just a write.
   for (const row of registry.all()) {
@@ -6296,7 +6367,7 @@ app.whenReady().then(async () => {
   recall.start();
   background.syncLogin();
   powerMonitor.on('suspend', () => routines.suspend());
-  powerMonitor.on('resume', () => { routines.resume(); limitResume.tick(); });
+  powerMonitor.on('resume', () => { routines.resume(); limitResume.tick(); setTimeout(lookForConn, 15000); });
   powerMonitor.on('unlock-screen', () => routines.tick());
   if (bridge.debugToken) {
     console.log(`[conn] debug token for /debug/*: ${bridge.debugToken}`);
@@ -6309,6 +6380,8 @@ app.whenReady().then(async () => {
   };
   checkIfWanted();
   setInterval(checkIfWanted, UPDATE_CHECK_EVERY_MS);
+  lookedForConn = Date.now();
+  setInterval(lookForConn, CONN_CHECK_EVERY_MS);
 
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 
@@ -6326,6 +6399,7 @@ app.on('before-quit', () => {
   routines.stop();
   limitResume.stop();
   watchers.stop();
+  hooks.stop();
   recall.stop();
   routines.release();
   abortAllRecordings();

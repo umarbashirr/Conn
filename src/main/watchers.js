@@ -15,6 +15,10 @@
    window; the state file is read again after the source is read, so a
    change another process already woke the teammate for is not woken twice.
 
+   A webhook is not read on the timer. Other services send to it, main/hooks.js
+   hands each event to `receive`, and what waits for a wake is kept in the
+   watcher's state, so an event that was accepted outlives a restart.
+
    Both files are kept as routines.js keeps its own: reads never throw, a
    corrupt file is set aside before the first save, writes go to a temporary
    file that is renamed, and a save reads the file first and merges by id. */
@@ -40,6 +44,10 @@ const SHOWN = 5;
 
 const newId = () => `wt_${crypto.randomBytes(6).toString('hex')}`;
 const newWakeId = () => `wr_${crypto.randomBytes(5).toString('hex')}`;
+const same = (a, b) => {
+  const digest = (v) => crypto.createHash('sha256').update(String(v ?? '')).digest();
+  return crypto.timingSafeEqual(digest(a), digest(b));
+};
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 // ----------------------------------------------------------------- files
@@ -364,6 +372,8 @@ function createWatchers({
   // The agent session a chat runs, saved as a kept chat's session.
   sessionOf = () => null,
   isAlive = alive,
+  // What opens the way in for webhooks (hooks.js), if anything does.
+  hooks = null,
 } = {}) {
   let { list: watchers, corrupt: watchersCorrupt } = readWatchers(file);
   let { list: states, corrupt: statesCorrupt } = readStates(stateFile);
@@ -380,12 +390,16 @@ function createWatchers({
     states = W.mergeStates(readStates(stateFile).list, states).filter(current);
   }
 
+  const isHook = (w) => !!W.KINDS[w.source.kind]?.push;
+  const waitingIn = (s) => W.normalizeEvents(s?.detail).filter((e) => e.waiting);
+
   function mutate(fn) {
     reload();
     const out = fn();
     if (watchersCorrupt) { setAside(file); watchersCorrupt = false; }
     watchers = W.merge(readWatchers(file).list, watchers, now());
     writeAtomic(file, { watchers });
+    hooks?.sync();
     emit('changed', {});
     return out;
   }
@@ -478,6 +492,71 @@ function createWatchers({
     return { id, w, wake };
   }
 
+  // ------------------------------------------------------------ webhooks
+
+  /* One event for the webhook whose address holds `token`, and what to answer
+     its sender: 202 once it is on disk, 200 for one that came before, 401 for
+     a signature that is missing or wrong. The wake comes after the answer. */
+  function receive({ token, headers = {}, body }) {
+    reload();
+    const w = live().find((x) => isHook(x) && x.source.token && same(x.source.token, token));
+    if (!w) return 404;
+    if (w.paused) return 503;
+    const t = now();
+    const s = stateOf(w.id) || W.normalizeState({ id: w.id });
+    const { secret } = w.source;
+    if (secret && !same(`sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`, headers['x-hub-signature-256'])) {
+      putStates([{ ...s, checked: t, detail: { ...s.detail, refused: t } }]);
+      emit('changed', {});
+      return 401;
+    }
+    return arrived(w, s, W.eventOf(headers, body.toString('utf8'), sha(body)), t);
+  }
+
+  function arrived(w, s, event, t) {
+    const { events, known, full } = W.takeEvent(W.normalizeEvents(s.detail), event, t);
+    if (full) return 429;
+    putStates([{ ...s, checked: t, ...(!known && { changed: t }), detail: { ...s.detail, events } }]);
+    emit('changed', {});
+    if (known) return 200;
+    setImmediate(() => { hand(w.id).catch(() => {}); });
+    return 202;
+  }
+
+  /* Wakes the teammate with every event that waits, unless its last wake is
+     still going: then they go together when that ends. A wake that could not be
+     handed over is tried again on the timer, further apart each time. */
+  async function hand(id) {
+    if (checking.has(id)) return null;
+    reload();
+    const w = byId(id);
+    const s = stateOf(id);
+    const waiting = waitingIn(s);
+    if (!w || w.paused || !waiting.length) return null;
+    if (W.running(s, now(), isAlive)) {
+      if (!s.held) putStates([{ ...s, held: now() }]);
+      return null;
+    }
+    checking.add(id);
+    try {
+      const { wake } = await wakeUp(w, W.eventsText(waiting));
+      reload();
+      const cur = stateOf(id);
+      if (!cur) return null;
+      const told = new Set(waiting.map((e) => `${e.id} ${e.at}`));
+      const events = wake.error ? cur.detail?.events : W.normalizeEvents(cur.detail).map((e) => {
+        if (!told.has(`${e.id} ${e.at}`)) return e;
+        const { waiting: _w, body: _b, ...rest } = e;
+        return { ...rest, wake: wake.id };
+      });
+      putStates([{ ...cur, checked: now(), wake, held: null, fails: wake.error ? cur.fails + 1 : 0, detail: { ...cur.detail, events } }]);
+      emit('changed', { woke: [wake.id] });
+      return wake;
+    } finally {
+      checking.delete(id);
+    }
+  }
+
   // ------------------------------------------------------------ the turn
 
   /* The window sent a wake's message in `chat`: the turn that ends it is
@@ -511,6 +590,7 @@ function createWatchers({
           : x));
       });
     } else emit('changed', { ended: s.id });
+    if (w && isHook(w)) return hand(w.id);
     if (!s.held || !w || w.paused) return null;
     const [res] = await pass([w]);
     return res || null;
@@ -521,12 +601,15 @@ function createWatchers({
      in two passes side by side, so a slow server never holds up a folder. */
   async function tick() {
     const out = { checked: [], woke: [], failed: [] };
+    hooks?.sync();
     if (!owns()) return out;
     reload();
     const t = now();
     // A second of slack: a timer that fires a hair early still checks a
     // watcher due on this look, rather than one look later.
-    const due = live().filter((w) => !w.paused && W.dueAt(w, stateOf(w.id)) <= t + 1000);
+    const again = live().filter((w) => isHook(w) && !w.paused && waitingIn(stateOf(w.id)).length && W.dueAt(w, stateOf(w.id)) <= t + 1000);
+    for (const wake of await Promise.all(again.map((w) => hand(w.id)))) if (wake && !wake.error) out.woke.push(wake.id);
+    const due = live().filter((w) => !isHook(w) && !w.paused && W.dueAt(w, stateOf(w.id)) <= t + 1000);
     const net = (w) => !!W.KINDS[w.source.kind]?.net;
     const done = (await Promise.all([pass(due.filter((w) => !net(w))), pass(due.filter(net))])).flat();
     for (const x of done) {
@@ -554,6 +637,12 @@ function createWatchers({
     const w = byId(id);
     if (!w) return { error: 'That watcher is no longer there.' };
     if (checking.has(id)) return { error: 'It is being checked now.' };
+    // A webhook has nothing to read: an event of the person's own is sent.
+    if (isHook(w)) {
+      if (w.paused) return { error: 'Turn it on first.' };
+      const status = arrived(w, stateOf(id) || W.normalizeState({ id }), { id: `id:test-${newWakeId()}`, from: 'Conn', name: 'test', body: '{"test": true}' }, now());
+      return status === 202 ? { ok: true } : { error: 'Too many events are waiting.' };
+    }
     const [res] = await pass([w]);
     if (!res) return { error: 'The watcher changed while it was checked. Try again.' };
     const s = stateOf(id);
@@ -564,11 +653,15 @@ function createWatchers({
 
   function view(w) {
     const s = stateOf(w.id);
+    const push = isHook(w);
+    const { token: _token, secret, ...source } = w.source;
     return {
       ...w,
-      sentence: `${W.sourceWords(w.source, home)}, ${W.everyWords(w.every)}`,
+      // The window needs a webhook's address, never the secret behind it.
+      ...(push && { source, hook: { ...hooks?.addressOf(w.source), secret: !!secret, refused: s?.detail?.refused || null, events: W.normalizeEvents(s?.detail).slice(-SHOWN).reverse().map(({ body: _b, ...e }) => ({ ...e, words: W.eventWords(e) })) } }),
+      sentence: push ? W.sourceWords(w.source, home) : `${W.sourceWords(w.source, home)}, ${W.everyWords(w.every)}`,
       state: s && { checked: s.checked, changed: s.changed, error: s.error, fails: s.fails, wake: s.wake, baseline: !!s.print, held: s.held, running: W.running(s, now(), isAlive) },
-      next: w.paused ? null : W.dueAt(w, s),
+      next: w.paused || push ? null : W.dueAt(w, s),
     };
   }
 
@@ -587,6 +680,7 @@ function createWatchers({
     const wrong = W.problems({ ...raw, ...w }, live());
     if (wrong.length) return { error: wrong[0], problems: wrong };
     const t = now();
+    if (isHook(w)) w.source.token = crypto.randomBytes(16).toString('hex');
     // The kept chat is the first wake's, never one the caller names.
     Object.assign(w, { created: t, updated: t, since: t, chat: { kind: w.chat.kind } });
     mutate(() => { watchers.push(w); });
@@ -597,15 +691,18 @@ function createWatchers({
     reload();
     const base = byId(id);
     if (!base) return { error: 'That watcher is no longer there.', problems: ['that watcher is no longer there.'] };
+    // A webhook keeps its address, and its secret unless a new one is given ('' takes it off).
+    if (patch.source?.kind === 'hook' && isHook(base)) patch = { ...patch, source: { ...patch.source, token: base.source.token, secret: patch.source.secret ?? base.source.secret } };
     const next = W.normalize({ ...base, ...patch, id: base.id, teammate: base.teammate, created: base.created, source: patch.source ?? base.source });
     // The raw source, so a kind that does not exist is refused, not read as a folder.
     const wrong = W.problems({ ...next, source: patch.source ?? next.source }, live());
     if (wrong.length) return { error: wrong[0], problems: wrong };
     next.updated = Math.max(now(), base.updated + 1);
     // A new source, or one turned back on, starts from a new baseline: a
-    // change made while it was paused is never reported.
+    // change made while it was paused is never reported. A webhook has no
+    // baseline, and what it accepted and remembers stays.
     const moved = JSON.stringify(next.source) !== JSON.stringify(base.source);
-    if (moved || (base.paused && !next.paused)) next.since = next.updated;
+    if (!(isHook(next) && isHook(base)) && (moved || (base.paused && !next.paused))) next.since = next.updated;
     // The kept chat stays unless the choice moved: switched back to one
     // chat, the next wake starts a fresh one, as a routine's does.
     next.chat = patch.chat && next.chat.kind !== base.chat.kind ? { kind: next.chat.kind } : base.chat;
@@ -631,6 +728,7 @@ function createWatchers({
   }
 
   return {
+    receive, hookSources: () => { reload(); return live().filter((w) => isHook(w) && !w.paused).map((w) => w.source); },
     list, create, update, remove, removeTeammate, checkNow, tick, begin, stop, started, turnEnded,
     get: (id) => byId(id),
     state: (id) => stateOf(id),

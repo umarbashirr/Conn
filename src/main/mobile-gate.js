@@ -412,6 +412,10 @@ async function startMobileGate({
   });
   wss.on('error', () => {});
 
+  // Phones off their screen (`watch`): told how the team stands, not every
+  // word of every chat. One that comes back opens a new link.
+  const watching = new WeakSet();
+
   // Streamed words waiting to go out together.
   let gathered = null;
   function sendGathered() {
@@ -456,6 +460,7 @@ async function startMobileGate({
 
   function writeClient(frame) {
     if (!client || !links.has(client)) return;
+    if (frame.op === 'live' && watching.has(client)) return;
     write(client, frame);
   }
 
@@ -889,6 +894,11 @@ async function startMobileGate({
       }
       if (frame.op === 'ping') {
         write(socket, { op: 'ack', of: 'ping' });
+        return;
+      }
+      if (frame.op === 'watch') {
+        watching.add(socket);
+        write(socket, { op: 'ack', of: 'watch' });
         return;
       }
       if (frame.op === 'auth') {

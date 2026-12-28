@@ -148,6 +148,15 @@ publishes them with `SHA256SUMS`. Pushing a `mobile-vX.Y.Z` tag runs
 are read from `.github/release-notes/<tag>.md`. Either workflow can also be run by hand without a
 tag to build a branch and keep the result as a workflow artifact.
 
+The Microsoft Store package is built by `.github/workflows/store.yml`, from `setup/store`. The Store
+signs it, so it opens without an "unknown publisher" warning. To set it up once: open a free Individual
+account in Partner Center, reserve the name Conn, and copy the three values under Product identity into the
+repository variables `CONN_STORE_IDENTITY`, `CONN_STORE_PUBLISHER` and `CONN_STORE_PUBLISHER_NAME`. After
+each desktop release, run `gh workflow run store.yml --ref <tag>`, download `conn-store-package` from the
+run and upload it in Partner Center. The Store copy keeps its data in the package's own folder, so its
+settings are apart from an ordinary install's, and Windows removes them when it is uninstalled. What is in
+`~/.conn` is shared by both.
+
 The apt source is the one step after a desktop release that is done by hand, because its signing key
 stays on the maintainer's computer: `bash scripts/apt-repo.sh <conn.deb> <tag> <key id>` with
 `GNUPGHOME` set to the key's folder rewrites `site/apt`, and it goes live when the site is deployed.
@@ -233,10 +242,25 @@ the conversation list, or **New → New teammate**.
 - **Teammates talk to each other.** One teammate can message another and gets the reply back in its
   own chat. Mark one as the lead to plan and hand out work. A hop limit, an hourly budget and loop
   detection keep two teammates from talking forever, and a teammate never answers another's
-  permission cards. A message to a teammate in a freer mode shows you a card first. Give a teammate
-  projects in its editor, and it can hand work to a project chat and report back. Work in a mode freer
-  than the teammate's chat, or than you set the project to, shows a card that names the mode. A
-  routine is refused both, since nobody is there to answer.
+  permission cards. A message to a teammate in a freer mode shows you a card first.
+- **Ask for changes to the team.** Tell the lead, or a teammate with **Adds and changes teammates** on,
+  to add a teammate or change one: its name, role, instructions, agent, model, effort, mode, and the
+  projects it works in, each with its own agent, model, effort and mode. In Ask you see a card with
+  the change first. Full bypass, and removing a teammate, stay yours to do.
+- **Project work.** Give a teammate projects, in its editor or by asking the lead, and it can hand
+  work to a project chat and report back. How much it starts has no limit unless you set one in
+  Settings → Teammates; each piece uses your plan. Work in a mode freer than the teammate's chat, or
+  than you set the project to, shows a card that names the mode. A routine is refused both, since
+  nobody is there to answer.
+- **Watchers.** In the teammate's editor, **Add watcher** wakes it when a folder, a file, a git branch,
+  a web page or a feed changes, or when another service sends to a **Webhook**. For a webhook, Conn
+  makes an address: copy it from the watcher's row into the other service, such as a GitHub
+  repository's **Settings → Webhooks** (content type `application/json`). Put the same secret in both
+  and Conn refuses anything not signed with it. The row lists what arrived and whether it woke the
+  teammate, and the same delivery never wakes it twice. **Reachable from the internet** brings events
+  through the Conn server, which passes them on without keeping them. Conn must be running: while it
+  is closed the sender is told so, so services that retry send it again. **Send a test** wakes the
+  teammate with a made-up event.
 - **Routines.** A routine is a prompt on a schedule, such as weekdays at 9:00. Make one from the
   Profile, the **Schedule** page in the rail, or by asking the teammate. Each run starts a new chat,
   and **Run now** starts one straight away. Routines run only while Conn is running: turn on
@@ -523,6 +547,14 @@ computer still has to be on with Conn open. The server can see that a phone and 
 when and how much, but not your chats. You can host one yourself: [server/README.md](../server/README.md).
 The same server also signs in Google apps in the Marketplace, if it is set up for that.
 
+The app can tell you when a teammate asks something, when a chat finishes or stops, and when a chat
+carries on after its plan's limit reset. Turn it on from the card on Home, or under **You →
+Notifications**. The phone then stays linked to your computer while the app is closed, and Android
+shows a quiet "Listening for your computer" line for as long as it does. Nothing goes through Google
+or any other notification service. While your computer is off, the phone looks for it every 15 minutes
+and whenever it changes networks. Some phones stop apps in the background to save power: if
+notifications stop coming, set Conn's battery use to **Unrestricted** in Android's settings.
+
 ## Skills and MCP servers
 
 The pill above the composer says how many of each this folder has. Click it to see them.
@@ -712,9 +744,11 @@ outside those terminals can reach the tool routes without that token.
   preview. `/debug/*` needs a separate debug token that never lands in the terminal env or
   `~/.conn`; unpackaged builds log it on the main-process console once.
 - Do not run untrusted code in a terminal that holds the tool token.
-- A folder's own hooks, MCP servers and settings stay off until you press **Trust this folder** above
-  the message box. Copilot and Cursor cannot leave a project's hooks off, so in a folder that has some
-  they do not start until you trust it.
+- A folder's own hooks, MCP servers and settings stay off until you trust it. Conn asks the first
+  time you open one that has some, with what is in it. Kept restricted, it wears a **Restricted**
+  sign above the chat, which asks again. Settings > Permissions lists the folders you trust, and
+  takes one back. Copilot and Cursor cannot leave a project's hooks off, so in a folder that has
+  some they do not start until you trust it.
 - In Plan, Ask and Auto, Grok, Copilot and OpenCode answer to Conn's cards even when their own settings
   allow everything, such as Grok's `always-approve` or `COPILOT_ALLOW_ALL`. Auto looks for dangerous
   commands and is not a sandbox: a script it runs can do anything you can.
@@ -736,6 +770,9 @@ outside those terminals can reach the tool routes without that token.
   `docker volume rm <name>` deletes one for good. `docker image ls conn-computer` lists the image they
   ran on. Screenshots they took are in `computer-library` in
   Conn's data folder.
-- Updates are not installed silently. Conn finds a new release, downloads the installer for your
-  system and hands it over, and you finish the install. With the apt source, your system's updates do
-  this instead.
+- Updates are not installed silently. Conn looks for a new release every half hour and when you come
+  back to it, and a card says what is new. **Update now** downloads it, checks it and starts your
+  system's installer, which may ask for your password or, on a Mac, for a drag to Applications.
+  With the apt source, your system's updates bring it too.
+- The phone app shows the same card on Home. Its **Update now** downloads the new version in your
+  browser, and Android asks before it installs.
