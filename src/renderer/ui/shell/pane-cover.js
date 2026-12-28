@@ -155,6 +155,7 @@ const LAYERS = [
   'sheet-overlay',
   'sheet-content',
   'session-float',
+  'update-card',
 ].map((slot) => `[data-slot="${slot}"]`)
   // Streamdown's fullscreen table and diagram portal a window-sized layer onto
   // the body with no slot, and the diagram's carries no attribute at all.

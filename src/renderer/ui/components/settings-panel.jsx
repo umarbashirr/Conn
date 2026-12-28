@@ -41,6 +41,7 @@ import {
   startRecall, subscribeRecall,
 } from '../shell/recall-store.js';
 import { getTeammatesVersion, subscribeTeammates, teammateById } from '../shell/teammates-store.js';
+import { updateCard, updatePhase } from '../shell/UpdateCard';
 
 // The Settings page's nav: what is yours wherever you sit, what belongs to
 // this machine, and the agents. The ids are the sections `settings` opens at.
@@ -74,11 +75,12 @@ const THEMES = [
 // What each install can actually do with a downloaded file, said plainly rather
 // than left for the person to find out.
 const HANDOFF = {
-  deb: 'Opens in your package installer, which will ask for your password.',
-  tree: 'Unpacks over /opt/conn after asking for your password.',
+  deb: 'Your computer asks for your password, then Conn restarts.',
+  tree: 'Your computer asks for your password, then Conn restarts.',
+  'tree-user': 'Conn restarts when it is in.',
   appimage: 'Lands in Downloads and is made executable. Swap it for the one you run.',
   dmg: 'Opens the disk image. Drag Conn across to replace it.',
-  nsis: 'Opens the installer.',
+  nsis: 'Conn closes and opens again on the new version.',
   dev: 'This is a checkout, not an install. Pull and rebuild instead.',
 };
 
@@ -1352,79 +1354,42 @@ function ReleaseNotes({ app, openPage }) {
 }
 
 function Updates({ settings, set, updates }) {
-  const { app, claude, codex, cursor, grok, opencode, kind, progress, file, checking } = updates;
+  const { app, kind, checking } = updates;
   const behind = app.behind;
+  const phase = updatePhase(updates);
+  // The card is over the rail, under this dialog, and carries the update from
+  // there. The offer starts at once: the button here already said so.
+  const showCard = () => {
+    window.connChat?.settings();
+    updateCard.open();
+    if (phase === 'offer' && app.asset) updates.updateNow();
+  };
 
   return (
     <>
-      {updates.restart?.ready && (
-        <Alert className="mb-7">
-          <RefreshCwIcon />
-          <AlertDescription className="flex w-full flex-wrap items-center justify-between gap-3">
-            <span>Conn {updates.restart.installed} is installed. Restart to use it.</span>
-            <Button size="sm" onClick={updates.relaunch}>Restart now</Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
       <Section title="Conn">
         <Row
           label={behind ? `${app.latest} is out` : `You are on ${app.current}`}
           hint={behind
             ? `You have ${app.current}. ${HANDOFF[kind] || ''}`
-            : updates.checkedAt
+            : kind === 'store'
+              ? 'The Microsoft Store keeps Conn up to date.'
+              : updates.checkedAt
               ? `Checked ${new Date(updates.checkedAt).toLocaleString()}.`
               : 'Not checked yet.'}>
-          {progress && !progress.done
-            ? <Downloading received={progress.received} total={progress.total} />
-            : (
-              <>
-                <Button
-                  variant="outline"
-                  disabled={checking}
-                  onClick={updates.check}>
-                  <RefreshCwIcon className={cn('size-4', checking && 'animate-spin')} />
-                  Check
-                </Button>
-                {behind && app.asset && kind !== 'dev' && (
-                  file
-                    ? (
-                      <Button
-                        disabled={updates.installing || updates.installed}
-                        onClick={() => updates.install()}>
-                        {updates.installing
-                          ? <RefreshCwIcon className="size-4 animate-spin" />
-                          : <CheckIcon className="size-4" />}
-                        {updates.installed ? 'Installed' : updates.installing ? 'Installing' : 'Install'}
-                      </Button>
-                    )
-                    : (
-                      <Button onClick={updates.download}>
-                        <DownloadIcon className="size-4" />
-                        Download {app.asset.size ? sizeLabel(app.asset.size) : ''}
-                      </Button>
-                    )
-                )}
-              </>
-            )}
-        </Row>
-
-        {file && (
-          <Row
-            label="Downloaded"
-            hint={updates.installed
-              ? 'Installed. Restart Conn to run the new version.'
-              : file}>
-            <Button
-              disabled={updates.installing || updates.installed}
-              onClick={() => updates.install()}>
-              {updates.installing && <RefreshCwIcon className="size-4 animate-spin" />}
-              {kind === 'appimage'
-                ? 'Show in folder'
-                : updates.installed ? 'Installed' : updates.installing ? 'Installing' : 'Install'}
+          <Button
+            variant="outline"
+            disabled={checking}
+            onClick={updates.check}>
+            <RefreshCwIcon className={cn('size-4', checking && 'animate-spin')} />
+            Check
+          </Button>
+          {phase && (
+            <Button onClick={showCard}>
+              {{ offer: 'Update now', ready: 'Restart to update' }[phase] || 'Show the update'}
             </Button>
-          </Row>
-        )}
+          )}
+        </Row>
 
         {behind && !app.asset && kind !== 'dev' && (
           <Row
@@ -1436,7 +1401,7 @@ function Updates({ settings, set, updates }) {
 
         {app.latest && <ReleaseNotes app={app} openPage={updates.openPage} />}
 
-        <Row label="Check automatically" hint="Asks GitHub when the app starts and every six hours after.">
+        <Row label="Check automatically" hint={kind === 'store' ? 'Looks for newer agent CLIs when Conn starts and every six hours after.' : 'Asks GitHub when Conn starts and every half hour while it runs.'}>
           <Switch
             checked={settings.startup.checkUpdates}
             onCheckedChange={(checkUpdates) => set({ startup: { checkUpdates } })} />
@@ -1580,7 +1545,7 @@ function DesktopPrefs({ settings, set }) {
 
 const USES = [['everyday', 'Everyday work'], ['code', 'Coding']];
 
-function Startup({ settings, set }) {
+function Startup({ settings, set, updates }) {
   const s = settings.startup;
   return (
     <>
@@ -1609,7 +1574,7 @@ function Startup({ settings, set }) {
         <Button variant="outline" size="sm" data-slot="run-setup" onClick={() => runCommand('setup')}>Run setup again</Button>
       </Row>
     </Section>
-    <RoutinePrefs settings={settings} set={set} />
+    <RoutinePrefs settings={settings} set={set} kind={updates.kind} />
     </>
   );
 }
@@ -1618,7 +1583,7 @@ function Startup({ settings, set }) {
    owner's decision): closing the window then leaves Conn running, hidden,
    so routines still happen. Start with your computer only means something
    with it on. Hide to tray, beside the window buttons, works either way. */
-function RoutinePrefs({ settings, set }) {
+function RoutinePrefs({ settings, set, kind }) {
   const r = settings.routines || {};
   return (
     <Section title="In the background" note="Teammates' routines run only while Conn is running. Hide to tray, beside the window buttons, hides the window either way.">
@@ -1630,7 +1595,10 @@ function RoutinePrefs({ settings, set }) {
           checked={!!r.background}
           onCheckedChange={(background) => set({ routines: { background, ...(!background && { openAtLogin: false }) } })} />
       </Row>
-      {r.background && (
+      {r.background && kind === 'store' && (
+        <Row label="Start with your computer" hint="Turn Conn on in Windows Settings, under Apps, then Startup. It starts hidden." />
+      )}
+      {r.background && kind !== 'store' && (
         <Row label="Start with your computer" hint="Conn starts hidden when you sign in.">
           <Switch
             data-slot="routines-login"

@@ -6,11 +6,12 @@
    across rooms. Nothing about who connects is logged. See relay.js for how a
    room works. */
 import { DurableObject } from 'cloudflare:workers';
+import { Buffer } from 'node:buffer';
 import connectLib from './connect.js';
 import wire from './wire.js';
 
 const { createConnect, fromEnv } = connectLib;
-const { MAX_FRAME, MAX_BODY, FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, MAX_ROOMS, SOCKETS_PER_ADDRESS, SOCKET, TOKEN, CLOSE, NO_KEY, keyOf, placeOf, roomOf, same, sendable, firstFrame } = wire;
+const { MAX_FRAME, MAX_BODY, FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, MAX_ROOMS, SOCKETS_PER_ADDRESS, SOCKET, TOKEN, HOOK, MAX_HOOK, HOOK_MS, HOOKS_AT_ONCE, hookAnswer, hookFrame, CLOSE, NO_KEY, keyOf, placeOf, roomOf, same, sendable, firstFrame } = wire;
 
 const OPEN = 1;
 const PLACE = 'x-conn-place';
@@ -29,16 +30,18 @@ const json = (status, body) => new Response(JSON.stringify(body), {
   headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
 });
 
-async function readJson(request) {
-  if (Number(request.headers.get('content-length')) > MAX_BODY) throw new Error('too long');
+const readJson = async (request) => JSON.parse((await readBody(request, MAX_BODY)).toString('utf8'));
+
+async function readBody(request, most) {
+  if (Number(request.headers.get('content-length')) > most) throw new Error('too long');
   const parts = [];
   let size = 0;
   for await (const part of request.body ?? []) {
     size += part.length;
-    if (size > MAX_BODY) throw new Error('too long');
+    if (size > most) throw new Error('too long');
     parts.push(part);
   }
-  return JSON.parse(await new Blob(parts).text());
+  return Buffer.concat(parts);
 }
 
 export default {
@@ -59,6 +62,15 @@ export default {
       const inside = new Request(request);
       inside.headers.set(PLACE, place);
       return env.ROOMS.get(env.ROOMS.idFromName(socket[2])).fetch(inside);
+    }
+
+    const hook = request.method === 'POST' && pathname.match(HOOK);
+    if (hook) {
+      if (!(await env.DIALS.limit({ key: `hook ${who}` })).success) return json(429, { error: 'slow_down' });
+      let sent;
+      try { sent = await readBody(request, MAX_HOOK); } catch { return json(413, { error: 'too_long' }); }
+      const frame = hookFrame(crypto.randomUUID(), hook[2], (name) => request.headers.get(name), sent);
+      return json(...hookAnswer(await env.ROOMS.get(env.ROOMS.idFromName(hook[1])).hook(frame)));
     }
 
     const token = request.method === 'POST' && pathname.match(TOKEN);
@@ -130,6 +142,22 @@ export class Room extends DurableObject {
       setTimeout(() => { if (this.of(socket).is === 'new') this.shut(socket, CLOSE.bad); }, FIRST_FRAME_MS);
     }
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /* An event for this room's computer, and what the computer said to it. It is
+     held here only until then; the open request keeps the object awake. */
+  async hook(frame) {
+    const [host] = this.find('host');
+    if (!host) return 503;
+    this.hooks ??= new Map();
+    if (this.hooks.size >= HOOKS_AT_ONCE) return 429;
+    const { id } = JSON.parse(frame);
+    return new Promise((resolve) => {
+      const answer = (status) => { clearTimeout(timer); this.hooks.delete(id); resolve(status); };
+      const timer = setTimeout(answer, HOOK_MS, 503);
+      this.hooks.set(id, answer);
+      host.send(frame);
+    });
   }
 
   of(socket) {
@@ -206,6 +234,12 @@ export class Room extends DurableObject {
     if (at.is === 'new') return this.hello(socket, at, data);
     // The phone speaks only once it has the computer's hello.
     if (at.is === 'waiting') return this.shut(socket, CLOSE.bad);
+    if (at.is === 'host') {
+      let word = null;
+      try { word = JSON.parse(data); } catch { return undefined; }
+      if (word?.op === 'hooked') this.hooks?.get(word.id)?.(word.status);
+      return undefined;
+    }
     if (at.is !== 'phone' && at.is !== 'desk') return undefined;
     if ((data.length ?? data.byteLength) > MAX_FRAME) return this.gone(socket, 1009, 'too long');
     const [other] = this.find(at.is === 'phone' ? 'desk' : 'phone', at.id);

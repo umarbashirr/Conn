@@ -1,0 +1,6 @@
+<!-- Conn's bot, as the status bar draws it: one colour, holes for the eyes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+    android:pathData="M12,2a1.6,1.6 0,0 1,0.9 2.9V7H17a4,4 0,0 1,4 4v6a4,4 0,0 1,-4 4H7a4,4 0,0 1,-4 -4v-6a4,4 0,0 1,4 -4h4.1V4.9A1.6,1.6 0,0 1,12 2zM8.5,12a1.7,1.7 0,1 0,0 3.4a1.7,1.7 0,0 0,0 -3.4zM15.5,12a1.7,1.7 0,1 0,0 3.4a1.7,1.7 0,0 0,0 -3.4z" />
+</vector>

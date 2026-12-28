@@ -672,6 +672,7 @@ contextBridge.exposeInMainWorld('conn', {
     relaunch: () => ipcRenderer.invoke('updates:relaunch'),
     onProgress: on('updates:progress'),
     onChanged: on('updates:changed'),
+    onOpen: on('updates:open'),
   },
 
   onCommand: on('app:command'),

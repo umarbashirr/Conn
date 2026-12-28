@@ -4,7 +4,8 @@
    control socket goes out and stays open, so nothing has to be let in through
    a router. For each phone the server announces, a second socket goes out and
    is handed to the phone gate, which treats it as it does one from the Wi-Fi:
-   same hello, same seal, same checks. */
+   same hello, same seal, same checks. Webhooks (hooks.js) come over a control
+   socket of their own, as frames on it. */
 
 const crypto = require('crypto');
 const { WebSocket } = require('ws');
@@ -24,7 +25,7 @@ const roomOf = (secret) => crypto.createHash('sha256').update(secret).digest('he
 const wsOrigin = (origin) => origin.replace(/^http/, 'ws');
 const relayUrl = (origin, secret) => `${wsOrigin(origin)}/v1/phone/${roomOf(secret)}`;
 
-function startPhoneRelay({ origin, key, secret, onPhone, onState }) {
+function startPhoneRelay({ origin, key, secret, onPhone, onHook, onState }) {
   const base = wsOrigin(origin);
   const options = { handshakeTimeout: DIAL_MS, maxPayload: MAX_SEALED_BYTES, perMessageDeflate: false };
   let stopped = false;
@@ -64,7 +65,11 @@ function startPhoneRelay({ origin, key, secret, onPhone, onState }) {
       if (frame?.op === 'ready') {
         wait = FIRST_WAIT;
         say('ready');
-      } else if (frame?.op === 'phone' && typeof frame.id === 'string') accept(frame.id);
+      } else if (frame?.op === 'phone' && onPhone && typeof frame.id === 'string') accept(frame.id);
+      else if (frame?.op === 'hook' && onHook && typeof frame.id === 'string') {
+        const status = onHook({ token: String(frame.token), headers: frame.headers || {}, body: Buffer.from(String(frame.body || ''), 'base64') });
+        socket.send(JSON.stringify({ op: 'hooked', id: frame.id, status }));
+      }
     });
     socket.on('close', (code) => {
       clearTimeout(silent);

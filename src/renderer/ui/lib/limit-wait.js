@@ -5,6 +5,10 @@
 // chat shows what set it going again.
 export const RESUME_TEXT = 'The usage limit has reset. Carry on from where you stopped.';
 
+// What a backup model is asked when the one before it stopped after it had
+// begun to act.
+export const TAKE_OVER_TEXT = 'The model before you stopped partway. Carry on from where it stopped. Do not repeat a step that is already done above, and if it is not clear whether one went through, check first.';
+
 // A five hour window at most. A weekly limit can be days away, and work that
 // starts again days later is the person's to ask for.
 export const SOON_MS = 6 * 60 * 60 * 1000;
