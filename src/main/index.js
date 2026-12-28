@@ -43,6 +43,7 @@ const marketplaceOAuth = require('./marketplace-oauth');
 const gmailTool = require('../shared/gmail-tool');
 const { createAppApprovals, registerAppApprovalsIpc } = require('./app-approvals');
 const { Updates } = require('./updates');
+const { highlights } = require('../shared/release');
 const shellEnv = require('./shell-env');
 const { applyMenu } = require('./menu');
 const git = require('./git');
@@ -225,6 +226,8 @@ function reachPhone() {
 if (process.platform === 'linux' && (process.env.CONN_X11 === '1' || settings.get('desktop').x11)) app.commandLine.appendSwitch('ozone-platform', 'x11');
 let updates = null;
 const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+// Conn's own release is asked for on its own, and more often.
+const CONN_CHECK_EVERY_MS = 30 * 60 * 1000;
 let provider = isProviderId(settings.get('agent').provider) ? settings.get('agent').provider : 'claude';
 const chosenModels = {};
 let chosenMode = normalizeMode(settings.get('agent').mode);
@@ -3020,7 +3023,7 @@ async function createWindow() {
   // window is the moment an update finished outside Conn's own Install
   // button (a terminal `apt upgrade`, or install.sh run by hand) is most
   // likely to be caught.
-  win.on('focus', () => updates?.checkRestart().catch(() => {}));
+  win.on('focus', () => { updates?.checkRestart().catch(() => {}); lookForConn(); });
   win.on('focus', () => win.flashFrame(false));
 
   win.on('closed', () => {
@@ -3116,13 +3119,15 @@ const teamMessages = createTeamMessages({
    can be answered, and a desktop's notification banner drops over the very
    spot it sits in, so only the taskbar flashes then. */
 const heldNotes = new Set();
+// Answers whether a notification went up.
 function notifyMain(title, body, { chat = null, page = null, filter = null } = {}) {
   const shown = settings.get('notifications').enabled && !!win && !win.isDestroyed() && !win.isFocused();
-  const onBar = shown && desktop.barUp();
+  // The bar says nothing of a new Conn.
+  const onBar = shown && page !== 'update' && desktop.barUp();
   console.log(`[conn] notify: ${String(title)}${!shown ? ' (not shown: the window is focused or notifications are off)' : onBar ? ' (not shown: the Conn bar shows it)' : ''}`);
-  if (!shown) return;
+  if (!shown) return false;
   if (win.isVisible()) win.flashFrame(true);
-  if (onBar || !Notification.isSupported()) return;
+  if (onBar || !Notification.isSupported()) return false;
   const note = new Notification({ title: String(title), body: String(body || ''), icon: iconPath(), silent: settings.get('notifications').sound === false });
   heldNotes.add(note);
   note.on('close', () => heldNotes.delete(note));
@@ -3131,8 +3136,30 @@ function notifyMain(title, body, { chat = null, page = null, filter = null } = {
     showWindow();
     if (chat) send('agent:reveal', { chat });
     if (page === 'schedule') toWindow('routines:open', { filter });
+    if (page === 'update') toWindow('updates:open');
   });
   note.show();
+  return true;
+}
+
+/* A new Conn, looked for while this one runs: every half hour, and when the
+   window is come back to or the computer wakes after longer than that. */
+let lookedForConn = 0;
+function lookForConn() {
+  if (!updates || !settings.get('startup').checkUpdates || Date.now() - lookedForConn < CONN_CHECK_EVERY_MS - 1000) return;
+  lookedForConn = Date.now();
+  updates.checkConn().catch(() => {});
+}
+
+/* Said by the system once per version, for someone who is not looking at
+   Conn. In the window the update card says it (shell/UpdateCard.jsx). */
+function tellUpdate({ app: found, kind }) {
+  if (!found.behind || !found.asset || kind === 'dev' || !settings.get('startup').checkUpdates) return;
+  if (settings.get('notices').appTold === found.latest) return;
+  const what = highlights(found.notes, 2).join(' · ');
+  if (notifyMain(`Conn ${found.latest} is out`, what || 'Click to update.', { page: 'update' })) {
+    settings.patch({ notices: { appTold: found.latest } });
+  }
 }
 
 // Straight to the window, not the phone: the schedule is the window's.
@@ -6086,7 +6113,7 @@ app.whenReady().then(async () => {
     });
   }
   updates = new Updates();
-  updates.on('changed', (snap) => send('updates:changed', snap));
+  updates.on('changed', (snap) => { send('updates:changed', snap); tellUpdate(snap); });
   // Every idle CLI, so the picker has Cursor, Grok and OpenCode the first time it opens.
   // A missing binary is cheap: no spawn, just a write.
   for (const row of registry.all()) {
@@ -6234,7 +6261,7 @@ app.whenReady().then(async () => {
   recall.start();
   background.syncLogin();
   powerMonitor.on('suspend', () => routines.suspend());
-  powerMonitor.on('resume', () => { routines.resume(); limitResume.tick(); });
+  powerMonitor.on('resume', () => { routines.resume(); limitResume.tick(); setTimeout(lookForConn, 15000); });
   powerMonitor.on('unlock-screen', () => routines.tick());
   if (bridge.debugToken) {
     console.log(`[conn] debug token for /debug/*: ${bridge.debugToken}`);
@@ -6247,6 +6274,8 @@ app.whenReady().then(async () => {
   };
   checkIfWanted();
   setInterval(checkIfWanted, UPDATE_CHECK_EVERY_MS);
+  lookedForConn = Date.now();
+  setInterval(lookForConn, CONN_CHECK_EVERY_MS);
 
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 

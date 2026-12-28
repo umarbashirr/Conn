@@ -134,6 +134,7 @@ import { messengerRows, plainAsk, presenceOf, PRESENCE_WORD, hiddenTarget } from
 import { actionCard, answerCard, getActionsVersion, loadActions, subscribeActions } from './shell/actions-store.js';
 import { getWorkVersion, loadWork, openWork as openWorkList, subscribeWork, workEntry, delegatedBy } from './shell/work-store.js';
 import { openWork, openWorkLine } from './shell/team-jump.js';
+import { updateCard } from './shell/UpdateCard';
 import { actionTool, idOf as actionIdOf, isRefusal as actionRefused, problems as actionProblems, splitAnswer } from '../../shared/action-tool.js';
 import { splitReport, splitTask, workTool } from '../../shared/work-tool.js';
 import { tourSignal } from './tours/tour-store.js';
@@ -318,35 +319,6 @@ function TurnClock({ since, className }) {
   );
 }
 
-// Shown at most once per launch for a given installed version. `open` is
-// computed by the caller from state lifted to App itself: the Updates page
-// and the chat both mount and unmount this component as navigation toggles
-// between them, so state kept here would forget a dismissal on every trip
-// back to the chat. "Later" leaves `restart.ready` alone, so the dot on the
-// Updates nav item (updatesBehind, in settings-panel.jsx) and the row in the
-// Updates page keep the offer around for whenever the person gets to it.
-function RestartDialog({ updates, busy, open, onDismiss }) {
-  const { restart } = updates;
-
-  return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onDismiss(); }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Conn {restart.installed} is installed</DialogTitle>
-          <DialogDescription>
-            Restart to use it.
-            {busy && ' An agent turn is running in a chat. Restarting stops it, the same as quitting would.'}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onDismiss}>Later</Button>
-          <Button onClick={updates.relaunch}>Restart now</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // The first launch on a new version, once. The version is recorded as seen
 // only when this is closed, so a launch that quits before anyone reads it asks
 // again next time.
@@ -466,12 +438,6 @@ export default function App() {
   const delegated = !teammate ? delegatedBy({ key: agent.activeKey, head: agent.head }) : null;
   const delegator = delegated ? teammateById(delegated.teammate) : null;
   const updates = useSteady(useUpdates());
-  const [restartDismissedFor, setRestartDismissedFor] = useState(null);
-  const dismissRestart = useCallback(
-    () => setRestartDismissedFor(updates.restart.installed),
-    [updates.restart.installed],
-  );
-  const restartOpen = !!(updates.restart.ready && updates.restart.installed !== restartDismissedFor);
   const [whatsNew, setWhatsNew] = useState(null);
   useEffect(() => { window.conn.updates.whatsNew().then(setWhatsNew).catch(() => {}); }, []);
   const dismissWhatsNew = useCallback(() => {
@@ -815,11 +781,10 @@ export default function App() {
     }
   }, [agent.activeKey, waitingKey]);
 
-  // A release that landed while the window was open, said where the person
-  // already is. Update starts the download; Install is a second toast once the
-  // file is here. An agent update runs in a terminal, which is the same command
-  // the settings page would have run. Later is the only button that stops the
-  // news coming back for this version.
+  // A newer agent CLI, said where the person already is. Its update runs in a
+  // terminal, which is the same command the settings page would have run. Later
+  // is the only button that stops the news coming back for this version. Conn's
+  // own update is the card's (shell/UpdateCard.jsx).
   const AGENTS = ['claude', 'codex', 'cursor', 'grok', 'opencode', 'copilot'];
   useEffect(() => {
     if (settings?.startup.checkUpdates) updates.check();
@@ -828,23 +793,6 @@ export default function App() {
   useEffect(() => {
     if (!settings?.startup.checkUpdates) return;
     const told = settings.notices || {};
-    const { app } = updates;
-    const fetching = updates.progress && !updates.progress.done;
-
-    if (app.behind && told.app !== app.latest && !updates.file && !fetching) {
-      const canFetch = updates.kind !== 'dev' && app.asset;
-      toast(`Conn ${app.latest} is out`, `You are on ${app.current}.`, [
-        ...(canFetch ? [{
-          label: 'Update',
-          primary: true,
-          run: async () => {
-            const path = await updates.download();
-            if (!path) toast('Could not update Conn', 'The download did not finish.', [{ label: 'OK', primary: true }]);
-          },
-        }] : []),
-        { label: 'Later', run: () => set({ notices: { app: app.latest } }) },
-      ], { id: `update-app-${app.latest}`, duration: Infinity });
-    }
 
     for (const id of AGENTS) {
       const cli = updates[id];
@@ -863,35 +811,10 @@ export default function App() {
       ], { id: `update-${id}-${cli.latest}`, duration: Infinity });
     }
   }, [
-    updates.app.behind, updates.app.latest, updates.app.current, updates.app.asset,
-    updates.kind, updates.file, updates.progress,
     updates.claude, updates.codex, updates.cursor, updates.grok, updates.opencode, updates.copilot,
-    updates.download, updates.check,
     settings?.startup.checkUpdates, settings?.notices,
     set,
   ]);
-
-  useEffect(() => {
-    if (!updates.file || updates.installing || updates.installed) return;
-    const name = updates.app.latest ? `Conn ${updates.app.latest}` : 'Conn';
-    toast(`${name} is downloaded`, 'Ready to install.', [
-      {
-        label: 'Install',
-        primary: true,
-        run: async () => {
-          const res = await updates.install();
-          if (res?.error) toast('Could not install Conn', res.error, [{ label: 'OK', primary: true }]);
-        },
-      },
-    ], { id: `install-app-${updates.app.latest || 'conn'}`, duration: Infinity });
-  }, [updates.file, updates.installing, updates.installed, updates.app.latest, updates.install]);
-
-  useEffect(() => {
-    if (!updates.restart?.ready) return;
-    toast(`Conn ${updates.restart.installed} is installed`, 'Restart to use it.', [
-      { label: 'Restart', primary: true, run: () => updates.relaunch() },
-    ], { id: 'restart-conn', duration: Infinity });
-  }, [updates.restart?.ready, updates.restart?.installed, updates.relaunch]);
 
   // Enter while the agent is working parks the message. It goes out on its
   // own after this turn finishes, and the one behind it waits for that
@@ -937,7 +860,6 @@ export default function App() {
   };
   // Any chat, not just the one on screen: a turn running in a background chat
   // is just as real a reason to think before restarting.
-  const anyTurnRunning = agent.chats.some((c) => c.busy);
 
   // One composer either way, so a half-typed message, its attachments and the
   // queue are the same whether the chat or the float is showing it.
@@ -997,7 +919,6 @@ export default function App() {
 
   const dialogs = useMemo(() => (
     <>
-      <RestartDialog updates={updates} busy={anyTurnRunning} open={restartOpen} onDismiss={dismissRestart} />
       <WhatsNewDialog release={whatsNew} onDismiss={dismissWhatsNew} />
       <PipelineDialog />
       <RoutineDialog />
@@ -1008,7 +929,7 @@ export default function App() {
       <PipelinesDialog />
       <ScheduleDialog />
     </>
-  ), [updates, anyTurnRunning, restartOpen, dismissRestart, whatsNew, dismissWhatsNew, agent, catalog, settings, set, reset]);
+  ), [updates, whatsNew, dismissWhatsNew, agent, catalog, settings, set, reset]);
   const details = useMemo(() => (empty ? null : <SessionPanel agent={agent} dock top={14} />), [empty, agent]);
 
   // The chat under its header.
@@ -1089,7 +1010,7 @@ export default function App() {
               size="xs"
               className="rounded-full"
               title={`You are on ${updates.app.current}`}
-              onClick={() => settingsModal.open('updates')}>
+              onClick={() => updateCard.open()}>
               <ArrowUpCircleIcon />
               Update to {updates.app.latest}
             </Button>

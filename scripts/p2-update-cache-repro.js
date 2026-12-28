@@ -106,11 +106,11 @@ async function refresh(updates) {
 }
 
 const githubRelease = {
-  tag_name: 'v0.9.9',
-  name: '0.9.9',
+  tag_name: 'v999.0.0',
+  name: '999.0.0',
   body: 'a newer release',
   published_at: '2026-09-22T00:00:00Z',
-  html_url: 'https://github.com/example/releases/tag/v0.9.9',
+  html_url: 'https://github.com/example/releases/tag/v999.0.0',
   assets: [],
 };
 
@@ -130,7 +130,7 @@ async function checkFreshGithub() {
     } else {
       pass('refresh-hits-github');
     }
-    if (snap.app?.latest === '0.9.9' && snap.app?.behind === true) {
+    if (snap.app?.latest === '999.0.0' && snap.app?.behind === true) {
       pass('refresh-shows-behind');
     } else {
       fail('refresh-shows-behind', `latest=${snap.app?.latest} behind=${snap.app?.behind} error=${snap.error}`);
@@ -182,8 +182,50 @@ async function checkOfflineSurfaces() {
   }
 }
 
+// The half-hourly check: the release page says which version is newest, and
+// the API is asked only when that is news or its files were not up yet.
+async function checkOften() {
+  const known = (asset) => {
+    seedCache();
+    const cache = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
+    fs.writeFileSync(CACHE, JSON.stringify({ ...cache, app: { ...cache.app, latest: '999.0.0', asset } }));
+  };
+  const file = { name: 'conn.deb', url: 'https://example.com/conn.deb', size: 1, sha256: '0'.repeat(64) };
+  const page = { statusCode: 302, headers: { location: 'https://github.com/example/releases/tag/v999.0.0' } };
+  let online = true;
+  const mock = installHttps((href) => {
+    if (!online) return { connectError: new Error('getaddrinfo ENOTFOUND github.com') };
+    if (GITHUB_LATEST.test(href)) return jsonRes(200, githubRelease);
+    if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/latest$/.test(href)) return page;
+    return jsonRes(404, { message: `unexpected ${href}` });
+  });
+  const api = () => mock.hits.splice(0).filter((h) => GITHUB_LATEST.test(h)).length;
+  const is = (name, ok, detail) => (ok ? pass(name) : fail(name, detail));
+  try {
+    seedCache();
+    const fresh = await new Updates().checkConn();
+    is('often-finds-a-new-release', fresh.app.behind && fresh.app.latest === '999.0.0' && api() === 1, `latest=${fresh.app.latest}`);
+    known(file);
+    const same = await new Updates().checkConn();
+    const asked = api();
+    is('often-spares-the-api', asked === 0 && same.app.asset?.name === 'conn.deb', `asked=${asked}`);
+    known(null);
+    await new Updates().checkConn();
+    is('often-rereads-a-release-without-files', api() === 1, 'the API was not asked');
+    known(file);
+    online = false;
+    const updates = new Updates();
+    await updates.checkConn().catch(() => {});
+    const { snap } = await refresh(updates);
+    is('offline-keeps-a-known-release', snap.app.latest === '999.0.0' && snap.app.asset?.name === 'conn.deb', `latest=${snap.app.latest}`);
+  } finally {
+    mock.restore();
+  }
+}
+
 (async () => {
   try {
+    await checkOften();
     await checkFreshGithub();
     await checkRateLimitSurfaces();
     await checkOfflineSurfaces();

@@ -736,6 +736,9 @@ outside those terminals can reach the tool routes without that token.
   `docker volume rm <name>` deletes one for good. `docker image ls conn-computer` lists the image they
   ran on. Screenshots they took are in `computer-library` in
   Conn's data folder.
-- Updates are not installed silently. Conn finds a new release, downloads the installer for your
-  system and hands it over, and you finish the install. With the apt source, your system's updates do
-  this instead.
+- Updates are not installed silently. Conn looks for a new release every half hour and when you come
+  back to it, and a card says what is new. **Update now** downloads it, checks it and starts your
+  system's installer, which may ask for your password or, on a Mac, for a drag to Applications.
+  With the apt source, your system's updates bring it too.
+- The phone app shows the same card on Home. Its **Update now** downloads the new version in your
+  browser, and Android asks before it installs.

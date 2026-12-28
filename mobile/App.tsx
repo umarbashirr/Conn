@@ -7,6 +7,7 @@ import { startLinkExtras } from './src/link-extras';
 import { listenForPairLinks } from './src/pair-link';
 import { Shell } from './src/screens/Shell';
 import { useScheme, zinc } from './src/theme/zinc';
+import { startUpdateChecks } from './src/update';
 
 // Dev only, on web, with ?fixtures=1: the prototype's sample data instead
 // of a computer (src/fixtures.ts). A release build never takes this path.
@@ -29,12 +30,14 @@ export default function App() {
     if (FIXTURES) return undefined;
     connectLive();
     const unlisten = listenForPairLinks();
+    const noChecks = startUpdateChecks();
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active') resumeLive();
       else if (next === 'background') pauseLive();
     });
     return () => {
       unlisten();
+      noChecks();
       sub.remove();
     };
   }, []);

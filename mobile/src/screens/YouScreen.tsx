@@ -7,6 +7,7 @@ import { useLink } from '../model';
 import { Press } from '../motion';
 import { go } from '../nav';
 import { setPref, usePrefs, type Prefs } from '../prefs';
+import { APP_VERSION, checkForUpdate, getUpdate, useUpdate } from '../update';
 import { setAppearance, themed, useAppearance, zinc, type Appearance } from '../theme/zinc';
 
 const THEMES: readonly { value: Appearance; label: string }[] = [
@@ -30,6 +31,26 @@ function Toggle({ label, note, pref }: { label: string; note?: string; pref: key
         trackColor={{ false: zinc.line2, true: zinc.working }}
         thumbColor="#FFFFFF"
       />
+    </View>
+  );
+}
+
+// Also where a card put away with Later is found again.
+function Version() {
+  const { found, checking, failed } = useUpdate();
+  const [asked, setAsked] = useState(false);
+  const note = found
+    ? `Conn ${found.version} is out`
+    : checking ? 'Checking…' : !asked ? undefined : failed ? 'Could not check. Are you online?' : 'You have the newest version';
+  return (
+    <View style={styles.set}>
+      <View style={styles.grow}>
+        <Text style={styles.setText}>{`Conn ${APP_VERSION}`}</Text>
+        {note ? <Text style={styles.note}>{note}</Text> : null}
+      </View>
+      {found
+        ? <Btn label="Update now" kind="primary" small onPress={getUpdate} />
+        : <Btn label="Check for updates" kind="quiet" busy={asked && checking} onPress={() => { setAsked(true); void checkForUpdate(); }} />}
     </View>
   );
 }
@@ -104,6 +125,13 @@ export function YouScreen() {
         <Label>Feedback</Label>
         <Rows>
           <Toggle label="Haptics" note="A tap when you answer or send" pref="haptics" />
+        </Rows>
+      </View>
+
+      <View key="app">
+        <Label>App</Label>
+        <Rows>
+          <Version />
         </Rows>
       </View>
     </Screen>

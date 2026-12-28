@@ -268,6 +268,10 @@ const DEFAULTS = {
   // read back from the file.
   notices: {
     app: '',
+    // When the update card was put away, so it can ask again the next day.
+    appAt: 0,
+    // The version a system notification was shown for.
+    appTold: '',
     claude: '',
     codex: '',
     cursor: '',

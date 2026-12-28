@@ -4,6 +4,7 @@ import { chat, type SessionId } from '../chat';
 import { Bot, botHex } from '../components/bot';
 import { AgentBadge, RoundIcon } from '../components/icons';
 import { NeedCard } from '../components/need-card';
+import { UpdateCard } from '../components/update-card';
 import { Dot, Empty, Head, Label, Row, RowBody, Rows, Screen, Sub } from '../components/ui';
 import { ago, useHome, useLink, useNow, useTeammates, type Need, type Teammate, type WorkingRow } from '../model';
 import { Press, Rise, Skeleton, useLoop } from '../motion';
@@ -104,6 +105,8 @@ export function HomeScreen() {
           </Sub>
         )}
       />
+
+      <UpdateCard key="update" />
 
       <View key="needs">
         <Label count={home.loading ? undefined : open}>Needs you</Label>
