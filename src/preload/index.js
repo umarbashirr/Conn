@@ -129,7 +129,9 @@ contextBridge.exposeInMainWorld('conn', {
   // it is trusted or has nothing.
   trust: {
     notice: (project, provider) => ipcRenderer.invoke('trust:notice', { project, provider }),
-    grant: (project) => ipcRenderer.invoke('trust:grant', { project }),
+    grant: (project, parent = false) => ipcRenderer.invoke('trust:grant', { project, parent }),
+    list: () => ipcRenderer.invoke('trust:list'),
+    revoke: (dir) => ipcRenderer.invoke('trust:revoke', { dir }),
     onChanged: on('trust:changed'),
   },
 

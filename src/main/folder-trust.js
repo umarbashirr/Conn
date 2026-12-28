@@ -43,6 +43,23 @@ function trust(dir) {
   save([...saved(), at]);
 }
 
+/* Takes one folder off the list. It is still trusted when another one on the
+   list holds it. */
+const untrust = (dir) => save(saved().filter((d) => d !== dir));
+
+// For Settings: what is on the list, and whether it is still there.
+const list = () => saved().map((dir) => ({ dir, missing: !fs.existsSync(dir) }));
+
+/* The folder above, when a yes to it could be meant: people keep their projects
+   side by side in one. Never the home folder or one above it, nor where
+   downloads and temporary files land. */
+function parentOf(dir) {
+  const up = path.dirname(real(dir));
+  const home = real(os.homedir());
+  if (holds(up, home) || holds(up, real(os.tmpdir())) || holds(real(os.tmpdir()), up) || path.basename(up) === 'Downloads') return null;
+  return up;
+}
+
 function save(folders) {
   fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
   const tmp = `${FILE}.${process.pid}.tmp`;
@@ -146,6 +163,61 @@ const NO_SWITCH = { cursor: ['Cursor', cursorHooks], copilot: ['Copilot', github
 // Conn starts neither in a folder nobody has trusted that has some.
 const runsAnyway = (dir, provider) => (NO_SWITCH[provider]?.[1](dir) ? NO_SWITCH[provider][0] : null);
 
+// ------------------------------------------------------- the same, word for word
+
+const LINES = 12;
+// eslint-disable-next-line no-control-regex
+const line = (s) => String(s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim().slice(0, 300);
+const group = (label, lines) => {
+  const all = [...new Set(lines.map(line).filter(Boolean))];
+  return all.length ? [{ label, lines: all.slice(0, LINES), more: Math.max(0, all.length - LINES) }] : [];
+};
+const hookLines = (hooks) => Object.entries(hooks || {}).flatMap(([event, entries]) => [entries].flat()
+  .flatMap((e) => (Array.isArray(e?.hooks) ? e.hooks : [e])).filter(Boolean)
+  .map((h) => `${event}: ${h.command || h.bash || h.powershell || h.url || h.prompt || h.type || 'a hook'}`));
+const serverLines = (dir, ...rel) => upToRoot(dir).flatMap((d) => Object.entries(readJson(path.join(d, ...rel))?.mcpServers || {}))
+  .map(([name, s]) => `${name}: ${s?.url || [s?.command, ...(Array.isArray(s?.args) ? s.args : [])].filter(Boolean).join(' ')}`);
+const jsonIn = (dir, ...rel) => listing(path.join(dir, ...rel)).filter((n) => n.endsWith('.json')).map((n) => readJson(path.join(dir, ...rel, n)));
+const there = (dir, ...rels) => upToRoot(dir).flatMap((d) => rels.map((r) => path.join(d, r)).filter((f) => fs.existsSync(f)));
+const claudeHookLines = (dir) => claudeSettings(dir).flatMap((s) => hookLines(s.hooks));
+
+const EXACTLY = {
+  claude: (dir) => {
+    const settings = claudeSettings(dir);
+    const own = real(os.homedir());
+    return [
+      ...group('Hooks', claudeHookLines(dir)),
+      ...group('MCP servers', serverLines(dir, '.mcp.json')),
+      ...group('Helper commands', settings.flatMap((s) => HELPERS.filter((k) => s[k]).map((k) => `${k}: ${s[k].command || s[k]}`))),
+      ...group('Plugins', settings.flatMap((s) => Object.entries(s.enabledPlugins || {}).filter(([, on]) => on).map(([n]) => n))),
+      ...group('Allowed without asking', settings.flatMap((s) => (Array.isArray(s.permissions?.allow) ? s.permissions.allow : []))),
+      // Names only: a value may be a key.
+      ...group('Environment variables', settings.flatMap((s) => keys(s.env))),
+      ...group('Skills, commands and agents', upToRoot(dir).filter((d) => real(d) !== own)
+        .flatMap((d) => ['skills', 'commands', 'agents'].flatMap((k) => listing(path.join(d, '.claude', k)).map((n) => path.join('.claude', k, n))))),
+    ];
+  },
+  codex: (dir) => group('Files Codex reads', there(dir, '.codex', 'AGENTS.md')),
+  opencode: (dir) => group('Files OpenCode reads', there(dir, 'opencode.json', 'opencode.jsonc', '.opencode', 'AGENTS.md')),
+  copilot: (dir) => [
+    ...group('Hooks', [
+      ...upToRoot(dir).flatMap((d) => [...jsonIn(d, '.github', 'hooks'), ...['settings.json', 'settings.local.json'].map((n) => readJson(path.join(d, '.github', 'copilot', n)))]).flatMap((f) => hookLines(f?.hooks)),
+      ...claudeHookLines(dir),
+    ]),
+    ...group('MCP servers', [...serverLines(dir, '.mcp.json'), ...serverLines(dir, '.github', 'mcp.json')]),
+  ],
+  cursor: (dir) => group('Hooks', [...upToRoot(dir).flatMap((d) => hookLines(readJson(path.join(d, '.cursor', 'hooks.json'))?.hooks)), ...claudeHookLines(dir)]),
+};
+
+async function gitExactly(dir) {
+  const common = await safeGit.read(['rev-parse', '--git-common-dir'], { cwd: dir });
+  if (common.code !== 0) return [];
+  return group('Git', [
+    ...listing(path.resolve(dir, common.stdout.trim(), 'hooks')).filter((n) => !n.endsWith('.sample')).map((n) => `hook: ${n}`),
+    ...(await safeGit.programsIn(dir)).map((key) => `setting: ${key}`),
+  ]);
+}
+
 async function gitBrings(dir) {
   const common = await safeGit.read(['rev-parse', '--git-common-dir'], { cwd: dir });
   if (common.code !== 0) return [];
@@ -169,7 +241,12 @@ async function gitEnv(dir) {
 async function notice(dir, provider) {
   if (isTrusted(dir)) return null;
   const items = [...brings(dir, provider), ...await gitBrings(dir)];
-  return items.length ? { dir, items, runsAnyway: runsAnyway(dir, provider) } : null;
+  if (!items.length) return null;
+  // What it is made of helps a person decide, and must never keep them from
+  // being asked: a strange file in the folder can make reading it fail.
+  let exactly = [];
+  try { exactly = [...(EXACTLY[provider]?.(dir) || []), ...await gitExactly(dir)]; } catch { /* the names stand alone */ }
+  return { dir, items, runsAnyway: runsAnyway(dir, provider), exactly, parent: parentOf(dir) };
 }
 
-module.exports = { FILE, upToRoot, isTrusted, trust, adopt, brings, runsAnyway, gitEnv, notice };
+module.exports = { FILE, upToRoot, isTrusted, trust, untrust, list, parentOf, adopt, brings, runsAnyway, gitEnv, notice };

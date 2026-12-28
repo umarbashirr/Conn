@@ -137,7 +137,7 @@ assert.deepEqual(marks(), [], 'what the person asks for in a folder they have no
   write(path.join(to, 'hooks', 'post-receive'), `#!/bin/sh\ntouch "${ran}/post-receive"\n`, 0o755);
   git(from, 'remote', 'add', 'origin', to);
   clear();
-  assert.match((await G.pushBase(from)).error, /Trust this folder first/, 'it is refused in a folder nobody trusts');
+  assert.match((await G.pushBase(from)).error, /trust this folder first/, 'it is refused in a folder nobody trusts');
   assert.deepEqual(marks(), []);
   assert.deepEqual((await trust.notice(from, 'claude')).items, ['a git remote on this computer'], 'where the notice offers the yes');
   trust.trust(from);

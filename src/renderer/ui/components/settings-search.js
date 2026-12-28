@@ -11,7 +11,7 @@ export const SETTINGS_ROWS = {
   updates: ['Check automatically', 'Release notes', 'Version', 'Agent CLIs'],
   phone: ['Pair a phone', 'QR code', 'Unpair', 'Reach this computer from any network', 'Conn server', 'Server address', 'Access key'],
   agent: ['Agent', 'Model', 'Another model name', 'Permission mode'],
-  permissions: ['Approval rules', 'Always allow'],
+  permissions: ['Trusted folders', 'Restricted folders', 'Approval rules', 'Always allow'],
   team: ['Teammates can message each other', 'Messages per hour', 'Messenger view', 'Teammates can start project work', 'Memory', 'Review chats every', 'Skills', 'Recall', 'Keep teammates\' chat history', 'Search by meaning', 'Shrink long chats at', 'Start fresh after an idle break', 'Pause reviews when a plan is more than'],
   about: ['Version', 'Settings file', 'Reset settings'],
 };

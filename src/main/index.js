@@ -4490,21 +4490,32 @@ function registerIpc() {
     const dir = chatFolder(project);
     return dir ? folderTrust.notice(dir, isProviderId(on) ? on : provider).catch(() => null) : null;
   });
-  ipcMain.handle('trust:grant', (_e, { project } = {}) => {
-    const dir = chatFolder(project);
-    if (!dir) return { error: 'That folder is not open.' };
-    try { folderTrust.trust(dir); } catch (e) { return { error: e.message }; }
-    // What a session loads is settled when it starts, so one that started
-    // without the folder's own setup ends here, or with the turn it is in, and
-    // the next message resumes the chat in a new one.
+  // What a session loads is settled when it starts, so one that started on the
+  // other answer ends here, or with the turn it is in, and the next message
+  // resumes the chat in a new one.
+  const trustMoved = () => {
     for (const [chat, a] of [...sessions]) {
-      if (a.trusted !== false || !folderTrust.isTrusted(a.cwd)) continue;
+      if (typeof a.trusted !== 'boolean' || a.trusted === folderTrust.isTrusted(a.cwd)) continue;
       if (a.working ?? a.busy) a.outdated = true;
       else stopChat(chat);
     }
-    for (const row of registry.all()) row.catalog?.invalidate?.(dir);
-    if (dir === focusedCwd()) send('agent:catalog', cat().current(dir));
-    send('trust:changed', { project: dir });
+    for (const row of registry.all()) for (const dir of open.keys()) row.catalog?.invalidate?.(dir);
+    const dir = focusedCwd();
+    if (dir) send('agent:catalog', cat().current(dir));
+    send('trust:changed', {});
+  };
+  // `parent`: the folder it is in as well, which only parentOf may name.
+  ipcMain.handle('trust:grant', (_e, { project, parent } = {}) => {
+    const dir = chatFolder(project);
+    if (!dir) return { error: 'That folder is not open.' };
+    try { folderTrust.trust((parent === true && folderTrust.parentOf(dir)) || dir); } catch (e) { return { error: e.message }; }
+    trustMoved();
+    return { ok: true };
+  });
+  ipcMain.handle('trust:list', () => folderTrust.list());
+  ipcMain.handle('trust:revoke', (_e, { dir } = {}) => {
+    try { folderTrust.untrust(String(dir || '')); } catch (e) { return { error: e.message }; }
+    trustMoved();
     return { ok: true };
   });
 

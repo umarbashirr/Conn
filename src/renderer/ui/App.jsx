@@ -28,7 +28,9 @@ import { TokenInput } from '@/components/token-input';
 import { StarterPrompts } from '@/components/starter-prompts';
 import { TeammateWelcome } from '@/components/teammate-welcome';
 import { NextSteps } from '@/components/next-steps';
-import { TrustStrip } from '@/components/trust-strip';
+import { RestrictedSign, TrustStrip } from '@/components/trust-strip';
+import { TrustDialog } from '@/components/trust-dialog';
+import { useWatchTrust } from './shell/trust-store';
 import { nextSteps } from '@/lib/next-steps';
 import { fixWords, vocabulary } from '@/lib/speech-fixes';
 import { TokenText } from '@/components/token-text';
@@ -1006,10 +1008,13 @@ export default function App() {
       <MarketplaceDialog catalog={catalog} provider={agent.provider} />
       <SettingsDialog settings={settings} set={set} reset={reset} agent={agent} updates={updates} />
       <PipelinesDialog />
+      <TrustDialog />
       <ScheduleDialog />
     </>
   ), [updates, anyTurnRunning, restartOpen, dismissRestart, whatsNew, dismissWhatsNew, agent, catalog, settings, set, reset]);
   const details = useMemo(() => (empty ? null : <SessionPanel agent={agent} dock top={14} />), [empty, agent]);
+
+  useWatchTrust(agent.folderless ? null : agent.project, agent.provider, agent.busy);
 
   // The chat under its header.
   const chat = (
@@ -1021,7 +1026,7 @@ export default function App() {
         busy={agent.busy}
         onContinue={() => agent.send(CARRY_ON)} />
 
-      <TrustStrip dir={agent.folderless ? null : agent.project} provider={agent.provider} busy={agent.busy} />
+      <TrustStrip dir={agent.folderless ? null : agent.project} />
 
       {!messenger && <NextSteps steps={shownSteps} onPick={takeStep} />}
 
@@ -1077,6 +1082,7 @@ export default function App() {
             </Button>
           )}
           <ChatPill teammate={teammate} agent={agent} where={agent.folderless ? null : folderName(project, agent.project)} presence={messenger ? presence : null} />
+          <RestrictedSign dir={agent.folderless ? null : agent.project} />
           <ChatMenu empty={empty} busy={agent.busy} exporting={exportBusy} onExport={exportChat} />
         </div>
         <div className="flex shrink-0 items-center justify-end gap-1">

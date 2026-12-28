@@ -31,6 +31,7 @@ import { ProviderLogo } from '@/components/provider-logo';
 import { cn } from '@/lib/utils';
 import { MODES } from '@/components/composer';
 import { KeyboardPage } from '@/components/keyboard-page';
+import { TrustedFolders } from '@/components/trusted-folders';
 import { PermissionRules } from '@/components/permission-rules';
 import { VaultSettings } from '@/components/vault-settings';
 import { CHAT_SIZES, runCommand, toast, ZOOM_STEPS } from '../../app.js';
@@ -2032,7 +2033,7 @@ export function SettingsPanel({ section, ...props }) {
       {section?.startsWith('agent-') && PROVIDERS[section.slice(6)] && (
         <AgentPage key={section} provider={section.slice(6)} {...props} />
       )}
-      {section === 'permissions' && <PermissionRules />}
+      {section === 'permissions' && <><TrustedFolders /><PermissionRules /></>}
       {section === 'vault' && <VaultSettings />}
       {section === 'team' && <TeamPrefs {...props} />}
       {section === 'team' && <WorkPrefs {...props} />}
