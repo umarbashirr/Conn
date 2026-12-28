@@ -273,7 +273,9 @@ class Updates extends EventEmitter {
   // rather than read from a cache that the previous version may have written.
   snapshot() {
     const current = currentVersion();
-    const latest = this.cache.app?.latest || null;
+    // An ordinary install beside the Store copy shares this cache, and what it
+    // found is not for the Store copy.
+    const latest = (installKind() !== 'store' && this.cache.app?.latest) || null;
     return {
       app: { ...this.cache.app, current, latest, behind: !!latest && compareVersions(latest, current) > 0 },
       claude: this.claudeFor(),

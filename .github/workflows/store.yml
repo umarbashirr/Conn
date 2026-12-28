@@ -14,6 +14,7 @@ on:
     paths:
       - setup/store/**
       - build/appx/**
+      - src/main/store-data.js
       - .github/workflows/store.yml
   workflow_dispatch:
 

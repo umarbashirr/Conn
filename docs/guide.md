@@ -148,6 +148,15 @@ publishes them with `SHA256SUMS`. Pushing a `mobile-vX.Y.Z` tag runs
 are read from `.github/release-notes/<tag>.md`. Either workflow can also be run by hand without a
 tag to build a branch and keep the result as a workflow artifact.
 
+The Microsoft Store package is built by `.github/workflows/store.yml`, from `setup/store`. The Store
+signs it, so it opens without an "unknown publisher" warning. To set it up once: open a free Individual
+account in Partner Center, reserve the name Conn, and copy the three values under Product identity into the
+repository variables `CONN_STORE_IDENTITY`, `CONN_STORE_PUBLISHER` and `CONN_STORE_PUBLISHER_NAME`. After
+each desktop release, run `gh workflow run store.yml --ref <tag>`, download `conn-store-package` from the
+run and upload it in Partner Center. The Store copy keeps its data in the package's own folder, so its
+settings are apart from an ordinary install's, and Windows removes them when it is uninstalled. What is in
+`~/.conn` is shared by both.
+
 The apt source is the one step after a desktop release that is done by hand, because its signing key
 stays on the maintainer's computer: `bash scripts/apt-repo.sh <conn.deb> <tag> <key id>` with
 `GNUPGHOME` set to the key's folder rewrites `site/apt`, and it goes live when the site is deployed.
