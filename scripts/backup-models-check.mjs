@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { unavailable, nextModel, autoModel, createOutages } = require('../src/main/backup-models.js');
+const { acted, unavailable, nextModel, autoModel, createOutages } = require('../src/main/backup-models.js');
 const { createTracer } = require('../src/main/run-trace.js');
 const { normalize } = require('../src/shared/teammate.js');
 const { createChatPrefs } = require('../src/main/chat-prefs.js');
@@ -89,6 +89,17 @@ check('migration: the teammate\'s own model is always first; bad, repeated and e
 /* A stub session per model: the first is rate limited, the second answers.
    Each turn goes through the tracer, and the fallback is decided from the
    trace's error, as index.js does. */
+check('a turn that had called a tool is not to be sent again', () => {
+  const end = [{ type: 'assistant', error: 'rate_limit', message: { content: [{ type: 'text', text: 'API Error: 429' }] } }, { type: 'result', subtype: 'success', is_error: true }];
+  const run = (msgs) => { const t = createTracer({ chat: 'c', provider: 'claude', model: 'opus' }); let out = null; for (const m of [...msgs, ...end]) out = t.feed(m) || out; return out; };
+  const call = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__gmail__send', input: {} }] } };
+  assert.equal(acted(run([])), false);
+  assert.equal(acted(run([{ type: 'assistant', message: { content: [{ type: 'text', text: 'Let me see.' }] } }])), false);
+  assert.equal(acted(run([call, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'sent' }] } }])), true);
+  assert.equal(acted(run([call])), true, 'one with no answer may have gone through');
+  assert.equal(acted(null), false);
+});
+
 check('a stub session that fails its first model answers on the second', () => {
   const mate = normalize({ ...base, provider: 'claude', model: 'opus', models: [opus, sonnet] });
   const stub = (m) => (m.model === 'opus'

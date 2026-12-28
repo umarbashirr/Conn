@@ -8,6 +8,7 @@ import { listenForPairLinks } from './src/pair-link';
 import { openTapped, startWatch } from './src/watch';
 import { Shell } from './src/screens/Shell';
 import { useScheme, zinc } from './src/theme/zinc';
+import { startUpdateChecks } from './src/update';
 
 // Dev only, on web, with ?fixtures=1: the prototype's sample data instead
 // of a computer (src/fixtures.ts). A release build never takes this path.
@@ -34,6 +35,7 @@ export default function App() {
     if (AppState.currentState === 'active') resumeLive();
     openTapped();
     const unlisten = listenForPairLinks();
+    const noChecks = startUpdateChecks();
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
         resumeLive();
@@ -42,6 +44,7 @@ export default function App() {
     });
     return () => {
       unlisten();
+      noChecks();
       sub.remove();
     };
   }, []);

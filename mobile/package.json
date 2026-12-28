@@ -15,6 +15,7 @@
     "fold-check": "node scripts/fold-check.mjs",
     "ticket-check": "node scripts/ticket-check.mjs",
     "pair-link-check": "node scripts/pair-link-check.mjs",
+    "update-check": "node scripts/update-check.mjs",
     "notices-check": "node scripts/notices-check.mjs"
   },
   "dependencies": {

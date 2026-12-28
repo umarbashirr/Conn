@@ -41,6 +41,11 @@ function nextModel(models, current, error) {
   return to ? { from: { provider: current.provider, model: current.model || '' }, to, reason, said: SAID[reason] } : null;
 }
 
+/* Whether the turn had begun to act: any tool it called, finished or not, may
+   have changed something. The next model then goes on from there. Sending the
+   message again would do it all twice. */
+const acted = (trace) => (trace?.steps || []).some((s) => s.kind === 'tool');
+
 /* Automatic backup: past the end of the list, a model on another agent the
    person is signed in to. */
 
@@ -98,4 +103,4 @@ function autoModel({ models, current, error, providers, catalog, chosen, plans, 
   return { from: { provider: current.provider, model: current.model || '' }, to: { provider, model }, reason, said: SAID[reason], auto: true };
 }
 
-module.exports = { UNAVAILABLE, SAID, unavailable, nextModel, createOutages, autoModel };
+module.exports = { acted, UNAVAILABLE, SAID, unavailable, nextModel, createOutages, autoModel };
