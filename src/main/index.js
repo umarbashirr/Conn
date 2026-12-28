@@ -2,6 +2,15 @@
 const { app, BrowserWindow, ipcMain: anyIpc, shell, dialog, webContents, Tray, nativeImage, Menu, Notification, nativeTheme, powerMonitor, safeStorage } = require('electron');
 const path = require('path');
 
+// Before anything asks where Conn's data is: see store-data.js.
+if (process.windowsStore && !app.commandLine.hasSwitch('user-data-dir')) {
+  const dir = require('./store-data').storeDataDir(process.execPath, process.env.LOCALAPPDATA);
+  if (dir) {
+    require('fs').mkdirSync(dir, { recursive: true });
+    app.setPath('userData', dir);
+  }
+}
+
 const { pathToFileURL } = require('url');
 const { randomBytes } = require('crypto');
 const { spawn } = require('child_process');

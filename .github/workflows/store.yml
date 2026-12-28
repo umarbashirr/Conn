@@ -63,6 +63,7 @@ jobs:
         run: npx electron-builder --config setup/store/builder.config.js --win appx --publish never -c.npmRebuild=false
 
       - name: Install it and try it
+        timeout-minutes: 10
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force test | Out-Null

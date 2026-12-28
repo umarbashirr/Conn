@@ -1,5 +1,5 @@
 // The half of check.ps1 that drives the installed app, over its debug port.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,6 +27,7 @@ if (what === 'seed') {
     `conn --help *> "${out('help')}"`,
     `conn open http://localhost:1 *> "${out('open')}"`,
     `conn state *> "${out('state')}"`,
+    `Set-Content "${out('shim')}" ("$env:CONN_NODE " + (Test-Path $env:CONN_NODE))`,
     `& $env:CONN_NODE -p "process.version + ' ' + process.argv.length" 'two words' *> "${out('node')}"`,
     `Set-Content "${out('done')}" done`,
   ].join('\r\n'));
@@ -88,19 +89,31 @@ try {
   say(fs.existsSync(path.join(localData, 'conn-probe', 'b.txt')), 'a file written to AppData\\Local in the terminal is there for other programs');
   console.log('  in the package folder:', spawnSync('cmd', ['/c', 'dir', '/s', '/b', path.join(inside, 'LocalCache')], { encoding: 'utf8' }).stdout.split('\r\n').filter((l) => /probe/i.test(l)).join(' ') || 'nothing of it');
   say(spawnSync('reg', ['query', 'HKCU\\Software\\ConnProbe']).status === 0, 'a registry key written in the terminal is there for other programs');
-  say(fs.existsSync(path.join(appData, 'conn')) , "Conn's own settings folder is where the ordinary install keeps it", path.join(appData, 'conn'));
+  const own = path.join(inside, 'LocalCache', 'Roaming', 'conn');
+  say(fs.existsSync(path.join(own, 'bin', 'node.cmd')), "Conn's own data is in the package's folder, where its agents can read it", fs.existsSync(own) ? fs.readdirSync(own).slice(0, 8).join(' ') : `no ${own}`);
 
   console.log('  conn is', read(out('which')));
   say(/commands:/.test(read(out('help'))), '`conn --help` in the terminal', read(out('help')).slice(0, 80));
   console.log('  conn open said:', read(out('open')).slice(0, 200));
   say(!/cannot|no window|error/i.test(read(out('state'))) && !!read(out('state')), '`conn state` in the terminal', read(out('state')).slice(0, 120));
+  console.log('  its shim:', read(out('shim')));
   say(/^v\d+.* 2$/.test(read(out('node'))), 'the node Conn gives its agents runs', read(out('node')).slice(0, 160));
 
   const alias = path.join(localData, 'Microsoft', 'WindowsApps', 'conn.exe');
-  const help = spawnSync(alias, ['--help'], { encoding: 'utf8' });
+  const help = spawnSync(alias, ['--help'], { encoding: 'utf8', timeout: 30000 });
   say(/commands:/.test((help.stdout || '') + (help.stderr || '')), '`conn --help` in any other terminal', `${help.status} ${help.error?.message || ''}`);
-  const went = spawnSync(alias, ['.'], { cwd: second, encoding: 'utf8' });
-  console.log('  conn . said:', ((went.stdout || '') + (went.stderr || '')).trim());
+  // `exit` is the command giving the prompt back; `close` comes only when
+  // nothing it started still holds its output.
+  const went = spawn(alias, ['.'], { cwd: second });
+  let told = '';
+  let shut = false;
+  for (const stream of [went.stdout, went.stderr]) stream.on('data', (d) => { told += d; });
+  went.on('close', () => { shut = true; });
+  const began = Date.now();
+  const left = await until('conn . to give the prompt back', () => went.exitCode !== null, 20000).catch(() => false);
+  say(left, '`conn .` gives the prompt back', `${Date.now() - began} ms, ${told.trim()}`);
+  await sleep(3000);
+  say(shut, 'and nothing it started holds on to its output');
   const file = path.join(home, '.conn', 'projects');
   const opened = await until('conn . to open its folder', () => fs.readdirSync(file).some((f) => f.includes('store-second')), 40000).catch(() => false);
   say(!!opened, '`conn .` in any other terminal opens that folder');
