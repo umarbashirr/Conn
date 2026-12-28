@@ -16,7 +16,8 @@ on:
       - build/appx/**
       - src/main/store-data.js
       - src/main/terminal.js
-      - bin/**
+      - cli/packaged-path.js
+      - build/conn.cmd
       - .github/workflows/store.yml
   workflow_dispatch:
 
@@ -64,6 +65,18 @@ jobs:
       - name: Build the test package
         shell: bash
         run: npx electron-builder --config setup/store/builder.config.js --win appx --publish never -c.npmRebuild=false
+
+      # The ordinary install's command, in the same folders its installer makes.
+      - name: Try the installer's conn command
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/win-unpacked/bin | Out-Null
+          Copy-Item build/conn.cmd dist/win-unpacked/bin/conn.cmd
+          $env:PATH = "$(Resolve-Path dist/win-unpacked/bin);$env:PATH"
+          (Get-Command conn).Source
+          $said = conn --help *>&1 | Out-String
+          if ($said -notmatch 'commands:') { throw "conn --help said: $said" }
+          Write-Output 'PASS the installer''s conn command runs'
 
       - name: Install it and try it
         timeout-minutes: 10

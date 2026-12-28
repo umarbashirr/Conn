@@ -1,5 +1,5 @@
 /* `conn` typed in Conn's terminal on Windows: one PATH in the terminal's
-   environment, and a file in bin/ that Windows can run.
+   environment, and the folder that holds a `conn` Windows can run.
      node scripts/windows-terminal-check.mjs */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,6 +13,7 @@ const pty = require('node-pty');
 let given;
 pty.spawn = (_shell, _args, opts) => { given = opts.env; return { onData() {}, onExit() {} }; };
 const { Terminal } = require('../src/main/terminal.js');
+const { binDir } = require('../cli/packaged-path.js');
 
 const real = process.platform;
 const as = (platform) => Object.defineProperty(process, 'platform', { value: platform });
@@ -35,10 +36,18 @@ try {
   if (had === undefined) delete process.env.Path; else process.env.Path = had;
 }
 
-// bin/ comes first on that PATH. PowerShell takes the first folder with any
-// `conn` in it, and in that folder a .cmd before the name with no ending.
-const cmd = fs.readFileSync(path.join(ROOT, 'bin/conn.cmd'), 'utf8');
-const bin = 'C:\\conn\\resources\\app.asar.unpacked\\bin\\';
-const runs = [...cmd.matchAll(/"%~dp0([^"]+)"/g)].map((m) => path.win32.join(bin, m[1]));
+// The folder put first on that PATH is the one the installer fills, and what is
+// in it finds the app and its command-line client from there.
+const { build } = require('../package.json');
+const root = path.join(path.sep, 'conn', 'resources', 'app.asar');
+const bin = binDir(root, 'win32');
+assert.equal(bin, path.join(path.sep, 'conn', 'bin'));
+assert.ok(build.win.extraFiles.some((f) => f.to === 'bin/conn.cmd'));
+const cmd = fs.readFileSync(path.join(ROOT, 'build/conn.cmd'), 'utf8');
+const runs = [...cmd.matchAll(/"%~dp0([^"]+)"/g)].map((m) => path.win32.join('C:\\conn\\bin\\', m[1]));
 assert.deepEqual(runs, ['C:\\conn\\conn.exe', 'C:\\conn\\resources\\app.asar.unpacked\\cli\\conn.js']);
+// The Store copy's bin/ must hold no `conn`, which would hide its conn.exe.
+const store = require('../setup/store/builder.config.js');
+assert.deepEqual(store.win.extraFiles.map((f) => f.to), ['bin/conn-cli.exe']);
+assert.equal(binDir(root, 'linux'), path.join(path.sep, 'conn', 'resources', 'app.asar.unpacked', 'bin'));
 console.log('ok conn in the Windows terminal');

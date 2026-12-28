@@ -21,7 +21,12 @@ function mcpServerPath(root) {
   return path.join(asarPath(root), 'mcp', 'server.js');
 }
 
-function binDir(root) {
+// Where the `conn` command is, for Conn's own terminal. Windows cannot run the
+// script in bin/. Its installer puts conn.cmd in <app>/bin (package.json,
+// win.extraFiles). The Store copy has no `conn` there and must not: its command
+// is the conn.exe Windows keeps on the person's own PATH.
+function binDir(root, platform = process.platform) {
+  if (platform === 'win32' && /[/\\]app\.asar$/.test(root)) return path.join(root, '..', '..', 'bin');
   return externalPath(path.join(root, 'bin'));
 }
 
