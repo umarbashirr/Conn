@@ -20,6 +20,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const W = require('../shared/work-tool');
+const { EFFORTS } = require('../shared/hire-tool');
 const { matchModel } = require('./hire');
 
 const KEEP = 500;
@@ -74,7 +75,7 @@ function titleOf(args) {
    takes is `start`'s to say. `runs` names the choice back to the bot when it
    made one. */
 function runOf({ args, set, provider, models, labelOf, agents = () => [] }) {
-  const run = { provider, model: set.model, mode: set.mode, runs: [] };
+  const run = { provider, model: set.model, mode: set.mode, effort: set.effort, runs: [] };
   const wantAgent = typeof args.agent === 'string' ? args.agent.trim().toLowerCase() : '';
   if (wantAgent && wantAgent !== provider) {
     const all = agents();
@@ -102,6 +103,12 @@ function runOf({ args, set, provider, models, labelOf, agents = () => [] }) {
       run.model = hit ? hit.value : wantModel;
       run.runs.push(hit?.displayName || run.model);
     }
+  }
+  const wantEffort = typeof args.effort === 'string' ? args.effort.trim().toLowerCase() : '';
+  if (wantEffort) {
+    if (!EFFORTS.includes(wantEffort)) return { error: W.REFUSE.effort(args.effort) };
+    run.effort = wantEffort;
+    run.runs.push(`${wantEffort} effort`);
   }
   const wantMode = typeof args.mode === 'string' ? args.mode.trim().toLowerCase() : '';
   if (wantMode) {
@@ -365,6 +372,7 @@ function createDelegations({
         set: {
           model: project.model || (project.provider && project.provider !== mate.provider ? '' : mate.model || ''),
           mode: project.mode || modeOf(chat) || mate.mode || 'ask',
+          effort: project.effort || mate.effort || '',
         },
       });
       if (run.error) return refuse(run.error);
@@ -398,7 +406,7 @@ function createDelegations({
         provider: run.provider,
         model: run.model,
         mode: run.mode,
-        effort: project.effort || mate.effort || '',
+        effort: run.effort,
         chat: null,
         session: null,
         state: 'queued',

@@ -142,7 +142,7 @@ export function MarketplaceTemplates() {
 function Traits({ template: t, className }) {
   const traits = [
     t.lead && [UsersRoundIcon, 'Lead'],
-    t.hires && [SparklesIcon, 'Adds teammates'],
+    t.hires && [SparklesIcon, 'Adds and changes teammates'],
     ...(t.apps || []).map((a) => [MailIcon, APP_LABEL[a] || a]),
     t.routines?.length > 0 && [RepeatIcon, t.routines.length === 1 ? '1 routine' : `${t.routines.length} routines`],
   ].filter(Boolean);

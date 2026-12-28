@@ -8,6 +8,7 @@
    teammate as a new message, a <conn-work> report, which main writes when the
    session's turn ends (main/delegations.js). */
 const { wrapBlock, splitBlock } = require('./conn-block');
+const { EFFORTS } = require('./hire-tool');
 
 const START = 'start_project_work';
 const STATUS = 'project_work_status';
@@ -41,7 +42,7 @@ const MODE_LABEL = { plan: 'Plan', ask: 'Ask', auto: 'Auto', bypass: 'Full bypas
 const DESCRIPTIONS = {
   [START]: 'Start engineering work in one of your projects: a separate session works in that project\'s folder with the task you give it. '
     + 'It returns at once; the session\'s result comes back to you as a new message. Give the whole task, with everything the session needs. '
-    + 'Leave agent, model and mode out to run it as the person set the project up. When the person tells you which agent, model or mode to use, pass exactly that; '
+    + 'Leave agent, model, effort and mode out to run it as the person set the project up. When the person tells you which agent, model, effort or mode to use, pass exactly that; '
     + 'you may also lower the mode yourself, such as plan to investigate without changing anything, but never pick a freer mode than they asked for. The person is shown a card for a mode freer than this chat\'s or the project\'s. '
     + 'Pass work (a dlg_ id) to send a follow-up to the same session instead.',
   [STATUS]: 'How your project work stands: one piece by its dlg_ id, or all your open and recent work.',
@@ -62,6 +63,7 @@ function schema(name, z) {
     mode: z.enum(WORK_MODES).optional().describe('The session\'s permission mode: plan (reads and plans, changes nothing), ask (asks the person before changes), auto (accepts edits) or bypass (asks nothing). '
       + 'Default: the one set for this project, else yours. Pass a freer mode only when the person asked for it in their message. '
       + 'One freer than this chat\'s or the project\'s shows the person a card first, and a routine cannot use one. New work only.'),
+    effort: z.enum(EFFORTS).optional().describe('How hard the model thinks, where the agent supports it. Default: the one set for this project, else yours. New work only.'),
     work: z.string().optional().describe('A dlg_ id to continue that work in the same session.'),
   };
 }
@@ -115,9 +117,10 @@ const REFUSE = {
   mode: (want) => notStarted(`mode is one of ${WORK_MODES.join(', ')}, not "${want}".`),
   unattended: (mode, project) => notStarted(`${MODE_LABEL[mode]} in ${project} is freer than this chat or the project is set to, and a routine started this, so nobody is here to allow it. Pick a lower mode, or say in your reply what the person should start.`),
   declined: (mode, project) => notStarted(`the person did not allow ${MODE_LABEL[mode]} in ${project}. Ask them what they want instead, and do not try again on your own.`),
+  effort: (want) => notStarted(`effort is one of ${EFFORTS.join(', ')}, not "${want}".`),
   agent: (want, installed) => notStarted(`there is no agent "${want}". Installed: ${installed.join(', ') || 'none'}. Leave agent out for the project's own.`),
   notInstalled: (want, installed) => notStarted(`${want} is not installed on this computer. Installed: ${installed.join(', ') || 'none'}. Leave agent out for the project's own.`),
-  setAtStart: () => `${NOT_SENT}agent, model and mode are set when work starts. Leave them out to continue this work, or start new work.`,
+  setAtStart: () => `${NOT_SENT}agent, model, effort and mode are set when work starts. Leave them out to continue this work, or start new work.`,
 };
 
 // "Started in shop on Sonnet 5.5, plan mode:" when the bot chose either.

@@ -5,6 +5,11 @@
 import { editHunks } from './diff.js';
 import { sentence } from '../../../shared/routine.js';
 
+const runsOn = (x) => [x.agent, x.model, x.effort && `${x.effort} effort`, x.mode && `${x.mode} mode`].filter(Boolean).join(' · ');
+const said = (v) => typeof v === 'string';
+const projectLines = (list) => (Array.isArray(list) ? list : []).filter((p) => p && said(p.project))
+  .map((p) => `Project ${p.project}${runsOn(p) ? `: ${runsOn(p)}` : ''}`);
+
 export function permPreview(label, input = {}, { rowShown = false } = {}) {
   if (label === 'Bash') {
     return typeof input.command === 'string' && input.command
@@ -28,13 +33,28 @@ export function permPreview(label, input = {}, { rowShown = false } = {}) {
   // A teammate the lead wants to add: who, on what, and the start of their
   // instructions, since they can act once they are on the team.
   if (label === 'create_teammate') {
-    const on = [input.agent, input.model, input.effort && `${input.effort} effort`, input.mode && `${input.mode} mode`].filter(Boolean).join(' · ');
     const lines = [
       [input.name, input.role].filter(Boolean).join(', '),
-      on,
-      typeof input.instructions === 'string' && input.instructions.trim() && input.instructions.trim().split('\n')[0],
+      runsOn(input),
+      input.folder && `Folder ${input.folder}`,
+      ...projectLines(input.projects),
+      said(input.instructions) && input.instructions.trim() && input.instructions.trim().split('\n')[0],
     ].filter(Boolean);
     return lines.length ? { kind: 'command', command: lines.join('\n'), description: 'A new teammate on your team, who you and the lead can message' } : null;
+  }
+  // A change to a teammate: everything it sets, and new instructions whole,
+  // since they replace the ones it has.
+  if (label === 'edit_teammate') {
+    const lines = [
+      said(input.name) && `New name: ${input.name}`,
+      said(input.role) && `Role: ${input.role || 'none'}`,
+      runsOn(input),
+      input.folder && `Folder ${input.folder}`,
+      ...projectLines(input.projects),
+      ...(Array.isArray(input.remove_projects) ? input.remove_projects : []).map((p) => `Take away project ${p}`),
+      said(input.instructions) && `New instructions:\n${input.instructions.trim() || 'none'}`,
+    ].filter(Boolean);
+    return lines.length ? { kind: 'command', command: lines.join('\n'), description: 'Changes this teammate. The rest of its setup stays' } : null;
   }
   // Project work in a freer mode: the whole task, since the session acts on it.
   if (label === 'start_project_work') {

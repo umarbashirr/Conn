@@ -184,6 +184,7 @@ function doing(tool, raw, browserTool) {
     case 'execute': return 'working through its tools';
     case 'message_teammate': return input.to ? `messaging ${input.to}` : 'messaging a teammate';
     case 'start_project_work': return input.project ? `handing work to ${input.project}` : 'handing off work';
+    case 'edit_teammate': return input.teammate ? `changing ${input.teammate}` : 'changing a teammate';
     case 'create_teammate': return input.name ? `adding ${input.name}` : 'adding a teammate';
     case 'ToolSearch': return 'getting its tools ready';
     case 'TodoWrite': case 'todowrite': return 'planning the steps';
@@ -227,6 +228,7 @@ export function plainAsk(tool, input = {}) {
       if (/routine/.test(name)) return 'set up a routine';
       if (name === 'start_project_work') return `start work in ${input.project || 'a project'}${MODE_LABEL[input.mode] ? ` in ${MODE_LABEL[input.mode]}` : ''}`;
       if (name === 'message_teammate') return `message ${input.to || 'a teammate'}${MODE_LABEL[input.mode] ? `, who works in ${MODE_LABEL[input.mode]}` : ''}`;
+      if (name === 'edit_teammate') return `change ${input.teammate || 'a teammate'}`;
       if (name === 'create_teammate') return `add ${input.name || 'a teammate'} to the team`;
       if (name === 'vault_request') return 'use something from your vault';
       if (name === 'vault_fill') return 'fill a form from your vault';

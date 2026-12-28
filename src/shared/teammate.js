@@ -236,8 +236,7 @@ function normalize(raw) {
     // switch says nothing, and nothing means not the lead. teammates.js keeps
     // it to one teammate at a time.
     lead: raw.lead === true,
-    // May add teammates with create_teammate, as the lead can: a bot
-    // designer. Off unless switched on.
+    // May add and change teammates, as the lead can: a bot designer. Off unless switched on.
     hires: raw.hires === true,
     // Memory (phase 5): notes it keeps across chats, on unless turned off for
     // this teammate alone, and Learn from chats, the review pass, on by

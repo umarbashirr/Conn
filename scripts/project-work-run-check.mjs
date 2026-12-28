@@ -213,6 +213,14 @@ await check('a follow-up keeps the model and mode its work started with', async 
   assert.equal(sent.length, 2);
 });
 
+await check('the effort asked for is the one the work runs at', async () => {
+  const { sent, start } = setup();
+  const res = await start({ project: 'shop', model: 'opus', effort: 'high' });
+  assert.equal(sent[0].effort, 'high', res.text);
+  assert.match(res.text, /high effort/);
+  assert.match((await start({ project: 'shop', effort: 'huge' })).text, /^Not started: effort is one of low/);
+});
+
 await check('the tool offers agent, model and every mode', () => {
   const z = require('zod');
   const shape = W.schema(W.START, z.z || z);
@@ -255,7 +263,7 @@ await check('the old numbers every settings file holds are dropped, and a strict
   assert.deepEqual(read({ on: true, atOnce: 0, hourly: 0, perBot: 1, perHour: 0 }), { on: true, atOnce: 0, hourly: 0 }, 'the new keys win');
 });
 
-await check('a lead adds as many teammates as the person asks for', () => {
+await check('a lead adds as many teammates as the person asks for', async () => {
   const { createHire } = require('../src/main/hire.js');
   const team = [];
   const hire = createHire({
@@ -263,9 +271,9 @@ await check('a lead adds as many teammates as the person asks for', () => {
     agents: () => AGENTS, models: () => MODELS, labelOf: (id) => id, ownFolder: (name) => path.join(tmp, name),
   });
   const mate = { id: 'tm_lead0001', lead: true, provider: 'claude' };
-  for (let i = 0; i < 30; i += 1) assert.ok(!hire.call({ mate, args: { name: `Bot ${i}` } }).isError, `teammate ${i}`);
+  for (let i = 0; i < 30; i += 1) assert.ok(!(await hire.call({ mate, args: { name: `Bot ${i}` } })).isError, `teammate ${i}`);
   assert.equal(team.length, 30);
-  assert.ok(hire.call({ mate, origin: 'routine', args: { name: 'No' } }).isError, 'still only on the person\'s word');
+  assert.ok((await hire.call({ mate, origin: 'routine', args: { name: 'No' } })).isError, 'still only on the person\'s word');
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

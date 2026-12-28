@@ -61,7 +61,7 @@ const { createStitchCache } = require('./stitch-cache');
 const { createSessionLists } = require('./session-lists');
 const { createRelay } = require('./window-relay');
 const { createThreadReader } = require('./thread-read');
-const { THREAD_ROUTE, TEAM_ROUTE, ACTION_ROUTE, HIRE_ROUTE, WORK_ROUTES, WORK_ROUTE, ROUTINE_ROUTES, ROUTINES_ROUTE, MEMORY_ROUTES, MEMORIES_ROUTE, RECALL_ROUTES, HISTORY_ROUTE, SKILL_ROUTES, SKILLS_ROUTE } = require('./bridge');
+const { THREAD_ROUTE, TEAM_ROUTE, ACTION_ROUTE, HIRE_ROUTES, WORK_ROUTES, WORK_ROUTE, ROUTINE_ROUTES, ROUTINES_ROUTE, MEMORY_ROUTES, MEMORIES_ROUTE, RECALL_ROUTES, HISTORY_ROUTE, SKILL_ROUTES, SKILLS_ROUTE } = require('./bridge');
 const { createTeamMessages, FILE_NAME: TEAM_FILE } = require('./team-messages');
 // The messenger (teammates phase 6c): cards for the person and project work.
 const { createActions, FILE_NAME: ACTIONS_FILE } = require('./actions');
@@ -75,7 +75,7 @@ const { createLimitResume } = require('./limit-resume');
 const { createWatchers, FILE_NAME: WATCHERS_FILE, STATE_NAME: WATCHERS_STATE_FILE } = require('./watchers');
 const { createBackground } = require('./background');
 const routineTools = require('../shared/routine-tool');
-// The lead adds teammates (create_teammate). See hire.js.
+// The lead adds teammates and changes them. See hire.js.
 const hireTools = require('../shared/hire-tool');
 const { createHire } = require('./hire');
 const routineRules = require('../shared/routine');
@@ -236,13 +236,21 @@ let chosenEffort = EFFORT.includes(settings.get('agent').effort) ? settings.get(
 const chatPrefs = createChatPrefs();
 // The saved agents the rail lists first. See teammates.js.
 const teammates = new Teammates();
-// create_teammate, judged against what this computer has installed.
+// create_teammate and edit_teammate, judged against what this computer has
+// installed.
 const hire = createHire({
   teammates,
   agents: () => providerStates(),
   models: () => allModels(),
   labelOf: (id) => registry?.get(id)?.label || id,
   ownFolder,
+  // What a project may be named by: every folder the person has opened.
+  folders: () => [...listedDirs(), ...projects.recents().map((r) => r.path)],
+  // A teammate the person lets do anything is not changed unasked.
+  confirm: ({ chat, args, who }) => askBridge(chat, hireTools.EDIT, args, {
+    reason: `${who} works in Full bypass, freer than this chat`,
+    app: { name: teammateOfChat(chat, sessions.get(chat)?.sessionId || null)?.name, once: true, always: () => {} },
+  }),
 });
 let ledger = null;
 const usageLedger = () => (ledger ||= createUsageLedger(app.getPath('userData')));
@@ -1949,8 +1957,8 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
         ? teamMessages.send({ chat, args }).then((result) => (opts?.report ? { result } : result))
       : ROUTINE_ROUTES.has(tool)
         ? Promise.resolve(routineToolCall(chat, tool, args)).then((result) => (opts?.report ? { result } : result))
-      : tool === HIRE_ROUTE
-        ? Promise.resolve(hireToolCall(chat, args)).then((result) => (opts?.report ? { result } : result))
+      : HIRE_ROUTES.has(tool)
+        ? hireToolCall(chat, tool, args).then((result) => (opts?.report ? { result } : result))
       : MEMORY_ROUTES.has(tool)
         ? Promise.resolve(memoryToolCall(chat, tool, args, opts?.toolUseId)).then((result) => (opts?.report ? { result } : result))
       : RECALL_ROUTES.has(tool)
@@ -2743,11 +2751,11 @@ async function runBridgeTool(tool, args, from, named = null, { report = false, s
     if (out.isError) throw new Error(out.text);
     return report ? { result: out.text } : out.text;
   }
-  /* create_teammate, as the calling chat's teammate, which must be the
-     lead. A terminal belongs to no teammate, so it cannot add one. */
-  if (tool === HIRE_ROUTE) {
-    if (!named || !chatProjects.has(named)) throw new Error(hireTools.notAdded(hireTools.REFUSE.notTeammate()));
-    const out = hireToolCall(named, args);
+  /* create_teammate and edit_teammate, as the calling chat's teammate, which
+     must be the lead. A terminal belongs to no teammate, so it has neither. */
+  if (HIRE_ROUTES.has(tool)) {
+    if (!named || !chatProjects.has(named)) throw new Error(hireTools.refusalFor(tool)(hireTools.REFUSE.notTeammate()));
+    const out = await hireToolCall(named, tool, args);
     if (out.isError) throw new Error(out.text);
     return report ? { result: out.text } : out.text;
   }
@@ -3514,12 +3522,12 @@ function routineToolCall(chat, tool, args) {
   });
 }
 
-/* create_teammate from a teammate's chat. The chat says who is asking;
-   hire.js refuses anyone but the lead, and any turn the person did not
-   start. */
-function hireToolCall(chat, args) {
+/* create_teammate or edit_teammate from a teammate's chat. The chat says who
+   is asking; hire.js refuses anyone but the lead, and any turn the person did
+   not start. */
+async function hireToolCall(chat, tool, args) {
   const mate = teammateOfChat(chat, sessions.get(chat)?.sessionId || null);
-  return hire.call({ mate, origin: turnOrigin(chat), args: args && typeof args === 'object' ? args : {} });
+  return hire.call({ tool, chat, mate, mode: modeOfChat(chat), origin: turnOrigin(chat), args: args && typeof args === 'object' ? args : {} });
 }
 
 /* A messenger tool call (phase 6c) from a teammate's chat: ask_person, or

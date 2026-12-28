@@ -49,6 +49,7 @@ const SUMMARY = {
   list_routines: nothing,
   // Who the lead is adding, and as what.
   create_teammate: (i) => [i.name, i.role].filter(Boolean).join(', '),
+  edit_teammate: (i) => i.teammate,
   // Never the note's words: a Memory line under the turn says what was
   // saved, and an export or a tool summary should not repeat the text.
   remember: nothing,
@@ -147,7 +148,7 @@ function toolLabel(name) {
 // never to whatever the file says next.
 const asksEachTime = (tool) => toolLabel(tool) === 'browser_preview_start';
 
-const NAMES = new Map([['ExitPlanMode', 'Proposed plan'], ['conn_thread_read', 'Read earlier items'], ['message_teammate', 'Message teammate'], ['create_routine', 'Create routine'], ['list_routines', 'List routines'], ['update_routine', 'Change routine'], ['create_teammate', 'Add teammate'], ['remember', 'Remember'], ['update_memory', 'Change memory'], ['list_memories', 'List memories'], ['list_skills', 'List skills'], ['save_skill', 'Save skill'], ['read_skill', 'Read skill'], ['github_read', 'Read GitHub'], ['vault_list', 'List vault items'], ['vault_request', 'Ask for your vault'], ['vault_fill', 'Fill from vault'], ['gmail_read', 'Read Gmail'], ...Object.entries(RECALL_LABELS)]);
+const NAMES = new Map([['ExitPlanMode', 'Proposed plan'], ['conn_thread_read', 'Read earlier items'], ['message_teammate', 'Message teammate'], ['create_routine', 'Create routine'], ['list_routines', 'List routines'], ['update_routine', 'Change routine'], ['create_teammate', 'Add teammate'], ['edit_teammate', 'Change teammate'], ['remember', 'Remember'], ['update_memory', 'Change memory'], ['list_memories', 'List memories'], ['list_skills', 'List skills'], ['save_skill', 'Save skill'], ['read_skill', 'Read skill'], ['github_read', 'Read GitHub'], ['vault_list', 'List vault items'], ['vault_request', 'Ask for your vault'], ['vault_fill', 'Fill from vault'], ['gmail_read', 'Read Gmail'], ...Object.entries(RECALL_LABELS)]);
 
 // What a person calls it: "Screenshot", not browser_screenshot.
 const toolName = (label) =>

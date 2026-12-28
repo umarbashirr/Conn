@@ -106,7 +106,7 @@ class AgentSession extends EventEmitter {
     // Whether the chat is a teammate's, so it is offered the routine tools
     // (teammates phase 4); a teammate alone on its team has them too.
     this.routines = routines === true;
-    // Whether the chat is the lead's, so it is offered create_teammate.
+    // Whether the chat is the lead's, so it is offered create_teammate and edit_teammate.
     this.hire = hire === true;
     // Whether the chat's teammate keeps notes (phase 5), so it is offered the
     // memory tools. Settled when the session starts.
@@ -428,7 +428,7 @@ class AgentSession extends EventEmitter {
       },
     });
     const actions = this.actions ? [own(actionTools.NAME, actionTools.DESCRIPTION, actionTools.schema, actionTools.notShown, true)] : [];
-    const hire = this.hire ? [own(hireTools.NAME, hireTools.DESCRIPTION, hireTools.schema, (said) => (hireTools.isRefusal(said) ? said : hireTools.notAdded(said)), true)] : [];
+    const hire = this.hire ? hireTools.NAMES.map((name) => own(name, hireTools.DESCRIPTIONS[name], hireTools.SCHEMAS[name], (said) => (hireTools.isRefusal(said) ? said : hireTools.refusalFor(name)(said)), true)) : [];
     const work = this.work ? workTools.NAMES.map((name) => own(name, workTools.DESCRIPTIONS[name], (zz) => workTools.schema(name, zz), workTools.notStarted, name === workTools.START)) : [];
     return [...table.map((t) => ({
       name: t.name,
