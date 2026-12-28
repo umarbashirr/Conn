@@ -40,7 +40,7 @@ import { workNote } from '../../shared/work-tool';
 import { splitRoutine } from '../../shared/routine';
 import { routinesNote } from '../../shared/routine-tool';
 import { hireNote } from '../../shared/hire-tool';
-import { RESUME_TEXT, limitEnd, waitsByItself } from '@/lib/limit-wait';
+import { RESUME_TEXT, TAKE_OVER_TEXT, limitEnd, waitsByItself } from '@/lib/limit-wait';
 import { cancelLimitWait, limitRows, limitWait, subscribeLimits, waitForLimit } from './shell/limit-store.js';
 
 /* The sessions other windows are running, from main. null means a window did
@@ -2429,9 +2429,9 @@ export function useAgent() {
   /* Backup models (spec 16): main found this chat's model out of reach and
      named the next one. Once the chat is idle it moves there the way a pick
      in the picker does, says which model answers now, and sends the last
-     message again. A switch the picker refused leaves the chat as it was. */
+     message again, or, when the turn had begun to act, asks it to go on. A switch the picker refused leaves the chat as it was. */
   const fallback = useRef(null);
-  fallback.current = async ({ chat: key, from, to, said } = {}) => {
+  fallback.current = async ({ chat: key, from, to, said, acted } = {}) => {
     if (!key || !to?.provider) return;
     let chat = null;
     for (let i = 0; i < 100; i++) {
@@ -2452,7 +2452,8 @@ export function useAgent() {
       ...c,
       items: [...c.items, { id: uid('f'), kind: 'note', fallback: true, text: `${name(from)} is unavailable${said ? ` (${said})` : ''}. ${name(to)} answers instead.` }],
     }));
-    if (user) sendTo(key, user.text, user.images || [], { resent: 'retry' });
+    if (acted) sendTo(key, TAKE_OVER_TEXT);
+    else if (user) sendTo(key, user.text, user.images || [], { resent: 'retry' });
   };
   useEffect(() => conn().agent.onFallback?.((p) => fallback.current?.(p)), []);
 

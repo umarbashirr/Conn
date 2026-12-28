@@ -128,7 +128,7 @@ const { repoFolders } = require('./reach');
 const { attachedPaths } = require('../shared/attachments');
 const { createUsageLedger } = require('./usage-ledger');
 const { createTracer, createTraceStore } = require('./run-trace');
-const { nextModel, autoModel, createOutages } = require('./backup-models');
+const { acted, nextModel, autoModel, createOutages } = require('./backup-models');
 const { createUsageHistory } = require('./usage-history');
 const { accountFor } = require('./provider-accounts');
 const { recentRepos, ownFolder, ownRoot } = require('./onboarding');
@@ -1988,7 +1988,7 @@ async function ensureAgent({ chat = 'main', resume, project, provider: want } = 
     // Backup models (spec 16): an unreachable model hands the turn on.
     if (trace) { if (trace.ok) outages.worked(runs); else outages.failed(runs, trace.error); }
     const fallback = trace && !trace.ok ? fallbackFor(chat, runs, mate, trace.error) : null;
-    if (fallback) trace.fallback = fallback;
+    if (fallback) { trace.fallback = fallback; if (acted(trace)) fallback.acted = true; }
     if (trace && traceStore().append(trace)) m = { ...m, traceId: trace.turn };
     if (m?.type === 'result' || m?.type === 'rate_limit_event') soonPlans();
     wrote(agent.sessionId);
