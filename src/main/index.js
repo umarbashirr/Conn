@@ -3208,7 +3208,10 @@ const limitResume = createLimitResume({
   dir: projects.DIR,
   start: async (wait) => {
     const res = await limitRelay.forward({ wait, elsewhere: await peers.sessions() });
-    if (res.ok) notifyMain(wait.title || 'Conn', 'The usage limit reset. Carrying on.', { chat: res.chat || null });
+    if (res.ok) {
+      notifyMain(wait.title || 'Conn', 'The usage limit reset. Carrying on.', { chat: res.chat || null });
+      if (res.chat) phoneTeam?.carriedOn(res.chat, wait.title);
+    }
     return res;
   },
   notify: (wait, body) => notifyMain(wait.title || 'Conn', body),

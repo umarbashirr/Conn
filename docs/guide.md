@@ -523,6 +523,14 @@ computer still has to be on with Conn open. The server can see that a phone and 
 when and how much, but not your chats. You can host one yourself: [server/README.md](../server/README.md).
 The same server also signs in Google apps in the Marketplace, if it is set up for that.
 
+The app can tell you when a teammate asks something, when a chat finishes or stops, and when a chat
+carries on after its plan's limit reset. Turn it on from the card on Home, or under **You →
+Notifications**. The phone then stays linked to your computer while the app is closed, and Android
+shows a quiet "Listening for your computer" line for as long as it does. Nothing goes through Google
+or any other notification service. While your computer is off, the phone looks for it every 15 minutes
+and whenever it changes networks. Some phones stop apps in the background to save power: if
+notifications stop coming, set Conn's battery use to **Unrestricted** in Android's settings.
+
 ## Skills and MCP servers
 
 The pill above the composer says how many of each this folder has. Click it to see them.
