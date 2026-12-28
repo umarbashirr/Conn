@@ -2114,6 +2114,14 @@ export function useAgent() {
       if (!background) switchTo(known.key);
       return known.key;
     }
+    // Nothing saved to read. A teammate gets a new chat; anything else named a
+    // chat that has left this window.
+    if (!s.id) {
+      const mate = s.teammate && teammateById(s.teammate);
+      if (mate) return startRef.current(mate, { background });
+      if (!background) toast('That chat is not open here any more.');
+      return null;
+    }
 
     // A chat that changed agent opens on the one it was last on.
     const segs = s.segments?.length > 1 ? s.segments : null;
@@ -2160,7 +2168,7 @@ export function useAgent() {
       return chat.key;
     }
     try {
-      const t = await conn().agent.transcript(s.id, chat.project);
+      const t = await conn().agent.transcript(s.id, chat.project, { provider: s.provider });
       const span = storedWindow(t);
       const next = replayStored(t, span.from);
       // How full it was, so a switch away from it records how much room it

@@ -981,8 +981,10 @@ export default function App() {
         )}
         {messenger && !empty && <WorkAskCards agent={agent} who={who} />}
         {/* Not while a card waits: it is the person's turn, not the bot's.
-            Anywhere else the transcript draws its own live line. */}
-        {messenger && agent.busy && !blockedIn(agent.items) && <TeammateAtWork key={agent.activeKey} chat={agent.activeKey} teammate={teammate} items={agent.items} since={agent.startedAt} />}
+            Anywhere else the transcript draws its own live line. Its key is not
+            the transcript's: two siblings with one key leave the old chat's
+            rows on screen when the chat changes. */}
+        {messenger && agent.busy && !blockedIn(agent.items) && <TeammateAtWork key={`work-${agent.activeKey}`} chat={agent.activeKey} teammate={teammate} items={agent.items} since={agent.startedAt} />}
       </ConversationContent>
       {!empty && <ChatOutline items={agent.items} />}
       {!empty && (
