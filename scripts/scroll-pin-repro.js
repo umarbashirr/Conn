@@ -1,7 +1,7 @@
 'use strict';
 /* Sending pins the message near the top of the view while its reply fills in
    below, then follows the stream once the reply passes the fold. Scrolling up
-   still holds the view, opening a saved chat lands on its last message without
+   still holds the view, opening a saved chat lands on its newest line without
    a jump, Show earlier keeps the reader's place, and reduced motion scrolls
    instantly. Every claim is a measured scrollTop or offset. Needs a built
    renderer: `npx vite build` first. CONN_ROOT picks the checkout to boot. */
@@ -175,6 +175,9 @@ async function main() {
     await say(s, 'Short answer.');
     const leftAt = await settled();
 
+    // Conn opens on Teammates; the folder's chats are under Projects.
+    await click(s, 'Projects');
+    await sleep(300);
     await click(s, 'css=[title="New chat in shop"]');
     await sleep(600);
     const opening = async (title) => {
@@ -186,11 +189,11 @@ async function main() {
     };
     const short = await opening('first question');
     const tops = short.frames.map((g) => g.scrollTop);
-    check('open saved chat: lands with the last message near the top',
-      !!short.last && short.last.userTop >= PEEK - 8 && short.last.userTop <= PEEK + 16, { leftAt, last: short.last });
+    const atEnd = (g) => !!g && g.fromBottom <= 2 && g.replyBottom <= g.view;
+    check('open saved chat: lands on its newest line', atEnd(short.last), { leftAt, last: short.last });
     check('open saved chat: no visible jump, the first painted frame is already in place',
       tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 2, { frames: tops.length, min: Math.min(...tops), max: Math.max(...tops) });
-    check('open saved chat: a last turn that fits is pinned, isAtBottom true', !!short.last?.atBottom, short.last);
+    check('open saved chat: at the end, isAtBottom true', !!short.last?.atBottom, short.last);
 
     await click(s, 'css=[title="New chat in shop"]');
     await sleep(600);
@@ -210,9 +213,8 @@ async function main() {
     await sleep(600);
     const long = await opening('long one');
     const ltops = long.frames.map((g) => g.scrollTop);
-    check('open long saved chat: lands at the start of the last turn, not its end',
-      !!long.last && long.last.userTop >= PEEK - 8 && long.last.userTop <= PEEK + 16, long.last);
-    check('open long saved chat: free, so the scroll button offers the rest', !!long.last && !long.last.atBottom, long.last);
+    check('open long saved chat: lands on its newest line', atEnd(long.last), long.last);
+    check('open long saved chat: at the end, isAtBottom true', !!long.last?.atBottom, long.last);
     check('open long saved chat: no visible jump',
       ltops.length > 0 && Math.max(...ltops) - Math.min(...ltops) <= 2, { frames: ltops.length, min: Math.min(...ltops), max: Math.max(...ltops) });
 

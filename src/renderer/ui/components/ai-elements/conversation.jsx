@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { ArrowDownIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
-import { following, land, pinned, pinTop, room, settle } from "@/lib/scroll-pin";
+import { following, pinned, pinTop, room, settle } from "@/lib/scroll-pin";
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const onMotionPref = (change) => {
@@ -28,11 +28,11 @@ export const Conversation = ({
 
 // Holds the user message `id` near the top of the view while its reply fills
 // in below it, then hands back to following once the reply outgrows the view.
-// The first id a transcript sees is the chat being opened, and every later one
-// is a send. The message's row carries `data-turn={id}`.
+// The first id a transcript sees is the chat being opened, which lands on its
+// newest line, and every later one is a send. The message's row carries `data-turn={id}`.
 export function useTurnPin(id) {
   const context = useStickToBottomContext();
-  const { scrollRef, contentRef, state, scrollToBottom, stopScroll } = context;
+  const { scrollRef, contentRef, state, scrollToBottom } = context;
   const reduced = useReducedMotion();
   const mode = useRef(following);
   const anchorId = useRef(id);
@@ -97,17 +97,16 @@ export function useTurnPin(id) {
 
   useLayoutEffect(() => {
     if (!id) return;
-    const geo = measure();
     if (!opened.current) {
       opened.current = true;
-      const landing = land(id, geo);
-      mode.current = landing.mode;
-      fit(geo);
-      if (geo) state.scrollTop = pinTop(geo.anchorTop);
-      if (landing.free) stopScroll();
-      else scrollToBottom("instant");
+      // The scroller is the last chat's too: neither where it was left nor its
+      // height says anything about this one.
+      state.scrollTop = state.targetScrollTop;
+      state.lastScrollTop = state.scrollTop;
+      scrollToBottom("instant");
       return;
     }
+    const geo = measure();
     mode.current = pinned(id);
     fit(geo);
     scrollToBottom(reduced ? "instant" : undefined);

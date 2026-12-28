@@ -24,11 +24,3 @@ export function settle(mode, geo) {
   if (mode.kind !== 'pinned') return mode;
   return geo && room(geo) >= 0 ? mode : following;
 }
-
-// Opening a chat. A last turn that fits is pinned the way a fresh send is. A
-// longer one lands with its message at the pin too, but free, so the reply
-// below waits for the reader instead of the view jumping to its end.
-export function land(id, geo) {
-  if (!geo) return { mode: following, free: false };
-  return room(geo) >= 0 ? { mode: pinned(id), free: false } : { mode: following, free: true };
-}

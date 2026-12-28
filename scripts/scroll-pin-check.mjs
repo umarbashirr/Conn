@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import './renderer-esm.mjs';
 
-const { PEEK, following, pinned, pinTop, room, settle, land } = await import('../src/renderer/ui/lib/scroll-pin.js');
+const { PEEK, following, pinned, pinTop, room, settle } = await import('../src/renderer/ui/lib/scroll-pin.js');
 
 const view = 600;
 
@@ -22,12 +22,5 @@ assert.deepEqual(settle(pinned('u2'), short), pinned('u2'), 'a pin holds while i
 assert.deepEqual(settle(pinned('u2'), tall), following, 'a pin lets go once the reply grows past the bottom of the view');
 assert.deepEqual(settle(pinned('u2'), null), following, 'a pin whose message is not on screen lets go');
 assert.deepEqual(settle(following, short), following, 'following never turns back into a pin by itself');
-
-assert.deepEqual(land('u2', short), { mode: pinned('u2'), free: false },
-  'opening a chat whose last turn fits pins its last message, as a fresh send would');
-assert.deepEqual(land('u2', tall), { mode: following, free: true },
-  'opening a chat whose last turn is long lands free at its message, not at the end');
-assert.deepEqual(land('u2', null), { mode: following, free: false },
-  'opening a chat whose last message is not on screen follows the end as before');
 
 console.log('scroll-pin-check: all passed');
