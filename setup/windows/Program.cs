@@ -295,10 +295,9 @@ namespace ConnSetup
     /// <summary>Conn's bot. It watches the pointer, blinks, and hops when it is done.</summary>
     class Bot
     {
-        readonly FrameworkElement body;
+        readonly FrameworkElement body, eyes, happy, sad;
         readonly TranslateTransform move, look;
         readonly ScaleTransform lids, light;
-        readonly System.Windows.Shapes.Path mouth;
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly bool moves = SystemParameters.ClientAreaAnimation;
         bool busy;
@@ -312,7 +311,9 @@ namespace ConnSetup
             look = (TranslateTransform)window.FindName("Look");
             lids = (ScaleTransform)window.FindName("Lids");
             light = (ScaleTransform)window.FindName("Light");
-            mouth = (System.Windows.Shapes.Path)window.FindName("Mouth");
+            eyes = (FrameworkElement)window.FindName("Eyes");
+            happy = (FrameworkElement)window.FindName("Happy");
+            sad = (FrameworkElement)window.FindName("Sad");
             window.MouseMove += OnMouse;
             CompositionTarget.Rendering += (s, e) => Draw();
         }
@@ -320,14 +321,16 @@ namespace ConnSetup
         public void Mood(string mood, bool working)
         {
             busy = working;
-            mouth.Data = Geometry.Parse(mood == "happy" ? "M25.5 42.5q6.5 7.5 13 0" : mood == "sad" ? "M27 47q5 -4.6 10 0" : "M27 44q5 4.6 10 0");
+            happy.Visibility = mood == "happy" ? Visibility.Visible : Visibility.Collapsed;
+            sad.Visibility = mood == "sad" ? Visibility.Visible : Visibility.Collapsed;
+            eyes.Visibility = mood is "happy" or "sad" ? Visibility.Collapsed : Visibility.Visible;
             if (mood == "happy") hopAt = clock.Elapsed.TotalSeconds;
         }
 
         public void LookAt(double x, double y)
         {
             var far = Math.Max(1, Math.Sqrt(x * x + y * y));
-            target = new Vector(x / far * 1.8, y / far * 2.6);
+            target = new Vector(x / far * 4, y / far * 3);
         }
 
         void OnMouse(object sender, MouseEventArgs e)

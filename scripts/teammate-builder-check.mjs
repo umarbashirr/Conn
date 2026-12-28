@@ -31,7 +31,9 @@ check('everyday colours and shapes map to the twelve', () => {
   assert.equal(build('a grey boxy one').fields.color, 'graphite');
   assert.equal(build('a grey boxy one').fields.mark, 'stack');
   assert.equal(build('orange and fluffy').fields.color, 'amber');
-  assert.equal(build('orange and fluffy').fields.mark, 'sun');
+  assert.equal(build('orange and fluffy').fields.mark, 'dots');
+  assert.equal(build('a round pink cat').fields.mark, 'chevron');
+  assert.equal(build('a little ghost').fields.mark, 'halfdisc');
 });
 
 check('a role brings its outfit, a said prop beats it', () => {

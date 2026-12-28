@@ -121,7 +121,7 @@ export class World {
     this.pos = pathAt(0); this.v = new THREE.Vector3(); this.leapt = 0;
     this.#sky();
     this.#isles();
-    this.player = this.addBot('dots', '#4f8cff', [], 0, 0, 0);
+    this.player = this.addBot('stack', '#22b8b0', [], 0, 0, 0);
     this.player.onLand = () => this.on.land?.();
     this.#tokens();
     this.resize();

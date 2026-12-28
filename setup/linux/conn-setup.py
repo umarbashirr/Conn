@@ -181,25 +181,29 @@ def open_command(scope):
 
 VIEW = (-5, -11, 74)
 ORANGE = '#ff5a1f'
-INK = '#15140f'
+DEEP = '#e0440c'
+INK = '#0a0d1c'
+LIT = '#cdeeff'
 BODY = 'M21 7h22c11.5 0 19 7.5 19 19v11c0 8-3.8 14-10 17 .6 3.4 2.4 6 5.4 7.8-6.6.7-12.4-1.6-16-5.8H21C9.5 56 2 48.5 2 37V26C2 14.5 9.5 7 21 7Z'
 ANTENNA = 'M32 9V-3'
-MOUTHS = {
-    'idle': 'M27 44q5 4.6 10 0',
-    'happy': 'M25.5 42.5q6.5 7.5 13 0',
-    'sad': 'M27 47q5 -4.6 10 0',
+SCREEN = 'M32 14.8c15 0 22 4.8 22 15s-7 15-22 15-22-4.8-22-15 7-15 22-15Z'
+EYES = (23.2, 40.8)
+EYE_Y, EYE_RX, EYE_RY = 30, 3.4, 6.2
+# Resting eyes are drawn live; these stand in for them.
+MOODS = {
+    'idle': '',
+    'happy': 'M18.7 32.8a4.5 5.2 0 0 1 9 0M36.3 32.8a4.5 5.2 0 0 1 9 0',
+    'sad': 'M18.9 33.2L26.4 29.5M45.1 33.2L37.6 29.5',
 }
-EYES = (21.5, 42.5)
 DRAWN = 720
 
 
-def body_texture(mouth):
+def body_texture(mood):
     x, y, s = VIEW
-    eyes = ''.join(f'<ellipse cx="{e}" cy="29" rx="8" ry="9.4" fill="#fff"/>' for e in EYES)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{DRAWN}" height="{DRAWN}" viewBox="{x} {y} {s} {s}">'
-           f'<path d="{ANTENNA}" stroke="{INK}" stroke-width="5" stroke-linecap="round"/>'
-           f'<path d="{BODY}" fill="{ORANGE}"/>{eyes}'
-           f'<path d="{MOUTHS[mouth]}" fill="none" stroke="{INK}" stroke-width="2.8" stroke-linecap="round"/></svg>')
+           f'<path d="{ANTENNA}" stroke="{DEEP}" stroke-width="5" stroke-linecap="round"/>'
+           f'<path d="{BODY}" fill="{ORANGE}"/><path d="{SCREEN}" fill="{INK}"/>'
+           f'<path d="{MOODS[mood] or "M0 0"}" fill="none" stroke="{LIT}" stroke-width="3" stroke-linecap="round"/></svg>')
     stream = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(svg.encode()))
     return Gdk.Texture.new_for_pixbuf(GdkPixbuf.Pixbuf.new_from_stream(stream, None))
 
@@ -217,13 +221,13 @@ class Bot(Gtk.Widget):
         super().__init__()
         self.size = size
         self.set_size_request(size, size)
-        self.textures = {m: body_texture(m) for m in MOUTHS}
+        self.textures = {m: body_texture(m) for m in MOODS}
         self.mood = 'idle'
         self.busy = False
-        self.look = [0.0, 0.0]      # where the pupils are, -1 to 1
+        self.look = [0.0, 0.0]      # where the eyes are, -1 to 1
         self.target = [0.0, 0.0]    # where they are going
         self.hop_at = 0.0
-        self.colors = {k: rgba(k) for k in (ORANGE, INK, '#ffffff')}
+        self.colors = {k: rgba(k) for k in (ORANGE, LIT)}
         self.moves = Gtk.Settings.get_default().get_property('gtk-enable-animations')
         if self.moves:
             self.add_tick_callback(self.tick)
@@ -253,7 +257,7 @@ class Bot(Gtk.Widget):
     def dot(self, snap, cx, cy, rx, ry, color):
         r = Gsk.RoundedRect()
         box = Graphene.Rect().init(cx - rx, cy - ry, rx * 2, ry * 2)
-        corner = Graphene.Size().init(rx, ry)
+        corner = Graphene.Size().init(min(rx, ry), min(rx, ry))
         r.init(box, corner, corner, corner, corner)
         snap.push_rounded_clip(r)
         snap.append_color(self.colors[color], box)
@@ -274,15 +278,11 @@ class Bot(Gtk.Widget):
         # The antenna's light beats while there is work going on.
         beat = 6 + (math.sin(now * 6) * 0.9 if self.busy and self.moves else 0)
         self.dot(snap, 32, -4.6, beat, beat, ORANGE)
-        dx, dy = self.look[0] * 1.8, self.look[1] * 2.6
-        blink = self.moves and now % 4.2 < 0.13
-        for e in EYES:
-            if blink:
-                self.dot(snap, e, 29, 8.4, 9.8, ORANGE)
-                snap.append_color(self.colors[INK], Graphene.Rect().init(e - 6, 28.2, 12, 1.8))
-            else:
-                self.dot(snap, e + 0.9 + dx, 30 + dy, 5.4, 5.4, INK)
-                self.dot(snap, e + 2.9 + dx, 27.4 + dy, 1.9, 1.9, '#ffffff')
+        if self.mood == 'idle':
+            dx, dy = self.look[0] * 4, self.look[1] * 3
+            high = 0.8 if self.moves and now % 4.2 < 0.13 else EYE_RY
+            for e in EYES:
+                self.dot(snap, e + dx, EYE_Y + dy, EYE_RX, high, LIT)
         snap.restore()
 
 

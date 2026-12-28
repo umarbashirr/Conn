@@ -2,7 +2,7 @@
 
 Run by build.mjs: blender -b --factory-startup -P render.py -- <work dir> <jobs file>
 
-The jobs file is [{"id", "eyes", "parts": [{"mask", "depth", "z"}]}], the parts
+The jobs file is [{"id", "parts": [{"mask", "depth", "z"}]}], the parts
 back to front, so a body comes last. Each job is rendered twice from
 the front: <id>-light.png, how much of its own colour each point shows (a white
 matte toy), and <id>-shine.png, the white reflections on top (a black glossy
@@ -18,9 +18,8 @@ import numpy as np
 WORK = sys.argv[sys.argv.index('--') + 1]
 PX = 288          # rendered picture
 SPAN = 88.0       # units across, RENDER.size in bot-bodies.js
-EYES = [(24, 30), (40, 30)]
 OFF = (-12.0, -14.0)
-AMBIENT = {'light': 0.27, 'shine': 0.04}  # a bright room would fog the colour
+AMBIENT = {'light': 0.42, 'shine': 0.03}  # a bright room would fog the colour
 
 
 def read_mask(path):
@@ -84,9 +83,9 @@ def material(name, shine):
     if shine:
         b = nt.nodes.new('ShaderNodeBsdfPrincipled')
         b.inputs['Base Color'].default_value = (0, 0, 0, 1)
-        b.inputs['Roughness'].default_value = 0.3
-        b.inputs['Coat Weight'].default_value = 0.8
-        b.inputs['Coat Roughness'].default_value = 0.12
+        b.inputs['Roughness'].default_value = 0.55  # soft, like a matte toy
+        b.inputs['Coat Weight'].default_value = 0.15
+        b.inputs['Coat Roughness'].default_value = 0.35
     else:
         b = nt.nodes.new('ShaderNodeBsdfDiffuse')
         b.inputs['Color'].default_value = (.82, .82, .82, 1)
@@ -147,19 +146,6 @@ def main():
         for i, p in enumerate(job['parts']):
             ob, h, _ = toy(f'part{i}', read_mask(p['mask']), p['depth'], p['z'])
             made.append(ob)
-        front = job['parts'][-1]['z']
-        # The eyes are drawn live, so they stay out of the picture and only
-        # press their soft shade into the face.
-        if job['eyes']:
-            for x, y in EYES:
-                gx, gy = x - OFF[0], SPAN - (y - OFF[1])
-                n = h.shape[0]
-                at = h[int(gy / SPAN * n), int(gx / SPAN * n)] + front
-                bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, location=(gx - SPAN / 2, gy - SPAN / 2, at))
-                e = bpy.context.object
-                e.scale = (5.6, 6.6, 2.6)
-                e.visible_camera = False
-                made.append(e)
         for look, mat in mats.items():
             next(n for n in s.world.node_tree.nodes if n.type == 'BACKGROUND').inputs[1].default_value = AMBIENT[look]
             for ob in made:

@@ -20,11 +20,19 @@ const px = Number(process.argv[2]) || 1024;
 const [x, y, span] = mark.VIEW.split(' ').map(Number);
 
 try {
-  const file = path.join(work, 'mask.png');
-  await sharp(Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="${mark.VIEW}"><rect x="${x}" y="${y}" width="${span}" height="${span}"/><path d="${mark.BODY}" fill="#fff"/></svg>`,
-  )).png().toFile(file);
-  fs.writeFileSync(path.join(work, 'mark.json'), JSON.stringify({ mask: file, x, y, span, px, eyes: mark.EYES, orange: mark.ORANGE, ink: mark.INK }));
+  const mask = async (name, shape) => {
+    const file = path.join(work, `${name}.png`);
+    await sharp(Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="${mark.VIEW}"><rect x="${x}" y="${y}" width="${span}" height="${span}"/>${shape}</svg>`,
+    )).png().toFile(file);
+    return file;
+  };
+  fs.writeFileSync(path.join(work, 'mark.json'), JSON.stringify({
+    x, y, span, px, orange: mark.ORANGE, ink: mark.INK, lit: mark.LIT,
+    body: await mask('body', `<path d="${mark.BODY}" fill="#fff"/>`),
+    screen: await mask('screen', `<path d="${mark.SCREEN}" fill="#fff"/>`),
+    eyes: await mask('eyes', mark.eyes('#fff')),
+  }));
   await promisify(execFile)(process.env.BLENDER || 'blender', ['-b', '--factory-startup', '--python-exit-code', '1', '-P', path.join(here, 'mark.py'), '--', work], { maxBuffer: 1 << 26 });
   const big = await sharp(path.join(work, 'mark.png')).toColourspace('srgb')
     // Light on plastic greys a strong colour; this brings the brand orange back.

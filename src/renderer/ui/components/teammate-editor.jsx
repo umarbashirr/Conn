@@ -36,7 +36,7 @@ import { loadRoutines } from '../shell/routines-store.js';
 import { TeammateBot } from '@/components/teammate-bot';
 import { cn } from '@/lib/utils';
 import {
-  COLORS, INSTRUCTIONS_MAX, MARKS, NAME_MAX, PROPS, PROJECTS_MAX, ROLE_MAX, clip, colorOf, hexOf, markOf, problems, propsOf, toggleProp,
+  COLORS, INSTRUCTIONS_MAX, MARKS, MARK_NAMES, NAME_MAX, PROPS, PROJECTS_MAX, ROLE_MAX, clip, colorOf, hexOf, markOf, problems, propsOf, toggleProp,
 } from '../../../shared/teammate.js';
 import {
   askRemoveTeammate, closeEditor, getTeammatesVersion, subscribeTeammates, teammatesState,
@@ -346,14 +346,14 @@ function EditorDialog({ editing, template }) {
                         type="button"
                         role="radio"
                         aria-checked={!initialsOn && form.mark === m}
-                        aria-label={m}
-                        title={m}
+                        aria-label={MARK_NAMES[m]}
+                        title={MARK_NAMES[m]}
                         onClick={() => pickMark(m)}
                         className={cn(
-                          'grid h-11 cursor-pointer place-items-center rounded-[10px] border border-line text-fg-2 transition-colors hover:bg-hover hover:text-fg',
+                          'grid h-12 cursor-pointer place-items-center rounded-[10px] border border-line text-fg-2 transition-colors hover:bg-hover hover:text-fg',
                           !initialsOn && form.mark === m && 'border-switch-on bg-switch-on/10 text-fg',
                         )}>
-                        <TeammateBot mark={m} hex={hexOf(form.color)} size={30} full={false} still />
+                        <TeammateBot mark={m} hex={hexOf(form.color)} size={28} full={false} still className="mt-1.5" />
                       </button>
                     ))}
                   </div>

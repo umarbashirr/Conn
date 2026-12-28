@@ -75,7 +75,7 @@ function Tiles({ list, picked = null, onPick, className, ...rest }) {
               on ? 'border-brand bg-brand/6 ring-2 ring-brand/25' : 'border-line bg-sheet',
             )}>
             {t.mark ? (
-              <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={48} lively={false} className="mb-0.5" />
+              <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={48} lively={false} className="mt-1 mb-0.5" />
             ) : (
               <span className="mb-0.5 grid size-14 place-items-center rounded-[16px] border border-dashed border-line-strong text-fg-3">
                 <PlusIcon className="size-5" />

@@ -1,14 +1,13 @@
-/* A teammate as a little bot: a body in its colour, shaped by its mark (the
-   twelve marks are twelve characters: a bear, a cat, a little screen), two
-   eyes that look about and an antenna, on two small feet. It has no arms: the
-   face, the way the body moves and a few marks around it say everything. It
-   may wear its props (a tie, a beret: shared/teammate.js PROPS), so a team
-   reads as an office. Conn's own design.
+/* A teammate as a little bot: a soft 3D body in its colour, one of twelve
+   characters (its mark: a cat, a ghost, a star), with a dark screen for a face
+   and two lit eyes. The eyes, the way the body moves and a few marks around it
+   say everything. It may wear its props (a tie, a beret: shared/teammate.js
+   PROPS), so a team reads as an office.
 
-   The bodies are soft 3D toys. Their outlines (shared/bot-bodies.js) are filled
-   here with the teammate's colour, and over them lies a picture of the light
-   on that shape, rendered in Blender by scripts/mascots with no colour of its
-   own, so any colour works. The face is drawn live on top, so it can move.
+   The outlines (shared/bot-bodies.js) are filled here with the teammate's
+   colour, and over them lies a picture of the light on that shape, rendered in
+   Blender by scripts/mascots with no colour of its own, so any colour works.
+   The screen and its eyes are drawn live on top, so they can move.
 
    `lively` faces (the Profile, an empty chat, Home's cards, the editor,
    onboarding) live a little: every few seconds, while the window is in
@@ -16,19 +15,18 @@
    step and back, wiggle, twirl) and hop when pointed at. Small faces (the
    list, the chat's header, chat rows) hold still at rest, so a column of
    them never fidgets. What it is doing sets its pose at every size: while it
-   works it sways, eyes up in thought, a thought bubble beside it and its
-   antenna pulsing, which is the whole working signal (no ring round it); a
-   "?" and a hop now and then while it waits on you; a grey droop and a bead
-   of sweat when its last run failed. When a run ends well it cheers once:
-   happy eyes, a jump and confetti. Someone who asked the system for less
-   motion gets a still bot.
+   works it sways, eyes up in thought and a thought bubble beside it, which is
+   the whole working signal (no ring round it); a "?" and a hop now and then
+   while it waits on you; a grey droop, sad eyes and a bead of sweat when its
+   last run failed. When a run ends well it cheers once: happy eyes, a jump
+   and confetti. Someone who asked the system for less motion gets a still bot.
 
    The moves are CSS (index.css, .tm-bot): this only says which one is on, in
    data-move, and clears it when the move is done. */
 import { useCallback, useEffect, useId, useRef } from 'react';
 
 import { cn } from '@/lib/utils';
-import { BODIES, RENDER, WORN, partsOf } from '../../../shared/bot-bodies.js';
+import { BODIES, EYES, HATS, LIT, NECK, RENDER, SCREEN, TONES, WORN, placeOf } from '../../../shared/bot-bodies.js';
 
 // The light on each body and worn thing, by name. Asked for up front, so a
 // bot's first frame is not a flat one.
@@ -39,26 +37,31 @@ const Light = ({ of }) => <image href={LIGHT[of]} x={RENDER.x} y={RENDER.y} widt
 
 export const BOT_MARKS = Object.keys(BODIES).filter((m) => m !== 'guide');
 
-const MOUTHS = {
-  idle: 'M28 42.5q4 3.6 8 0',
-  working: 'M29.8 42.8q2.6 1.7 4.8-.5',
-  waiting: 'M30.4 42.6a1.6 1.9 0 1 0 3.2 0a1.6 1.9 0 1 0-3.2 0',
-  failed: 'M28.5 45q3.5-3 7 0',
-};
+/* The teammate's colour in each of its tones, as CSS: the guide's is the
+   theme's own, known only as a variable. */
+const TONE = Object.fromEntries(Object.entries(TONES).map(([name, { pow, with: other, keep = 1 }]) => {
+  const own = pow === 1 ? 'var(--c)' : `color(from var(--c) srgb pow(r, ${pow}) pow(g, ${pow}) pow(b, ${pow}))`;
+  return [name, other ? `color-mix(in srgb, ${own} ${keep * 100}%, ${other})` : own];
+}));
 
-// One worn thing: its parts in their colours, then the light on them.
-function Worn({ id, className }) {
+// Things drawn over the body, `skin` where they have no colour of their own,
+// then the light on them.
+function Pieces({ of, list, skin }) {
   return (
-    <g className={cn('tm-bot-prop', className)}>
-      {WORN[id].map((p, i) => (
-        <path key={i} d={p.d} className={p.cls} fill={p.stroke ? 'none' : p.fill} stroke={p.stroke} strokeWidth={p.width} strokeLinecap="round" />
-      ))}
-      <Light of={id} />
-    </g>
+    <>
+      {list.map((p, i) => (p.stroke
+        ? <path key={i} d={p.d} fill="none" stroke={TONE[p.stroke] || p.stroke} strokeWidth={p.width} strokeLinecap="round" />
+        : <path key={i} d={p.d} fill={p.fill || TONE[p.tone] || skin} />))}
+      <Light of={of} />
+    </>
   );
 }
-// A head prop stands in for the antenna.
-const HEAD = new Set(['headset', 'beret', 'hardhat', 'cap', 'crown']);
+const Eyes = ({ look, className }) => (
+  <g className={className} strokeLinecap="round" strokeLinejoin="round">
+    {EYES[look].map((e, i) => <path key={i} d={e.d} fill={e.width ? 'none' : LIT} stroke={e.width ? LIT : undefined} strokeWidth={e.width} />)}
+  </g>
+);
+const MOODS = new Set(['idle', 'working', 'waiting', 'failed']);
 const CONFETTI = ['#f2555a', '#f2b33d', '#34c779', '#4f8cff', '#f0629c', '#9b7bff', '#22b8b0', '#f2b33d'];
 
 // How long each move runs, in ms: the CSS animations' lengths.
@@ -77,9 +80,9 @@ const awake = () => document.visibilityState === 'visible' && document.hasFocus(
 
 /**
  * `mark` picks the body and `hex` fills it. `props` is what it wears. `size`
- * is the square its body fills, in px. `full` draws the antenna, props, mouth,
- * cheeks and the marks round it (on by default; the editor's mark pickers
- * turn it off to show the body alone); `lively` lets it hop and drift (on by
+ * is the square its body fills, in px. `full` draws its props and the marks
+ * round it (on by default; the editor's mark pickers turn it off to show the
+ * character alone); `lively` lets it hop and drift (on by
  * default from 56px); `still` stops it moving at all (the editor's pickers).
  * `cue` plays one move when it changes: "hop", or "hop:3" to play the same
  * move again for a new reason.
@@ -90,12 +93,11 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
   const timer = useRef(0);
   const shape = BODIES[mark] ? mark : 'ring';
   const body = BODIES[shape];
-  const parts = partsOf(body);
   const showFull = full ?? true;
   const isLively = !still && (lively ?? size >= 56);
-  const mood = MOUTHS[state] ? state : 'idle';
-  const worn = showFull && Array.isArray(props) ? props.filter((p) => p !== 'bulb' && WORN[p]) : [];
-  const hat = worn.some((p) => HEAD.has(p));
+  const mood = MOODS.has(state) ? state : 'idle';
+  const worn = showFull && Array.isArray(props) ? props.filter((p) => WORN[p]) : [];
+  const hat = worn.some((p) => HATS.has(p));
 
   // A cheer cuts into whatever idle move is on; any other move waits its turn.
   const play = useCallback((move) => {
@@ -142,12 +144,19 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
   }, [state, isLively, still, play]);
 
   // The body fills the tile, as a face does in a messenger list, so a 36px
-  // face reads as 36px. The antenna, hats, shadow and the marks round it draw
-  // past the box (the svg does not clip), which is why rows that hold a face
-  // leave it room above and beside.
-  const view = showFull ? '0 1 64 64' : '0 0 64 64';
-  const eye = showFull ? { rx: 6.2, ry: 7.2, r: 4.2, y: 30 } : { rx: 6.8, ry: 7.9, r: 4.6, y: 30 };
-  const lean = body.rot ? `rotate(${body.rot} 32 34)` : undefined;
+  // face reads as 36px. Ears, halos, hats, the shadow and the marks round it
+  // draw past the box (the svg does not clip), which is why rows that hold a
+  // face leave it room above and beside.
+  const skin = `url(#s${id})`;
+  const { face } = body;
+  // Awake while it works or asks, whatever its eyes do at rest.
+  const eyes = mood === 'failed' ? 'sad' : mood === 'idle' ? face.eyes || 'open' : 'open';
+  const wear = (p) => <g key={p} transform={placeOf(body, p)}><Pieces of={p} list={WORN[p]} skin={skin} /></g>;
+  const top = body.top && !hat && (
+    <g className={body.over ? undefined : 'tm-bot-top'} style={{ transformOrigin: `${body.hat.x}px ${body.hat.y}px` }}>
+      <Pieces of={`${shape}-top`} list={body.top} skin={skin} />
+    </g>
+  );
 
   return (
     <span
@@ -160,21 +169,18 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
       onPointerEnter={isLively ? () => play('hop') : undefined}
       className={cn('tm-bot relative inline-block shrink-0', className)}
       style={{ width: size, height: size, '--c': hex }}>
-      <svg viewBox={view} width={size} height={size} overflow="visible" className="block">
+      <svg viewBox="0 1 64 64" width={size} height={size} overflow="visible" className="block">
         <defs>
-          <clipPath id={`b${id}`}>{parts.map((d, i) => <path key={i} d={d} transform={lean} />)}</clipPath>
-          <radialGradient id={`w${id}`} cx=".4" cy=".3" r=".8">
-            <stop offset=".5" stopColor="#fff" />
-            <stop offset="1" stopColor="#c3c8d8" />
-          </radialGradient>
-          <radialGradient id={`p${id}`} cx=".5" cy=".85" r=".8">
-            <stop offset="0" stopColor="#4c4c5e" />
-            <stop offset=".7" stopColor="#15151b" />
-          </radialGradient>
+          <clipPath id={`b${id}`}>{body.parts.map((p, i) => <path key={i} d={p.d} />)}</clipPath>
+          <linearGradient id={`s${id}`} gradientUnits="userSpaceOnUse" x1="24" y1="0" x2="36" y2="62">
+            <stop offset="0" stopColor={TONE.high} />
+            <stop offset=".55" stopColor="var(--c)" />
+            <stop offset="1" stopColor={TONE.base} />
+          </linearGradient>
         </defs>
         {/* Only a face that hops gets a shadow: under a still face in a list
             it reads as a stray line below the tile. */}
-        {showFull && isLively && <ellipse className="tm-bot-shadow" cx="32" cy="65.5" rx="19" ry="2.4" />}
+        {showFull && isLively && <ellipse className="tm-bot-shadow" cx="32" cy={body.floats ? 67 : 65.5} rx="19" ry="2.4" />}
         {showFull && (
           <g className="tm-bot-confetti">
             {CONFETTI.map((c, i) => (
@@ -185,45 +191,23 @@ export function TeammateBot({ mark, hex, props, size = 32, state = 'idle', full,
         <g className="tm-bot-walk">
           <g className="tm-bot-hop">
             <g className="tm-bot-tilt">
-              {showFull && !hat && (
-                <g className="tm-bot-antenna">
-                  <path d={`M32 ${body.top + 4}V-4`} />
-                  <Worn id="bulb" />
+              {!body.over && top}
+              {body.parts.map((p, i) => <path key={i} d={p.d} fill={TONE[p.tone] || skin} />)}
+              <g clipPath={`url(#b${id})`}><Light of={shape} /></g>
+              {worn.filter((p) => NECK.has(p)).map(wear)}
+              <g transform={`translate(${face.x} ${face.y}) rotate(${face.rot}) scale(${face.k ?? 1})`}>
+                <g className="tm-bot-face">
+                  <path className="tm-bot-rim" d={SCREEN} transform="scale(1.05 1.07)" />
+                  <path className="tm-bot-screen" d={SCREEN} />
+                  <g className="tm-bot-gaze">
+                    <Eyes look={eyes} className="tm-bot-eyes" />
+                    {showFull && <Eyes look="happy" className="tm-bot-happy" />}
+                  </g>
                 </g>
-              )}
-              <g className="tm-bot-body">
-                {parts.map((d, i) => <path key={i} d={d} transform={lean} fill="var(--c)" />)}
-                <g clipPath={`url(#b${id})`}><Light of={shape} /></g>
               </g>
-              <g className="tm-bot-face">
-                <g className="tm-bot-eyes">
-                  {[24, 40].map((x) => (
-                    <g key={x} transform={`translate(${x} ${eye.y})`}>
-                      <ellipse rx={eye.rx} ry={eye.ry} fill={`url(#w${id})`} />
-                      <g className="tm-bot-pupil">
-                        <circle r={eye.r} fill={`url(#p${id})`} />
-                        <circle cx={eye.r * 0.36} cy={-eye.r * 0.46} r={eye.r * 0.35} fill="#fff" />
-                        <circle cx={-eye.r * 0.38} cy={eye.r * 0.45} r={eye.r * 0.16} fill="#fff" fillOpacity=".7" />
-                      </g>
-                      {/* Heavy lids when its last run failed. */}
-                      {showFull && <path className="tm-bot-lid" d="M-7.2 -3.6L7.2 -5.6V-9H-7.2Z" />}
-                    </g>
-                  ))}
-                </g>
-                {showFull && (
-                  <>
-                    <path className="tm-bot-happy" d="M19.5 31q4.5-5.5 9 0M35.5 31q4.5-5.5 9 0" />
-                    <ellipse cx="15.5" cy="40" rx="3.6" ry="2.2" className="tm-bot-cheek" />
-                    <ellipse cx="48.5" cy="40" rx="3.6" ry="2.2" className="tm-bot-cheek" />
-                    <path d={MOUTHS[mood]} className={cn('tm-bot-mouth', mood === 'waiting' && 'tm-bot-mouth-o')} />
-                    <path className="tm-bot-grin" d="M26 40.5q6 8 12 0Z" />
-                    {worn.map((p) => (
-                      // A hat sits lower on a body whose crown is lower.
-                      <g key={p} transform={HEAD.has(p) && p !== 'headset' && body.top > 8 ? `translate(0 ${body.top - 8})` : undefined}><Worn id={p} /></g>
-                    ))}
-                  </>
-                )}
-              </g>
+              {body.over && top}
+              {body.holds && <Pieces of={`${shape}-holds`} list={body.holds} skin={skin} />}
+              {worn.filter((p) => !NECK.has(p)).map(wear)}
             </g>
           </g>
         </g>

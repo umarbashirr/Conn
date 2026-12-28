@@ -21,19 +21,17 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'conn-setup-check-'));
 
 const WINDOW = path.join(ROOT, 'setup', 'linux', 'conn-setup.py');
 const XAML = path.join(ROOT, 'setup', 'windows', 'Window.xaml');
-const PROGRAM = path.join(ROOT, 'setup', 'windows', 'Program.cs');
 const INSTALL = path.join(ROOT, 'install.sh');
 const DRIVE = path.join(ROOT, 'scripts', 'fixtures', 'setup-window-drive.py');
 const SITE = path.join(ROOT, 'site', 'download.js');
 
 function sameMark() {
   const mark = require(path.join(ROOT, 'src', 'shared', 'conn-mark.js'));
-  const [py, xaml, cs] = [WINDOW, XAML, PROGRAM].map(read);
-  for (const part of ['BODY', 'ANTENNA', 'SMILE', 'ORANGE', 'INK']) {
+  const [py, xaml] = [WINDOW, XAML].map(read);
+  for (const part of ['BODY', 'ANTENNA', 'SCREEN', 'HAPPY', 'SAD', 'ORANGE', 'DEEP', 'INK', 'LIT']) {
     assert.ok(py.includes(`'${mark[part]}'`), `the Linux window's ${part} is not conn-mark.js's`);
     assert.ok(xaml.includes(`"${mark[part]}"`), `the Windows window's ${part} is not conn-mark.js's`);
   }
-  assert.ok(cs.includes(`"${mark.SMILE}"`), 'the Windows window goes back to another smile');
   pass('both windows draw the same bot as the app');
 }
 

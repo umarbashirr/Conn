@@ -17,7 +17,7 @@ import { SETUP_POPUP } from './setup-scale';
 import { StepHead } from './onboarding-steps';
 import { getTeammatesVersion, loadTeammates, subscribeTeammates, teammateById, teammatesState } from '../../shell/teammates-store.js';
 import { onProject, project, shortPath } from '../../../project.js';
-import { COLORS, MARKS, colorOf, hexOf, markOf, problems } from '../../../../shared/teammate.js';
+import { COLORS, MARKS, MARK_NAMES, colorOf, hexOf, markOf, problems } from '../../../../shared/teammate.js';
 import { freeName } from '../../../../shared/teammate-templates.js';
 
 const OWN = '__own';
@@ -200,14 +200,15 @@ export function TeammateStep({ settings, set, guide, Footer }) {
                   type="button"
                   role="radio"
                   aria-checked={form.mark === m}
-                  aria-label={m}
+                  aria-label={MARK_NAMES[m]}
+                  title={MARK_NAMES[m]}
                   data-mark-choice={m}
                   onClick={() => put('mark')(m)}
                   className={cn(
                     'grid aspect-square place-items-center rounded-[8px] border transition-colors hover:bg-hover/50',
                     form.mark === m ? 'border-brand bg-brand/8' : 'border-line',
                   )}>
-                  <TeammateBot mark={m} hex={hexOf(form.color)} size={26} full={false} still />
+                  <TeammateBot mark={m} hex={hexOf(form.color)} size={23} full={false} still className="mt-1.5" />
                 </button>
               ))}
             </div>

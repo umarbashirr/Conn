@@ -43,5 +43,5 @@ try {
 } finally {
   server.close();
   await new Promise((r) => { chrome.on('exit', r); chrome.kill(); });
-  await rm(home, { recursive: true, force: true });
+  await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

@@ -2,11 +2,12 @@
 
 Run by models.mjs: blender -b --factory-startup -P models.py -- <work dir> <jobs file>
 
-Each part is inflated as scripts/mascots/render.py does, given a back, fused
-with the rest into one skin and thinned out. Normals are taken from the full
-model, so a light mesh still shades like a smooth toy. Feet are left out: the
-site draws and walks them itself. Writes <id>.bin (positions, normals, indices)
-and <id>.json (counts, and how far the face stands out where features sit).
+Each part is inflated as scripts/mascots/render.py does and given a back. Parts
+of one colour are fused into one skin and thinned out, and the screen is a skin
+laid over the head it sits on. Normals are taken from the full model, so a light
+mesh still shades like a smooth toy. Feet are left out: the site draws and walks
+them itself. Writes <id>.bin (positions, normals, indices of each mesh) and
+<id>.json (where each is, and how far the face stands out where features sit).
 """
 import json
 import os
@@ -20,7 +21,9 @@ from mathutils.kdtree import KDTree
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mascots'))
 from render import OFF, SPAN, WORK, inflate, read_mask  # noqa: E402
 
-TRIS = 2400
+# How many triangles each colour of a bot may have.
+TRIS = {'skin': 2200, 'screen': 520}
+MORE = 380
 
 
 def shell(mask, depth, back, z):
@@ -61,17 +64,24 @@ def modify(ob, kind, **set_):
     bpy.ops.object.modifier_apply(modifier=m.name)
 
 
-for old in list(bpy.data.objects):
-    bpy.data.objects.remove(old, do_unlink=True)
+def over(z, inside):
+    """An open skin over these cells, at the height given for each."""
+    n = z.shape[0]
+    ys, xs = np.nonzero(inside)
+    idx = -np.ones((n, n), dtype=np.int64)
+    idx[ys, xs] = np.arange(len(ys))
+    cell = SPAN / n
+    co = np.stack([(xs + .5) * cell - SPAN / 2, (ys + .5) * cell - SPAN / 2, z[ys, xs]], 1)
+    q = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1).reshape(-1, 4)
+    me = bpy.data.meshes.new('over')
+    me.from_pydata(co.tolist(), [], q[(q >= 0).all(1)].tolist())
+    me.update()
+    ob = bpy.data.objects.new('over', me)
+    bpy.context.collection.objects.link(ob)
+    return ob
 
-for job in json.load(open(os.path.join(WORK, sys.argv[sys.argv.index('--') + 2]))):
-    made = []
-    for i, part in enumerate(job['parts']):
-        body = i == len(job['parts']) - 1
-        ob, h = shell(read_mask(part), 0.66 if body else 0.85, 0.85, 0)
-        made.append(ob)
-    n = h.shape[0]
-    at = lambda x, y: float(h[int((SPAN - (y - OFF[1])) / SPAN * n), int((x - OFF[0]) / SPAN * n)])  # noqa: E731
+
+def fuse(made):
     bpy.ops.object.select_all(action='DESELECT')
     for ob in made:
         ob.select_set(True)
@@ -79,7 +89,12 @@ for job in json.load(open(os.path.join(WORK, sys.argv[sys.argv.index('--') + 2])
     bpy.ops.object.join()
     ob = bpy.context.view_layer.objects.active
     modify(ob, 'REMESH', mode='VOXEL', voxel_size=0.8, use_smooth_shade=True)
-    modify(ob, 'SMOOTH', factor=0.6, iterations=6)
+    modify(ob, 'SMOOTH', factor=0.6, iterations=5)
+    return ob
+
+
+def pack(ob, tris):
+    """The thinned mesh as bytes, with the full one's normals."""
     full = ob.data
     tree = KDTree(len(full.vertices))
     for v in full.vertices:
@@ -87,7 +102,7 @@ for job in json.load(open(os.path.join(WORK, sys.argv[sys.argv.index('--') + 2])
     tree.balance()
     normals = [v.normal.copy() for v in full.vertices]
     modify(ob, 'TRIANGULATE')
-    modify(ob, 'DECIMATE', ratio=min(1, TRIS / len(ob.data.polygons)))
+    modify(ob, 'DECIMATE', ratio=min(1, tris / len(ob.data.polygons)))
     me = ob.data
     pos, nor = [], []
     for v in me.vertices:
@@ -100,11 +115,68 @@ for job in json.load(open(os.path.join(WORK, sys.argv[sys.argv.index('--') + 2])
     tri = [tuple(p.vertices) for p in me.polygons]
     p = np.round(np.array(pos) * 400).astype('<i2')
     m = np.round(np.array(nor) * 127).astype('i1')
-    with open(os.path.join(WORK, f"{job['id']}.bin"), 'wb') as f:
-        f.write(p.tobytes() + np.array(tri, dtype='<u2').tobytes() + m.tobytes())
-    json.dump({
-        'v': len(pos), 't': len(tri),
-        'eye': round(at(24, 30), 2), 'mouth': round(at(32, 43), 2), 'neck': round(at(32, 52.5), 2), 'cheek': round(at(15.5, 40), 2),
-    }, open(os.path.join(WORK, f"{job['id']}.json"), 'w'))
+    out = p.tobytes() + np.array(tri, dtype='<u2').tobytes() + m.tobytes()
     bpy.data.objects.remove(ob, do_unlink=True)
-    print('model', job['id'], len(pos), len(tri), flush=True)
+    return out + b'\0' * (-len(out) % 4), len(pos), len(tri)
+
+
+for old in list(bpy.data.objects):
+    bpy.data.objects.remove(old, do_unlink=True)
+
+for job in json.load(open(os.path.join(WORK, sys.argv[sys.argv.index('--') + 2]))):
+    colours, front, body = {}, None, None
+    for part in job['parts']:
+        mask = read_mask(part['mask'])
+        ys, xs = np.nonzero(mask > .5)
+        mid = (int(ys.mean()), int(xs.mean()))
+        if front is None:
+            front, body = np.zeros_like(mask), np.zeros_like(mask)
+        z, depth = {'back': (-2, .85), 'body': (0, .66), 'front': (max(0, front[mid] - 2.5), .85)}[part['at']]
+        if part['over']:  # the inside of an ear, laid in the ear
+            z, depth = max(0, front[mid] - 1.2), .45
+        ob, h = shell(mask, depth, .85, z)
+        colours.setdefault(part['paint'], []).append(ob)
+        top = np.where(h > 0, h + z, 0)
+        front = np.maximum(front, top)
+        if part['at'] == 'body':
+            body = np.maximum(body, top)
+    for part in job['grows']:
+        ob, _ = shell(read_mask(part['mask']), .8, .8, part['lift'])
+        colours.setdefault(part['paint'], []).append(ob)
+    made = [(paint, fuse(obs)) for paint, obs in colours.items()]
+
+    # The screen lies on the head, its rim tucked in.
+    inside = read_mask(job['screen']) > .5
+    p = np.pad(inside, 1)
+    rim = inside & ~(p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:])
+    z = body.copy()
+    for _ in range(4):  # smooth, but never under the head
+        for _ in range(16):
+            z[1:-1, 1:-1] = (z[:-2, 1:-1] + z[2:, 1:-1] + z[1:-1, :-2] + z[1:-1, 2:]) / 4
+        z = np.maximum(z, body - .1)
+    glass = z + .7
+    screen = over(np.where(rim, z - .2, glass), inside)
+    modify(screen, 'SMOOTH', factor=0.5, iterations=12)
+    made.append(('screen', screen))
+
+    n = body.shape[0]
+    at = lambda grid, x, y: float(grid[int((SPAN - (y - OFF[1])) / SPAN * n), int((x - OFF[0]) / SPAN * n)])  # noqa: E731
+    face, neck = job['face'], job['neck']
+    k, lean = face.get('k', 1), np.radians(face['rot'])
+    eyes = []
+    for side in (-7, 7):
+        x, y = face['x'] + side * k * np.cos(lean), face['y'] + side * k * np.sin(lean)
+        slope = (at(glass, x + 2, y) - at(glass, x - 2, y)) / 4
+        eyes.append([round(x - 32, 2), round(62 - y, 2), round(at(glass, x, y), 2), round(-np.arctan(slope), 3)])
+    meshes, blob = [], b''
+    for paint, ob in made:
+        data, v, t = pack(ob, TRIS.get(paint, MORE))
+        meshes.append({'paint': paint, 'at': len(blob), 'v': v, 't': t})
+        blob += data
+    with open(os.path.join(WORK, f"{job['id']}.bin"), 'wb') as f:
+        f.write(blob)
+    json.dump({
+        'meshes': meshes, 'eyes': eyes, 'eyeZ': round(at(glass, face['x'], face['y']), 2),
+        'mouthZ': round(at(front, face['x'] - 9, face['y'] + 15), 2), 'neckZ': round(at(front, neck['x'], neck['y'] + 3), 2),
+    }, open(os.path.join(WORK, f"{job['id']}.json"), 'w'))
+    print('model', job['id'], len(blob), flush=True)

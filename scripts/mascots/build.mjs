@@ -1,6 +1,6 @@
 /* Renders the bots and what they wear in Blender: node scripts/mascots/build.mjs [name…]
 
-   Each body and worn thing in src/shared/bot-bodies.js becomes one picture in
+   Each body, thing on a head, and worn thing in src/shared/bot-bodies.js becomes one picture in
    src/shared/bots, the light and shine on a soft toy of that shape
    with no colour of its own, so the window and the phone app lay it over a body
    filled with any teammate's colour. Needs `blender` on PATH (or BLENDER=<path>); the app only
@@ -13,12 +13,11 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
-import { BODIES, RENDER, WORN, partsOf } from '../../src/shared/bot-bodies.js';
+import { BODIES, RENDER, WORN } from '../../src/shared/bot-bodies.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, '../../src/shared/bots');
 const only = process.argv.slice(2);
-const marks = [...Object.keys(BODIES), ...Object.keys(WORN)].filter((m) => !only.length || only.includes(m));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'conn-mascots-'));
 fs.mkdirSync(out, { recursive: true });
 
@@ -31,25 +30,32 @@ const mask = (shape, file) => sharp(Buffer.from(
 )).png().toFile(file);
 // A body is drawn a touch fat, so the toy runs past the outline the window
 // clips it to and the edge is never a dark line.
-const bodyPart = (d, rot) => `<path d="${d}" transform="rotate(${rot || 0} 32 34)" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>`;
+const bodyPart = (p) => `<path d="${p.d}" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>`;
 const wornPart = (p) => (p.stroke
   ? `<path d="${p.d}" fill="none" stroke="#fff" stroke-width="${p.width}" stroke-linecap="round"/>`
   : `<path d="${p.d}" fill="#fff"/>`);
+// How far forward a part of the body stands: feet and ears at the back, a near arm in front.
+// On a body that is all head, the arm has more of a bulge to clear.
+const standing = (p, b) => (p.back ? 0 : p.front ? (b.parts.some((o) => !o.back && !o.front && !o.head) ? 12 : 20) : p.head ? 6 : 3) + (p.over ? 1.5 : 0);
+
+// Every picture to make: each body, what it has on its head and holds, and what any can wear.
+const pictures = {};
+for (const [id, b] of Object.entries(BODIES)) {
+  pictures[id] = b.parts.map((p) => ({ shape: bodyPart(p), depth: p.head ? 0.62 : 0.72, z: standing(p, b) }));
+  for (const more of ['top', 'holds']) if (b[more]) pictures[`${id}-${more}`] = b[more].map((p) => ({ shape: wornPart(p), depth: 0.8, z: p.lift || 0 }));
+}
+for (const [id, list] of Object.entries(WORN)) pictures[id] = list.map((p) => ({ shape: wornPart(p), depth: 0.8, z: p.lift || 0 }));
+const marks = Object.keys(pictures).filter((m) => !only.length || only.includes(m.split('-')[0]));
 
 try {
   const jobs = [];
   for (const id of marks) {
-    const b = BODIES[id];
-    // Ears and feet sit behind the body; a worn thing's parts stack up.
-    const list = b
-      ? partsOf(b).map((d, i, all) => ({ shape: bodyPart(d, b.rot), depth: i === all.length - 1 ? 0.62 : 0.8, z: i === all.length - 1 ? 2 : 0 }))
-      : WORN[id].map((p) => ({ shape: wornPart(p), depth: 0.8, z: p.lift || 0 }));
-    const parts = await Promise.all(list.map(async ({ shape, depth, z }, i) => {
+    const parts = await Promise.all(pictures[id].map(async ({ shape, depth, z }, i) => {
       const file = path.join(work, `${id}-${i}.png`);
       await mask(shape, file);
       return { mask: file, depth, z };
     }));
-    jobs.push({ id, parts, eyes: !!b });
+    jobs.push({ id, parts });
   }
   // Four Blenders side by side, four threads each: most of the time goes on
   // steps that use one core, and this leaves the computer usable.

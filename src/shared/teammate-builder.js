@@ -56,18 +56,30 @@ const HUES = {
 
 // Shapes: everyday words for the twelve marks.
 const SHAPES = [
+  // What it is, before how it is built: "a round cat" is a cat.
+  [['cat', 'kitty', 'kitten'], 'chevron'],
+  [['bear', 'teddy', 'panda'], 'ring'],
+  [['bunny', 'rabbit', 'hare'], 'dots'],
+  [['ghost', 'spooky'], 'halfdisc'],
+  [['star', 'starry'], 'sun'],
+  [['heart', 'lovely', 'sweet'], 'cross'],
+  [['angel', 'angelic', 'halo'], 'diamond'],
+  [['plant', 'sprout', 'seedling', 'leaf', 'leafy'], 'wave'],
+  [['laptop', 'computer'], 'stack'],
+  [['robot', 'antenna'], 'bars'],
+  [['floating', 'hovering'], 'arcs'],
+  [['sporty', 'athletic'], 'slash'],
   [['round', 'circle', 'ball'], 'ring'],
   [['dome', 'chunky', 'stocky'], 'halfdisc'],
   [['tall', 'slim', 'skinny', 'capsule'], 'bars'],
-  [['blob', 'soft', 'squishy'], 'dots'],
+  [['blob', 'soft', 'squishy'], 'cross'],
   [['wavy', 'wobbly', 'wonky'], 'wave'],
-  [['shield', 'pointy', 'egg'], 'chevron'],
-  [['plus', 'cross', 'clover'], 'cross'],
+  [['pointy'], 'chevron'],
   [['diamond', 'gem'], 'diamond'],
-  [['wide', 'flat', 'chubby'], 'arcs'],
-  [['leaning', 'tilted', 'slanted'], 'slash'],
-  [['fluffy', 'cloud', 'sunny', 'flower', 'fuzzy'], 'sun'],
-  [['square', 'boxy', 'box', 'block', 'robot'], 'stack'],
+  [['wide', 'flat', 'chubby'], 'slash'],
+  [['fluffy', 'fuzzy'], 'dots'],
+  [['sunny', 'flower'], 'sun'],
+  [['square', 'boxy', 'box', 'block'], 'stack'],
 ];
 
 const has = (text, word) => new RegExp(`(?:^|[^a-z])${word.replace(/ /g, '\\s+')}(?:$|[^a-z])`).test(text);
@@ -139,10 +151,10 @@ function build(input) {
 // Examples for the box, one shown at a time.
 const EXAMPLES = [
   'Nova, a cheerful violet designer with a beret',
-  'Rex, a boxy grey ops engineer in a hard hat',
-  'Pip, a fluffy pink support bot with a headset',
-  'Sage, a round teal researcher with glasses',
-  'Max, the team lead, an amber diamond in a tie',
+  'Rex, a grey robot ops engineer in a hard hat',
+  'Pip, a pink bunny support bot with a headset',
+  'Sage, a teal cat researcher with glasses',
+  'Max, the team lead, an amber star in a tie',
 ];
 
 module.exports = { build, EXAMPLES, SHAPES, ROLES, WEARS };

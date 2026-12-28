@@ -8,7 +8,7 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const { VIEW, EYES, markSvg } = require('../src/shared/conn-mark');
+const { VIEW, SCREEN, eyes, markSvg } = require('../src/shared/conn-mark');
 
 const SKY = ['#a5dcff', '#4fb0ff'];
 const BOT = `data:image/webp;base64,${fs.readFileSync(path.join(__dirname, 'mascots', 'conn-mark.webp')).toString('base64')}`;
@@ -22,16 +22,16 @@ const mark = (scale = 1) =>
 const sky = (rx = 0) => `<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${SKY[0]}"/><stop offset="1" stop-color="${SKY[1]}"/></linearGradient></defs>`
   + `<rect x="${VX}" y="${VY}" width="${VS}" height="${VS}" rx="${rx}" fill="url(#sky)"/>`;
 
-const svg = (size, body) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${VIEW}">${body}</svg>`;
+const svg = (w, h, body) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${VIEW}">${body}</svg>`;
 
 // Themed icons keep only the alpha, so the bot is one solid shape with its
-// eyes cut out.
-const solid = `<mask id="eyes" maskUnits="userSpaceOnUse" x="${VX}" y="${VY}" width="${VS}" height="${VS}">`
+// screen cut out, and its eyes back in it.
+const solid = `<mask id="face" maskUnits="userSpaceOnUse" x="${VX}" y="${VY}" width="${VS}" height="${VS}">`
   + `<rect x="${VX}" y="${VY}" width="${VS}" height="${VS}" fill="#fff"/>`
-  + EYES.map((x) => `<ellipse cx="${x}" cy="29" rx="8" ry="9.4" fill="#000"/>`).join('')
+  + `<path d="${SCREEN}" fill="#000"/>${eyes('#fff')}`
   + `</mask><g transform="translate(${CX} ${CY}) scale(0.55) translate(${-CX} ${-CY})">`
-  + `<g mask="url(#eyes)">${markSvg({ ink: '#000', body: '#000', face: false })}</g></g>`;
+  + `<g mask="url(#face)">${markSvg({ antenna: '#000', body: '#000', face: false })}</g></g>`;
 const ROOT = path.join(__dirname, '..');
 // A rounded tile for the desktop and the tab icon, where the OS does not shape it.
 const tile = `${sky(VS * 0.225)}${mark(0.86)}`;
@@ -48,6 +48,15 @@ const OUT = [
   ['mobile/assets/android-icon-monochrome.png', 432, solid],
   ['mobile/assets/splash-icon.png', 1024, mark(0.6)],
 ];
+
+// The Microsoft Store package's: the tile, with room round it on the big ones.
+const small = (k) => `<svg x="${CX - (VS * k) / 2}" y="${CY - (VS * k) / 2}" width="${VS * k}" height="${VS * k}" viewBox="${VIEW}">${tile}</svg>`;
+const store = (name, size, body = tile) => OUT.push([`build/appx/${name}.png`, size, body]);
+for (const [name, size, body] of [['Square44x44Logo', 44], ['StoreLogo', 50], ['Square150x150Logo', 150, small(0.66)], ['Wide310x150Logo', [310, 150], small(0.66)]]) {
+  store(name, size, body);
+  store(`${name}.scale-200`, Array.isArray(size) ? size.map((n) => n * 2) : size * 2, body);
+}
+for (const size of [16, 24, 32, 48, 256]) for (const form of ['', '_altform-unplated', '_altform-lightunplated']) store(`Square44x44Logo.targetsize-${size}${form}`, size);
 
 // The installer window's .exe icon. An .ico is a list of pictures by size, and
 // Windows takes PNGs in it.
@@ -76,14 +85,15 @@ const only = process.argv.slice(2).filter((a) => !a.startsWith('-') && !a.endsWi
 const wanted = (rel) => !only.length || only.includes(rel);
 
 async function render(win, size, body) {
-  win.setContentSize(size, size);
+  const [w, h] = Array.isArray(size) ? size : [size, size];
+  win.setContentSize(w, h);
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
-    `<html><body style="margin:0;background:transparent;overflow:hidden">${svg(size, body)}</body></html>`,
+    `<html><body style="margin:0;background:transparent;overflow:hidden">${svg(w, h, body)}</body></html>`,
   ));
   await new Promise((r) => setTimeout(r, 300));
-  const img = await win.webContents.capturePage({ x: 0, y: 0, width: size, height: size });
+  const img = await win.webContents.capturePage({ x: 0, y: 0, width: w, height: h });
   // A HiDPI display captures at its scale; the files want exact pixels.
-  return img.getSize().width === size ? img : img.resize({ width: size, height: size, quality: 'best' });
+  return img.getSize().width === w ? img : img.resize({ width: w, height: h, quality: 'best' });
 }
 
 app.disableHardwareAcceleration();

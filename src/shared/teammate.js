@@ -8,7 +8,7 @@
    before anything is sent and main can still refuse a hand-edited file. */
 
 /* A teammate's face is a little bot in one of twelve colours whose body is one
-   of twelve marks, or a tile carrying its initials: shape times colour is who
+   of twelve characters (its mark), or a tile carrying its initials: shape times colour is who
    it is. The hexes are the redesign's (docs/plans/redesign), shared with the
    renderer, which draws the bots. The colour also tints the teammate's own chat.
 
@@ -39,11 +39,17 @@ const OLD_COLORS = { rose: 'red', emerald: 'green', cyan: 'teal', fuchsia: 'pink
 const hexOf = (id) => (COLORS.find((c) => c.id === id) || COLORS[0]).hex;
 
 const MARKS = ['ring', 'halfdisc', 'bars', 'dots', 'wave', 'chevron', 'cross', 'diamond', 'arcs', 'slash', 'sun', 'stack'];
+/* What each looks like, for the pickers. The ids are the shapes they had first
+   and stay as they are, because saved teammates carry them. */
+const MARK_NAMES = {
+  ring: 'Bear', halfdisc: 'Ghost', bars: 'Robot', dots: 'Bunny', wave: 'Seedling', chevron: 'Cat',
+  cross: 'Heart', diamond: 'Angel', arcs: 'Listener', slash: 'Player', sun: 'Star', stack: 'Coder',
+};
 const MARK_IDS = new Set([...MARKS, 'initials']);
 
 /* What a bot wears, so a team reads as an office: the lead in a tie, the
-   designer in a beret. Worn things only, one on each part of it: the bot has
-   no hands to hold anything. The renderer draws them (teammate-bot.jsx). */
+   designer in a beret. Worn things only, one on each part of it. A hat stands
+   in for what the bot has on its head. The renderer draws them (teammate-bot.jsx). */
 const PROPS = [
   { id: 'tie', name: 'Tie', slot: 'neck' },
   { id: 'bowtie', name: 'Bow tie', slot: 'neck' },
@@ -296,7 +302,7 @@ module.exports = {
   BACKUPS_MAX, normalizeModels, sameModel,
   PROJECTS_MAX, normalizeProjects, projectName, folderName,
   PROPS, propsOf, toggleProp,
-  COLORS, MARKS, hexOf, colorOf, markOf, NAME_MAX, ROLE_MAX, INSTRUCTIONS_MAX, ID, AGENTS, isAbsolute, initials, problems, normalize, clip,
+  COLORS, MARKS, MARK_NAMES, hexOf, colorOf, markOf, NAME_MAX, ROLE_MAX, INSTRUCTIONS_MAX, ID, AGENTS, isAbsolute, initials, problems, normalize, clip,
   NATIVE_INSTRUCTIONS, takesInstructions, withInstructions, splitInstructions,
   INSTRUCTIONS_OPEN: OPEN, INSTRUCTIONS_CLOSE: CLOSE, escapeClose, unescapeClose,
 };

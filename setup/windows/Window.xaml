@@ -136,24 +136,22 @@
         <Viewbox.RenderTransform><TranslateTransform x:Name="BotMove" /></Viewbox.RenderTransform>
         <Canvas Width="74" Height="74">
           <Canvas Canvas.Left="5" Canvas.Top="11">
-            <Path Data="M32 9V-3" Stroke="#15140f" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            <Path Data="M32 9V-3" Stroke="#e0440c" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
             <Ellipse Canvas.Left="26" Canvas.Top="-10.6" Width="12" Height="12" Fill="#ff5a1f" RenderTransformOrigin=".5,.5">
               <Ellipse.RenderTransform><ScaleTransform x:Name="Light" /></Ellipse.RenderTransform>
             </Ellipse>
             <Path Data="M21 7h22c11.5 0 19 7.5 19 19v11c0 8-3.8 14-10 17 .6 3.4 2.4 6 5.4 7.8-6.6.7-12.4-1.6-16-5.8H21C9.5 56 2 48.5 2 37V26C2 14.5 9.5 7 21 7Z" Fill="#ff5a1f" />
-            <Canvas>
-              <Canvas.RenderTransform><ScaleTransform x:Name="Lids" CenterY="29" /></Canvas.RenderTransform>
-              <Ellipse Canvas.Left="13.5" Canvas.Top="19.6" Width="16" Height="18.8" Fill="White" />
-              <Ellipse Canvas.Left="34.5" Canvas.Top="19.6" Width="16" Height="18.8" Fill="White" />
-              <Canvas>
-                <Canvas.RenderTransform><TranslateTransform x:Name="Look" /></Canvas.RenderTransform>
-                <Ellipse Canvas.Left="17" Canvas.Top="24.6" Width="10.8" Height="10.8" Fill="#15140f" />
-                <Ellipse Canvas.Left="38" Canvas.Top="24.6" Width="10.8" Height="10.8" Fill="#15140f" />
-                <Ellipse Canvas.Left="22.5" Canvas.Top="25.5" Width="3.8" Height="3.8" Fill="White" />
-                <Ellipse Canvas.Left="43.5" Canvas.Top="25.5" Width="3.8" Height="3.8" Fill="White" />
-              </Canvas>
+            <Path Data="M32 14.8c15 0 22 4.8 22 15s-7 15-22 15-22-4.8-22-15 7-15 22-15Z" Fill="#0a0d1c" />
+            <Canvas x:Name="Eyes">
+              <Canvas.RenderTransform>
+                <TransformGroup><ScaleTransform x:Name="Lids" CenterY="30" /><TranslateTransform x:Name="Look" /></TransformGroup>
+              </Canvas.RenderTransform>
+              <Rectangle Canvas.Left="19.8" Canvas.Top="23.8" Width="6.8" Height="12.4" RadiusX="3.4" RadiusY="3.4" Fill="#cdeeff" />
+              <Rectangle Canvas.Left="37.4" Canvas.Top="23.8" Width="6.8" Height="12.4" RadiusX="3.4" RadiusY="3.4" Fill="#cdeeff" />
             </Canvas>
-            <Path x:Name="Mouth" Data="M27 44q5 4.6 10 0" Stroke="#15140f" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            <!-- The eyes when it is done and when it failed: one shows, in place of those above. -->
+            <Path x:Name="Happy" Data="M18.7 32.8a4.5 5.2 0 0 1 9 0M36.3 32.8a4.5 5.2 0 0 1 9 0" Visibility="Collapsed" Stroke="#cdeeff" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            <Path x:Name="Sad" Data="M18.9 33.2L26.4 29.5M45.1 33.2L37.6 29.5" Visibility="Collapsed" Stroke="#cdeeff" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
           </Canvas>
         </Canvas>
       </Viewbox>

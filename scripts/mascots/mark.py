@@ -5,11 +5,11 @@ The outline comes from src/shared/conn-mark.js, so the 3D logo and the flat one
 have the same shape. Units are the mark's own, y pointing down in it.
 """
 import json
-import math
 import os
 import sys
 
 import bpy
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -30,7 +30,7 @@ def at(x, y):
     return x - X0 - SPAN / 2, SPAN / 2 - (y - Y0)
 
 
-def plastic(name, colour, rough=.36, coat=.35, glow=0, gloss=.5):
+def plastic(name, colour, rough, coat, glow=0, gloss=.5):
     m = bpy.data.materials.new(name)
     nt = m.node_tree
     nt.nodes.clear()
@@ -48,29 +48,32 @@ def plastic(name, colour, rough=.36, coat=.35, glow=0, gloss=.5):
     return m
 
 
-def ball(x, y, z, sx, sy, sz, mat, lean=0):
-    gx, gy = at(x, y)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=48, location=(gx, gy, z), rotation=(0, 0, lean))
-    ob = bpy.context.object
-    ob.scale = (sx, sy, sz)
-    bpy.ops.object.shade_smooth()
-    ob.data.materials.append(mat)
-    return ob
+def soften(m, r):
+    """The mask with a soft edge, r cells wide each way."""
+    for axis in (0, 1):
+        c = np.cumsum(np.pad(m, [(r + 1, r) if a == axis else (0, 0) for a in (0, 1)], mode='edge'), axis=axis)
+        n = m.shape[axis]
+        m = (np.take(c, range(2 * r + 1, 2 * r + 1 + n), axis) - np.take(c, range(n), axis)) / (2 * r + 1)
+    return m
 
 
-def tube(points, r, mat):
-    c = bpy.data.curves.new('tube', 'CURVE')
-    c.dimensions, c.bevel_depth, c.bevel_resolution, c.use_fill_caps = '3D', r, 12, True
-    s = c.splines.new('POLY')
-    s.points.add(len(points) - 1)
-    for p, (x, y, z) in zip(s.points, points):
-        gx, gy = at(x, y)
-        p.co = (gx, gy, z, 1)
-    ob = bpy.data.objects.new('tube', c)
+def sheet(name, inside, z, mat):
+    """A skin over these cells, at the height given for each."""
+    n = z.shape[0]
+    ys, xs = np.nonzero(inside)
+    idx = -np.ones((n, n), dtype=np.int64)
+    idx[ys, xs] = np.arange(len(ys))
+    cell = SPAN / n
+    co = np.stack([(xs + .5) * cell - SPAN / 2, (ys + .5) * cell - SPAN / 2, z[ys, xs]], 1)
+    q = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1).reshape(-1, 4)
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(co.tolist(), [], q[(q >= 0).all(1)].tolist())
+    me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), dtype=bool))
+    me.update()
+    ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
-    c.materials.append(mat)
-    for x, y, z in (points[0], points[-1]):
-        ball(x, y, z, r, r, r, mat)
+    me.materials.append(mat)
+    return ob
 
 
 R.stage()
@@ -84,42 +87,34 @@ s.world.cycles_visibility.glossy = False
 s.camera.data.ortho_scale = SPAN
 
 orange = plastic('orange', job['orange'], .34, .16, .42, .16)
-cheek = plastic('cheek', '#ff2350', .5, 0, .35, .1)
-white = plastic('white', '#ffffff', .18, .6, .12)
-ink = plastic('ink', job['ink'], .12, .8)
-glint = plastic('glint', '#ffffff', .3, 0, 1.0)
+ink = plastic('ink', job['ink'], .16, .7)
+lit = plastic('lit', job['lit'], .5, 0, .25, 0)
 
-body, h, _ = R.toy('body', R.read_mask(job['mask']), .72, 0)
-sub = body.modifiers.new('soft', 'SMOOTH')
-sub.factor, sub.iterations = .5, 6
-body.data.materials.append(orange)
-n = h.shape[0]
+h, inside = R.inflate(R.read_mask(job['body']))
+top = h.max()
+h = top * .72 * (1 - (1 - h / top) ** 1.7) ** .8
+screen, eyes = R.read_mask(job['screen']), R.read_mask(job['eyes'])
+# The screen sits in a soft hollow, and the eyes stand a little off it.
+body = sheet('body', inside, h - 2.6 * soften(screen, 9), orange)
+soft = body.modifiers.new('soft', 'SMOOTH')
+soft.factor, soft.iterations = .5, 6
+glass = h - 2.2 + 1.2 * soften(screen, 26)
+sheet('screen', screen > .5, glass, ink)
+sheet('eyes', eyes > .5, glass + .5 + .8 * soften(eyes, 7), lit)
 
-
-def front(x, y):
-    """How far the face stands out at this point."""
-    gx, gy = at(x, y)
-    return float(h[int((gy + SPAN / 2) / SPAN * n), int((gx + SPAN / 2) / SPAN * n)])
-
-
-tube([(32, 14, 5), (32, -3, 5)], 2.7, orange)
-ball(32, -4.6, 5.5, 6, 6, 6, orange)
-for x in job['eyes']:
-    z = front(x, 29)
-    ball(x, 29, z, 8, 9.4, 3.8, white)
-    ball(x + .9, 30, z + 2.6, 5.3, 5.8, 2.1, ink)
-    ball(x + 3, 27.2, z + 4.7, 1.9, 1.9, .5, glint)
-    ball(x - .9, 32.6, z + 4.6, .9, .9, .3, glint)
-    side = -1 if x < 32 else 1
-    cx = x + side * 5.5
-    ball(cx, 42.2, front(cx, 42.2) - .3, 4, 2.7, 1.1, cheek)
-smile = []
-for i in range(25):
-    t = i / 24
-    x = 27 + 10 * t
-    y = 44 + 4.6 * 2 * t * (1 - t)
-    smile.append((x, y, front(x, y) + .1))
-tube(smile, 1.5, ink)
+# The antenna.
+c = bpy.data.curves.new('stem', 'CURVE')
+c.dimensions, c.bevel_depth, c.bevel_resolution = '3D', 2.7, 12
+line = c.splines.new('POLY')
+line.points.add(1)
+for p, y in zip(line.points, (14, -3)):
+    p.co = (*at(32, y), 5, 1)
+stem = bpy.data.objects.new('stem', c)
+bpy.context.collection.objects.link(stem)
+c.materials.append(orange)
+bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=48, radius=6, location=(*at(32, -4.6), 5.5))
+bpy.ops.object.shade_smooth()
+bpy.context.object.data.materials.append(orange)
 
 s.render.filepath = os.path.join(R.WORK, 'mark.png')
 bpy.ops.render.render(write_still=True)
