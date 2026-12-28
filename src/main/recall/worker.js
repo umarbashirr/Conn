@@ -28,6 +28,7 @@ const X = require('../../shared/recall-text');
 const IDLE_MS = 5 * 60 * 1000;
 const BATCH = 16;
 
+require('../system-ca').trustSystem();
 const { MODELS } = require('./models');
 const fetchPinned = require('../model-pins').pinned(fetch);
 

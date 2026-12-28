@@ -150,6 +150,8 @@ function createBackground({
      while the switch is on so a moved AppImage keeps working. */
   function syncLogin() {
     const want = !!prefs().background && !!prefs().openAtLogin;
+    // Windows keeps this switch for a Store app itself (setup/store).
+    if (process.windowsStore) return;
     try {
       if (process.platform === 'win32' || process.platform === 'darwin') {
         app.setLoginItemSettings({ openAtLogin: want, args: ['--background'] });

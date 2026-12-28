@@ -13,7 +13,7 @@
 
 const crypto = require('crypto');
 const { WebSocket } = require('ws');
-const { FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, MAX_ROOMS, CLOSE, roomOf, same, sendable, firstFrame } = require('./wire');
+const { FIRST_FRAME_MS, ACCEPT_MS, PHONES_PER_ROOM, MAX_ROOMS, HOOK_MS, HOOKS_AT_ONCE, hookFrame, CLOSE, roomOf, same, sendable, firstFrame } = require('./wire');
 
 const BEAT_MS = 30_000;
 const FULL_BYTES = 4_000_000;
@@ -75,7 +75,7 @@ function createRelay({ key = '', maxRooms = MAX_ROOMS } = {}) {
       // A computer that slept comes back before its old socket is known dead.
       if (room) shut(room.host, CLOSE.replaced);
       else {
-        room = { host: null, waiting: new Map(), linked: 0 };
+        room = { host: null, waiting: new Map(), hooks: new Map(), linked: 0 };
         rooms.set(id, room);
       }
       room.host = socket;
@@ -83,6 +83,12 @@ function createRelay({ key = '', maxRooms = MAX_ROOMS } = {}) {
         if (room.host !== socket) return;
         rooms.delete(id);
         for (const wait of room.waiting.values()) wait.drop();
+        for (const answer of room.hooks.values()) answer(503);
+      });
+      socket.on('message', (data) => {
+        let word = null;
+        try { word = JSON.parse(data.toString()); } catch { return; }
+        if (word?.op === 'hooked') room.hooks.get(word.id)?.(word.status);
       });
       socket.send(JSON.stringify({ op: 'ready' }));
       return undefined;
@@ -119,6 +125,21 @@ function createRelay({ key = '', maxRooms = MAX_ROOMS } = {}) {
     });
     room.host.send(JSON.stringify({ op: 'phone', id: ticket }));
     return undefined;
+  }
+
+  // An event for the computer of a room, and what the computer said to it. It
+  // is held here only until then.
+  function hook(id, token, header, body) {
+    const room = rooms.get(id);
+    if (!room) return Promise.resolve(503);
+    if (room.hooks.size >= HOOKS_AT_ONCE) return Promise.resolve(429);
+    const ticket = crypto.randomBytes(16).toString('hex');
+    return new Promise((resolve) => {
+      const answer = (status) => { clearTimeout(timer); room.hooks.delete(ticket); resolve(status); };
+      const timer = setTimeout(answer, HOOK_MS, 503);
+      room.hooks.set(ticket, answer);
+      room.host.send(hookFrame(ticket, token, header, body));
+    });
   }
 
   function accept(socket, id) {
@@ -158,6 +179,7 @@ function createRelay({ key = '', maxRooms = MAX_ROOMS } = {}) {
     host,
     phone,
     accept,
+    hook,
     stop() {
       clearInterval(beat);
       for (const socket of sockets) socket.terminate();

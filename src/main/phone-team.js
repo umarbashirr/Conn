@@ -74,6 +74,7 @@ function createPhoneTeam(deps) {
   const started = new Map();  // chat -> when its turn started
   const said = new Map();     // chat -> the last thing the agent wrote this turn
   const done = [];            // the turns that ended lately, newest last
+  const resumed = [];         // the chats a plan's reset set going again, newest last
   const dismissed = new Set();
   const clearedAt = new Map(); // teammate -> when the person put its failure away
   let timer = null;
@@ -139,6 +140,13 @@ function createPhoneTeam(deps) {
     started.set(chat, Date.now());
     steps.set(chat, { line: 'Thinking', at: Date.now() });
     said.delete(chat);
+    dirty();
+  }
+
+  // A chat that waited for its plan's limit to reset is going again.
+  function carriedOn(chat, title) {
+    resumed.push({ ...deps.describe(chat), ...(title && { title }), at: Date.now() });
+    if (resumed.length > DONE_SHOWN) resumed.shift();
     dirty();
   }
 
@@ -340,6 +348,7 @@ function createPhoneTeam(deps) {
       needs,
       working,
       done: doneRows,
+      resumed: resumed.slice().reverse(),
       routines,
       projects: deps.projects(live),
     };
@@ -348,6 +357,7 @@ function createPhoneTeam(deps) {
   return {
     note,
     began,
+    carriedOn,
     dirty,
     snapshot,
     dismiss(id) {
