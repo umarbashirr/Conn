@@ -837,37 +837,40 @@ function TeamPrefs({ settings, set }) {
   );
 }
 
-/* The messenger and project work (teammates phase 6c). The messenger off,
-   a teammate's chat reads as any chat and ask_person is turned away; project
-   work off, the work tools are refused and nothing new starts. */
-function NumberRow({ label, hint, value, min, max, slot, onCommit }) {
-  const [v, setV] = useState(String(value));
-  useEffect(() => { setV(String(value)); }, [value]);
+// A limit the person may set. Empty, or 0, is none.
+function LimitRow({ label, hint, value, slot, onCommit }) {
+  const shown = (n) => (n > 0 ? String(n) : '');
+  const [v, setV] = useState(shown(value));
+  useEffect(() => { setV(shown(value)); }, [value]);
   const commit = () => {
-    const n = Math.min(max, Math.max(min, Math.round(Number(v))));
+    const n = Math.min(1000, Math.max(0, Math.round(Number(v))));
     const next = Number.isFinite(n) ? n : value;
-    setV(String(next));
+    setV(shown(next));
     if (next !== value) onCommit(next);
   };
   return (
     <Row label={label} hint={hint}>
       <Input
         type="number"
-        min={min}
-        max={max}
+        min={0}
+        max={1000}
         value={v}
+        placeholder="No limit"
         data-slot={slot}
         aria-label={label}
         onChange={(e) => setV(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-        className="w-20 text-right tabular-nums" />
+        className="w-28 text-right tabular-nums" />
     </Row>
   );
 }
 
+/* The messenger and project work (teammates phase 6c). The messenger off,
+   a teammate's chat reads as any chat and ask_person is turned away; project
+   work off, the work tools are refused and nothing new starts. */
 function WorkPrefs({ settings, set }) {
-  const work = settings.work || { on: true, perBot: 2, perHour: 10 };
+  const work = settings.work || { on: true, atOnce: 0, hourly: 0 };
   const messenger = settings.messenger || { on: true };
   return (
     <Section title="Messenger and project work" note="A teammate's chat reads like a messenger: its answers, the cards it sends you, and the work it hands to projects. Each step it took stays one click away.">
@@ -877,22 +880,18 @@ function WorkPrefs({ settings, set }) {
       <Row label="Teammates can start project work" hint="Off, a teammate cannot start work in its projects. Work already running carries on until it ends or you stop it.">
         <Switch data-slot="work-on" checked={work.on !== false} onCheckedChange={(on) => set({ work: { on } })} />
       </Row>
-      <NumberRow
+      <LimitRow
         label="Running at once, per teammate"
-        hint="More than this waits its turn."
-        value={work.perBot ?? 2}
-        min={1}
-        max={4}
-        slot="work-per-bot"
-        onCommit={(perBot) => set({ work: { perBot } })} />
-      <NumberRow
+        hint="Leave empty for no limit. With one, the rest waits its turn."
+        value={work.atOnce ?? 0}
+        slot="work-at-once"
+        onCommit={(atOnce) => set({ work: { atOnce } })} />
+      <LimitRow
         label="Started per hour, per teammate"
-        hint="Follow-ups to work already started do not count."
-        value={work.perHour ?? 10}
-        min={0}
-        max={50}
-        slot="work-per-hour"
-        onCommit={(perHour) => set({ work: { perHour } })} />
+        hint="Leave empty for no limit. Each piece is a session of its own and uses your plan."
+        value={work.hourly ?? 0}
+        slot="work-hourly"
+        onCommit={(hourly) => set({ work: { hourly } })} />
     </Section>
   );
 }

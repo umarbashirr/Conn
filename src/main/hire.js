@@ -6,8 +6,6 @@
 const os = require('os');
 const T = require('../shared/hire-tool');
 
-const HOUR = 60 * 60 * 1000;
-
 // "Claude Opus 5.5", "opus-5.5" and "opus 5.5" are the same model.
 const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const short = (dir) => String(dir || '').replace(os.homedir(), '~');
@@ -32,20 +30,13 @@ function matchModel(models, want) {
  * @param {() => { value: string, displayName?: string, resolved?: string, provider: string }[]} deps.models
  * @param {(id: string) => string} deps.labelOf An agent's name, as "Claude".
  * @param {(name: string) => string} deps.ownFolder A new teammate's own folder, made if missing.
- * @param {() => number} [deps.now]
  */
-function createHire({ teammates, agents, models, labelOf, ownFolder, now = Date.now }) {
-  // When each lead added its teammates, for the hourly brake. In memory:
-  // a restart forgets, which only ever lets a person's request through.
-  const added = new Map();
-
+function createHire({ teammates, agents, models, labelOf, ownFolder }) {
   function call({ mate, origin = 'person', args = {} }) {
     const no = (why) => ({ text: T.notAdded(why), isError: true });
     if (!mate) return no(T.REFUSE.notTeammate());
     if (!mate.lead && !mate.hires) return no(T.REFUSE.notLead());
     if (origin !== 'person') return no(T.REFUSE.notPerson());
-    const recent = (added.get(mate.id) || []).filter((t) => now() - t < HOUR);
-    if (recent.length >= T.PER_HOUR) return no(T.REFUSE.hour(recent.length));
 
     const a = args && typeof args === 'object' ? args : {};
     const installed = agents().filter((x) => x.installed).map((x) => x.id);
@@ -90,7 +81,6 @@ function createHire({ teammates, agents, models, labelOf, ownFolder, now = Date.
     } catch (e) {
       return no(e.message);
     }
-    added.set(mate.id, [...recent, now()]);
     return { text: T.addedText({ teammate, agentLabel: labelOf(agent), modelLabel, folder: short(teammate.dir) }), isError: false };
   }
 

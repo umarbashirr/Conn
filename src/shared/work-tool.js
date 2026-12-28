@@ -20,11 +20,6 @@ const WORK_ROUTE = 'project_work';
 const LIMITS = Object.freeze({
   task: 8000,
   title: 60,
-  perBot: 2,
-  perBotMax: 4,
-  perHour: 10,
-  perHourMax: 50,
-  across: 4,
   followUps: 5,
   waitMs: 30 * 60 * 1000,
   projects: 12,

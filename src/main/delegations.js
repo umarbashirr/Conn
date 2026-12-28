@@ -182,14 +182,14 @@ function createDelegations({
     const s = settings() || {};
     return {
       on: s.on !== false,
-      perBot: Number.isInteger(s.perBot) ? s.perBot : W.LIMITS.perBot,
-      perHour: Number.isInteger(s.perHour) ? s.perHour : W.LIMITS.perHour,
+      // 0, as Conn comes, is no limit.
+      atOnce: s.atOnce > 0 ? s.atOnce : Infinity,
+      hourly: s.hourly > 0 ? s.hourly : Infinity,
     };
   };
 
   const mine = (e) => e.pid === process.pid;
   const runningOf = (teammate) => ledger.filter((e) => mine(e) && e.teammate === teammate && RUNNING.has(e.state)).length;
-  const runningAll = () => ledger.filter((e) => mine(e) && RUNNING.has(e.state)).length;
 
   /* Hand a piece of work to the window, which puts its message in a project
      chat's queue (a new chat for new work, the same chat for a follow-up). */
@@ -228,7 +228,7 @@ function createDelegations({
   /* Start what waits in the queue while there is room, oldest first. Work
      that waited too long is refused back to its teammate as a report. */
   function pump() {
-    const { perBot } = limits();
+    const { atOnce } = limits();
     for (const e of ledger.filter((x) => mine(x) && x.state === 'queued').sort((a, b) => a.at - b.at)) {
       if (e.resume) { resume(e); continue; }
       if (now() - e.at > W.LIMITS.waitMs) {
@@ -237,7 +237,7 @@ function createDelegations({
         sendReport(e, { state: 'failed', error: 'it waited too long to start' });
         continue;
       }
-      if (runningOf(e.teammate) >= perBot || runningAll() >= W.LIMITS.across) continue;
+      if (runningOf(e.teammate) >= atOnce) continue;
       deliver(e, taskText(e, e.fullTask || e.task)).then(() => { delete e.fullTask; });
     }
   }
@@ -374,9 +374,9 @@ function createDelegations({
 
       const t = now();
       const hour = ledger.filter((e) => e.teammate === mate.id && e.at > t - HOUR && e.state !== 'removed').sort((a, b) => a.at - b.at);
-      if (hour.length >= lim.perHour) {
-        const frees = hour[hour.length - lim.perHour];
-        return refuse(W.REFUSE.hour(lim.perHour, frees ? hhmm(frees.at + HOUR) : ''));
+      if (hour.length >= lim.hourly) {
+        const frees = hour[hour.length - lim.hourly];
+        return refuse(W.REFUSE.hour(lim.hourly, frees ? hhmm(frees.at + HOUR) : ''));
       }
       const no = await mayRun({ chat, mode: run.mode, project, title: titleOf(args), task });
       if (no) return refuse(no);
@@ -410,7 +410,7 @@ function createDelegations({
         pid: process.pid,
       };
       ledger.push(e);
-      if (runningOf(mate.id) >= lim.perBot || runningAll() >= W.LIMITS.across) {
+      if (runningOf(mate.id) >= lim.atOnce) {
         e.fullTask = task;
         changed(e);
         return { text: W.queuedText({ id: e.id, project: project.name, title: e.title, running: runningOf(mate.id), runs: run.runs }) };

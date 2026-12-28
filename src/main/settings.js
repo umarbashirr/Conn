@@ -107,12 +107,12 @@ const DEFAULTS = {
     perHour: 30,
   },
   // Project work (teammates phase 6c, delegations.js): teammates hand work
-  // to sessions in the projects the person gave them. perBot is how many run
-  // at once per teammate (1 to 4), perHour how many one may start an hour.
+  // to sessions in the projects the person gave them. atOnce is how many run
+  // at once per teammate, hourly how many one may start an hour. 0: no limit.
   work: {
     on: true,
-    perBot: 2,
-    perHour: 10,
+    atOnce: 0,
+    hourly: 0,
   },
   // The messenger view of a teammate's chat and the notes that go with it
   // (phase 6c). Off gives a teammate's chat the developer view back.
@@ -322,10 +322,18 @@ function normalize(raw) {
   // The budget is a count, 0 to PER_HOUR_MAX, whatever a hand edit wrote.
   const perHour = Math.round(Number(out.team.perHour));
   out.team.perHour = Number.isFinite(perHour) ? Math.min(PER_HOUR_MAX, Math.max(0, perHour)) : DEFAULTS.team.perHour;
-  const perBot = Math.round(Number(out.work.perBot));
-  out.work.perBot = Number.isFinite(perBot) ? Math.min(4, Math.max(1, perBot)) : DEFAULTS.work.perBot;
-  const workHour = Math.round(Number(out.work.perHour));
-  out.work.perHour = Number.isFinite(workHour) ? Math.min(50, Math.max(0, workHour)) : DEFAULTS.work.perHour;
+  // Project work was held to perBot 2 and perHour 10 until both went. Those
+  // were saved in every file, so only a stricter number was the person's own.
+  const { perBot, perHour: starts } = raw.work || {};
+  if (perBot === 1 && raw.work.atOnce === undefined) out.work.atOnce = 1;
+  if (starts >= 0 && starts < 10 && raw.work.hourly === undefined) {
+    if (starts === 0) out.work.on = false;
+    else out.work.hourly = starts;
+  }
+  for (const key of ['atOnce', 'hourly']) {
+    const n = Math.round(Number(out.work[key]));
+    out.work[key] = Number.isFinite(n) ? Math.min(1000, Math.max(0, n)) : DEFAULTS.work[key];
+  }
   const every = Math.round(Number(out.memory.every));
   out.memory.every = Number.isFinite(every) ? Math.min(20, Math.max(3, every)) : DEFAULTS.memory.every;
   if (!['english', 'multilingual', 'off'].includes(out.recall.model)) out.recall.model = DEFAULTS.recall.model;

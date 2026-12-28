@@ -234,7 +234,8 @@ the conversation list, or **New → New teammate**.
   own chat. Mark one as the lead to plan and hand out work. A hop limit, an hourly budget and loop
   detection keep two teammates from talking forever, and a teammate never answers another's
   permission cards. A message to a teammate in a freer mode shows you a card first. Give a teammate
-  projects in its editor, and it can hand work to a project chat and report back. Work in a mode freer
+  projects in its editor, and it can hand work to a project chat and report back. How much it starts has
+  no limit unless you set one in Settings → Teammates; each piece uses your plan. Work in a mode freer
   than the teammate's chat, or than you set the project to, shows a card that names the mode. A
   routine is refused both, since nobody is there to answer.
 - **Routines.** A routine is a prompt on a schedule, such as weekdays at 9:00. Make one from the
