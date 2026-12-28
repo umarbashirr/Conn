@@ -79,7 +79,10 @@ let extras: Extras = {
   routines: ROUTINES,
   facts: { [`${ROOT}/shop`]: { branch: 'feat/coupons', changes: { added: 42, removed: 7 } }, [`${ROOT}/api`]: { branch: 'main' } },
   modes: ['Ask', 'Edit', 'Plan'],
-  models: { claude: ['Opus 5.5', 'Sonnet 5'], codex: ['GPT-6.2-Sol'], opencode: ['Big Pickle'] },
+  models: { claude: ['Opus 5.5', 'Sonnet 5'], codex: ['GPT-6.2-Sol'], opencode: ['Big Pickle'], copilot: ['Auto', 'Claude Sonnet 5', 'GPT-6.2-Sol', 'Gemini 3.5 Pro'] },
+  agents: ['claude', 'codex', 'opencode', 'copilot', 'cursor'],
+  agent: 'copilot',
+  starts: { claude: 'Opus 5.5', codex: 'GPT-6.2-Sol', opencode: 'Big Pickle', copilot: 'Auto' },
   working: [
     { key: 'scout', chat: CHATS.scout, teammate: 'scout', provider: 'claude', title: 'Competitor pricing', step: 'Reading 3 of 9 pages', at: now },
     { key: 'press', chat: CHATS.press, teammate: 'press', provider: 'claude', title: 'Release notes 0.29', step: 'Editing CHANGELOG.md', at: now },
@@ -252,6 +255,15 @@ const source: ExtrasSource = {
     return () => subs.delete(cb);
   },
   actions: {
+    loadModel: async (chat) => {
+      if (extras.chatModels[chat]) return;
+      const provider = chat.startsWith('h:') ? chat.split(':')[1] : extras.agent;
+      change({ chatModels: { ...extras.chatModels, [chat]: { provider, name: extras.starts[provider] ?? '' } } });
+    },
+    setModel: async (chat, name) => {
+      const provider = extras.chatModels[chat]?.provider ?? 'claude';
+      change({ chatModels: { ...extras.chatModels, [chat]: { provider, name } } });
+    },
     answer: async (need, choice) => {
       await wait(300);
       change({ needs: extras.needs.filter((x) => x.id !== need.id) });

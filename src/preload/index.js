@@ -342,6 +342,8 @@ contextBridge.exposeInMainWorld('conn', {
     onReady: on('agent:ready'),
     onPermission: on('agent:permission'),
     onMode: on('agent:mode'),
+    // The phone moved a chat to another model.
+    onModel: on('agent:model'),
     onError: on('agent:error'),
     onClosed: on('agent:closed'),
     onEcho: on('agent:echo'),

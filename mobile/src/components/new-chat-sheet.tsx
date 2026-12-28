@@ -49,7 +49,7 @@ export function NewChatSheet() {
         <Pick
           art={<RoundIcon name="folder" />}
           title="The computer's open folder"
-          sub="Plain chat on Claude"
+          sub={`Plain chat on ${targets.agent}`}
           onPress={() => {
             close();
             chat.newChat();
@@ -61,7 +61,7 @@ export function NewChatSheet() {
             key={project.dir}
             art={<RoundIcon name="folder" />}
             title={project.name}
-            sub="Plain chat on Claude"
+            sub={`Plain chat on ${targets.agent}`}
             onPress={() => {
               go.project(project.dir);
               chat.newChat(project.dir, project.name);

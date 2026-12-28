@@ -98,7 +98,8 @@ const { createRecall } = require('./recall/recall');
 const { createEmbedder } = require('./recall/embedder');
 const { readThread: replayThread } = require('../shared/replay');
 const { collapseRows, foldHits, followers, persistable, recordOf, stitch } = require('../shared/chat-segments');
-const { mayApplyModel } = require('../shared/model-pick');
+const { createSerial, mayApplyModel } = require('../shared/model-pick');
+const { isHidden } = require('../shared/model-visibility');
 const { carriesHandoff, unwrapHandoff, wrapMessage } = require('../shared/handoff');
 const { CANVAS_ID, CANVAS_DIR, boardDir } = require('../shared/canvas');
 const attachments = require('./attachments');
@@ -4064,6 +4065,69 @@ async function phoneTurn(turn) {
   return { ...res, project, ...(mate && { teammate: mate.id }) };
 }
 
+/* The models the phone can offer, the agents a new chat can start on, and
+   the one it starts on, which is the one last picked here. A list gone stale
+   is read again behind the phone, as the picker here does. */
+function modelsForPhone() {
+  const agents = [];
+  const starts = {};
+  for (const row of registry?.all() || []) {
+    const d = row.driver.current();
+    // One that is not signed in could not answer.
+    if (!d.installed || (d.status === 'error' && row.id !== provider)) continue;
+    agents.push(row.id);
+    starts[row.id] = modelFor(row.id) || (row.id === 'claude' ? 'default' : '');
+  }
+  const shown = settings.all();
+  return {
+    models: allModels()
+      .filter((m) => !isHidden(m, shown) || m.value === starts[m.provider])
+      .map((m) => ({ value: m.value, name: m.displayName || m.value, provider: m.provider })),
+    modes: ['plan', 'ask', 'auto'],
+    agents,
+    agent: agents.includes(provider) ? provider : agents[0] || 'claude',
+    starts,
+  };
+}
+
+/* A chat the phone names, as deliverTurn would find it: under the window's
+   key when the window holds it, and on the agent of its newest session. */
+function phoneModelChat({ chat, session, provider: named }) {
+  const pending = session ? pendingHandoffs.get(session) : null;
+  const last = session ? chatSegments.get(session)?.at(-1) : null;
+  const key = pending || liveChatFor(last?.session || session, chat) || chat;
+  const live = sessions.get(key);
+  const open = live && !live.closed ? live : null;
+  const runs = open?.provider || (pending && chatPrefs.providerOf(pending, null)) || last?.provider || chatPrefs.providerOf(key, null) || named;
+  return { key, runs: isProviderId(runs) ? runs : 'claude', live: open };
+}
+
+/* What a chat runs on, and with `model` its next messages move to that one of
+   its own agent's models. Only this chat moves: what new chats start on is
+   picked on this computer. */
+const phonePicks = createSerial();
+function phoneModel(ask) {
+  return phonePicks(phoneModelChat(ask).key, async () => {
+    const { key, runs, live } = phoneModelChat(ask);
+    const listed = allModels().filter((m) => m.provider === runs);
+    if (ask.model !== null) {
+      if (!listed.some((m) => m.value === ask.model)) return { error: `${ask.model} is not one of this chat's models.` };
+      const next = runs === 'claude' && ask.model === 'default' ? null : ask.model;
+      if (mayApplyModel(live, runs, runs)) {
+        await live.setModel(next);
+        if ((live.model || null) !== next) return { error: `This chat could not move to ${ask.model}.` };
+      }
+      chatPrefs.setModel(key, ask.model);
+      send('agent:model', { chat: key, provider: runs, model: ask.model });
+    }
+    const now = (runs === 'claude' ? chatPrefs.listedModelOf(key, runs, modelFor(runs)) || 'default'
+      : chatPrefs.modelOf(key, live?.model || modelFor(runs))) || '';
+    const bare = now.replace(/\[1m\]$/, '');
+    const row = listed.find((m) => m.value === now) || listed.find((m) => m.resolved && m.resolved === bare);
+    return { provider: runs, model: row?.value || now, name: row?.displayName || now };
+  });
+}
+
 /* A card's answer from the phone. An input that is not a question's answers
    would take the place of what the person was shown. */
 function phoneDecision({ chat, id, decision, input }) {
@@ -6204,10 +6268,8 @@ app.whenReady().then(async () => {
     },
     dismissNeed: (id) => phoneTeam.dismiss(id),
     listConversations: conversationsForPhone,
-    listModels: () => ({
-      models: allModels().map((m) => ({ value: m.value, name: m.displayName || m.value, provider: m.provider })),
-      modes: ['plan', 'ask', 'auto'],
-    }),
+    listModels: modelsForPhone,
+    chatModel: phoneModel,
     projectFacts: factsForPhone,
     store: pairingFile(path.join(projects.DIR, 'phone-link.json')),
   });

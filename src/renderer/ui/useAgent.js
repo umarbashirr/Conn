@@ -1033,6 +1033,12 @@ export function useAgent() {
     // mode whether or not anyone touched the picker.
     offs.push(conn().agent.onMode?.(({ chat, mode: m }) => edit(chat, (c) => ({ ...c, mode: m }))) ?? (() => {}));
 
+    // A model the phone moved this chat to. Main already has it.
+    offs.push(conn().agent.onModel?.(({ chat, model: m }) => {
+      edit(chat, (c) => ({ ...c, usage: { ...c.usage, model: m, window: 0 } }));
+      if (chat === activeRef.current) setModel(m);
+    }) ?? (() => {}));
+
     offs.push(conn().agent.onDecided?.(({ chat, id, decision, answers }) =>
       patch(chat || activeRef.current, id, { decided: decision, ...(answers && { answers }) })) ?? (() => {}));
 

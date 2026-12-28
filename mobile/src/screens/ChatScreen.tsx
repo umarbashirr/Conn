@@ -10,6 +10,8 @@ import {
   Text,
   TextInput,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,8 +21,9 @@ import { AgentBadge, Icon, type IconName } from '../components/icons';
 import { useKeyboardOpen } from '../components/keyboard';
 import { PanelHead } from '../components/panel-head';
 import { Btn, Dot, Sheet } from '../components/ui';
+import { ModelSheet } from '../components/model-sheet';
 import { NeedCard } from '../components/need-card';
-import { answerNeed, preferStart, sameBlock, stopChat, useChatModel, useNow, type Block, type ChangedFiles, type ChatModel, type Step } from '../model';
+import { answerNeed, loadModel, preferStart, sameBlock, setModel, stopChat, useChatModel, useNow, type Block, type ChangedFiles, type ChatModel, type Step } from '../model';
 import { Breathe, Check, Pop, Press, Rise, Skeleton, Spinner, Typing, useOpen, wait } from '../motion';
 import { photoFromDataUrl } from '../photos';
 import { useOver } from '../nav';
@@ -253,9 +256,9 @@ function Thumb({ uri, onRemove }: { uri: string; onRemove: () => void }) {
   );
 }
 
-function CChip({ children, onPress, label }: { children: ReactNode; onPress?: () => void; label: string }) {
+function CChip({ children, onPress, label, style }: { children: ReactNode; onPress?: () => void; label: string; style?: StyleProp<ViewStyle> }) {
   return (
-    <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.cchip} scale={0.95}>
+    <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.cchip, style]} scale={0.95}>
       {children}
     </Press>
   );
@@ -287,6 +290,13 @@ function ChatBody({ model }: { model: ChatModel }) {
   // What a chat that has not started will start on. null: the default.
   const [modePick, setModePick] = useState<string | null>(null);
   const [modelPick, setModelPick] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const started = !model.fresh;
+  // The computer may have moved it since: asked again on opening, and as each
+  // turn starts and ends.
+  useEffect(() => {
+    if (started && model.canMove) loadModel(view.id);
+  }, [view.id, started, view.running, model.canMove]);
   const now = useNow();
   const [composerH, setComposerH] = useState(80);
   const under = keyboard ? 8 : Math.max(26, insets.bottom + 8);
@@ -297,7 +307,8 @@ function ChatBody({ model }: { model: ChatModel }) {
   const who = teammate?.name ?? agent;
   const pose = model.status.tone === 'working' ? 'working' : model.status.tone === 'needs' ? 'waiting' : 'idle';
   const mode = model.modes.length > 0 ? modePick ?? (model.mode || 'Default') : '';
-  const modelName = modelPick ?? (model.modelName || model.models.find((entry) => /^default/i.test(entry)) || agent);
+  const modelName = (started ? null : modelPick) ?? (model.modelName || (started ? '' : model.models.find((entry) => /^default/i.test(entry))) || agent);
+  const canPick = model.models.length > 1 || model.agents.length > 1;
   const after = (list: readonly string[], at: string | null): string | null => {
     const next = (at === null ? -1 : list.indexOf(at)) + 1;
     return next >= list.length ? null : list[next];
@@ -311,6 +322,21 @@ function ChatBody({ model }: { model: ChatModel }) {
       ...(nextMode ? { mode: nextMode } : {}),
       ...(nextModel ? { model: nextModel } : {}),
     });
+  }
+  function pickModel(name: string): void {
+    setPicking(false);
+    if (!started) {
+      pick(modePick, name);
+      return;
+    }
+    haptic.pick();
+    if (name !== modelName) setModel(view.id, name);
+  }
+  // Another agent starts on its own model until one of its is picked.
+  function pickAgent(id: string): void {
+    haptic.pick();
+    setModelPick(null);
+    preferStart(view.id, { provider: id, agent: true, ...(modePick ? { mode: modePick } : {}) });
   }
   const card = model.cards[0];
   const folder = view.folder === 'Drafts' ? 'your current folder' : view.folder;
@@ -484,8 +510,9 @@ function ChatBody({ model }: { model: ChatModel }) {
                 <Text style={styles.cchipText}>{mode}</Text>
               </CChip>
             ) : null}
-            <CChip label={`Model ${modelName}`} onPress={model.models.length > 1 ? () => pick(modePick, after(model.models, modelPick)) : undefined}>
-              <Text style={styles.cchipText}>{modelName}</Text>
+            <CChip label={`Model ${modelName}`} onPress={canPick ? () => setPicking(true) : undefined} style={styles.modelChip}>
+              <Text style={[styles.cchipText, styles.modelText]} numberOfLines={1}>{modelName}</Text>
+              {canPick ? <View style={styles.modelMore}><Icon name="chevron" size={12} color={zinc.fg3} /></View> : null}
             </CChip>
             {/* Pushes Send to the right edge. */}
             <View style={styles.cgap} />
@@ -533,6 +560,16 @@ function ChatBody({ model }: { model: ChatModel }) {
         </Animated.View>
 
         <StepsSheet steps={sheet?.steps ?? null} title={sheet?.title ?? ''} onClose={() => setSheet(null)} />
+        <ModelSheet
+          open={picking}
+          onClose={() => setPicking(false)}
+          agents={model.agents}
+          provider={model.provider}
+          models={model.models}
+          current={modelName}
+          onAgent={pickAgent}
+          onModel={pickModel}
+        />
       </View>
     </KeyboardAvoidingView>
   );
@@ -705,7 +742,11 @@ const styles = themed(() => StyleSheet.create({
     gap: 5,
   },
   cchipText: { color: zinc.fg2, fontSize: 12.5, fontWeight: '500' },
-  cgap: { flex: 1 },
+  // A long name gives way so Send stays on the row.
+  modelChip: { flexShrink: 1, minWidth: 0 },
+  modelText: { flexShrink: 1 },
+  modelMore: { transform: [{ rotate: '90deg' }] },
+  cgap: { flexGrow: 1 },
   card: { marginTop: 12 },
   send: { width: 38, height: 38, borderRadius: 99, backgroundColor: zinc.fg, alignItems: 'center', justifyContent: 'center' },
   stop: { backgroundColor: zinc.failed },

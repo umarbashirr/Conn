@@ -1,6 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SessionId } from './chat';
-import { loadConversations, localChat, onLink, onTeam, peekTeam, preferStart, request } from './conn-live';
-import { EMPTY_EXTRAS, installExtrasSource, type Extras, type ExtrasSource, type ProjectFacts } from './extras';
+import { chatRoute, loadConversations, localChat, note, onLink, onTeam, peekTeam, preferStart, request, setStartAgent } from './conn-live';
+import { EMPTY_EXTRAS, installExtrasSource, type ChatRunsOn, type Extras, type ExtrasSource, type ProjectFacts } from './extras';
 import type { DoneRow, Need, NeedOption, Routine, Teammate, WorkingRow } from './model';
 
 /* The extras source fed by the link: the computer's team view (the `team`
@@ -40,6 +41,13 @@ let tickets = new Map<string, Ticket>();
 let modelValues: Record<string, Record<string, string>> = {};
 let models: Record<string, string[]> = {};
 let modes: string[] = [];
+let agents: string[] = [];
+let deskAgent = '';
+let starts: Record<string, string> = {};
+let chatModels: Record<string, ChatRunsOn> = {};
+// The agent last picked for a new chat on this phone, over the computer's own.
+const AGENT_KEY = 'conn.agent';
+let picked = '';
 let modelsAsked = false;
 let facts: Record<string, ProjectFacts> = {};
 // Cards answered here, hidden until the computer's next view agrees.
@@ -173,12 +181,19 @@ function build(): Extras {
     facts: merged,
     modes,
     models,
+    agents,
+    agent: startsWith(),
+    starts,
+    chatModels,
     working,
     done,
   };
 }
 
+const startsWith = (): string => (agents.includes(picked) ? picked : deskAgent);
+
 function refresh(): void {
+  setStartAgent(startsWith());
   extras = build();
   for (const cb of listeners) cb();
 }
@@ -186,10 +201,10 @@ function refresh(): void {
 let modelsAt = 0;
 
 // Asked once per connection, and again (not more than every ten seconds)
-// while the computer has no list yet: it learns an agent's models from the
-// agent's first session.
+// while an agent has no list yet: the computer learns some agents' models from
+// the agent's first session.
 async function askModels(): Promise<void> {
-  const empty = Object.keys(models).length === 0;
+  const empty = Object.keys(models).length === 0 || agents.some((id) => !models[id]);
   if (modelsAsked && !(empty && Date.now() - modelsAt > 10_000)) return;
   modelsAsked = true;
   modelsAt = Date.now();
@@ -202,15 +217,65 @@ async function askModels(): Promise<void> {
   const values: Record<string, Record<string, string>> = {};
   for (const row of rows(ack.models)) {
     const provider = str(row.provider);
-    const name = str(row.name) || str(row.value);
-    if (provider === '' || name === '' || typeof row.value !== 'string') continue;
+    const plain = str(row.name) || str(row.value);
+    if (provider === '' || plain === '' || typeof row.value !== 'string') continue;
+    // Two models of one agent can share a name.
+    const name = values[provider]?.[plain] === undefined ? plain : `${plain} (${row.value})`;
     (names[provider] ??= []).push(name);
     (values[provider] ??= {})[name] = row.value;
   }
   models = names;
   modelValues = values;
+  agents = Array.isArray(ack.agents) ? ack.agents.filter((id): id is string => typeof id === 'string' && id !== '') : [];
+  deskAgent = str(ack.agent);
+  starts = {};
+  for (const [provider, value] of Object.entries(isRec(ack.starts) ? ack.starts : {})) {
+    const name = nameOf(provider, str(value));
+    if (name) starts[provider] = name;
+  }
   modes = Array.isArray(ack.modes) ? ack.modes.filter((mode): mode is string => typeof mode === 'string') : [];
   refresh();
+}
+
+// A model's name in this phone's list, by the value the computer calls it.
+function nameOf(provider: string, value: string): string {
+  return Object.entries(modelValues[provider] ?? {}).find(([, known]) => known === value)?.[0] ?? value;
+}
+
+function keepRunsOn(chat: SessionId, runs: ChatRunsOn | null): void {
+  const { [chat]: _was, ...rest } = chatModels;
+  chatModels = runs ? { ...rest, [chat]: runs } : rest;
+  refresh();
+}
+
+// Each ask about a chat's model, numbered, so an answer that a later pick
+// overtook is not drawn over it.
+let modelAsks = 0;
+const lastAsk = new Map<SessionId, number>();
+const lookedUp = new Set<string>();
+async function chatModel(chat: SessionId, model?: string): Promise<string | null> {
+  const route = chatRoute(chat);
+  if (!route || agents.length === 0) return null;
+  const ask = (modelAsks += 1);
+  lastAsk.set(chat, ask);
+  const ack = await request('chatModel', { chat, session: route.session, provider: route.provider, ...(model !== undefined ? { model } : {}) });
+  if (ack.ok !== true) return str(ack.error) || 'Your computer could not change the model.';
+  if (lastAsk.get(chat) !== ask) return null;
+  const provider = str(ack.provider);
+  const value = str(ack.model);
+  const said = str(ack.name) || value;
+  const listed = () => Object.values(modelValues[provider] ?? {}).includes(value);
+  // The computer has learned models, or better names for them, since this
+  // phone asked: once for each one that reads differently here.
+  const strange = `${provider} ${value} ${said}`;
+  if (value !== '' && (!listed() || nameOf(provider, value) !== said) && !lookedUp.has(strange)) {
+    lookedUp.add(strange);
+    modelsAsked = false;
+    await askModels();
+    if (lastAsk.get(chat) !== ask) return null;
+  }
+  keepRunsOn(chat, { provider, name: listed() ? nameOf(provider, value) : said });
+  return null;
 }
 
 // The computer answered: true when the thing is settled, by this phone or
@@ -258,10 +323,29 @@ const source: ExtrasSource = {
     },
     prefer(chat, pick) {
       const provider = pick.provider;
+      if (pick.agent && provider !== picked) {
+        picked = provider;
+        void AsyncStorage.setItem(AGENT_KEY, provider).catch(() => undefined);
+        refresh();
+      }
       preferStart(chat, {
+        provider,
         ...(pick.mode ? { mode: pick.mode } : {}),
         ...(pick.model !== undefined ? { model: modelValues[provider]?.[pick.model] ?? pick.model } : {}),
       });
+    },
+    async loadModel(chat) {
+      void askModels();
+      await chatModel(chat);
+    },
+    async setModel(chat, name) {
+      const was = chatModels[chat] ?? null;
+      const provider = was?.provider || chatRoute(chat)?.provider || '';
+      keepRunsOn(chat, { provider, name });
+      const error = await chatModel(chat, modelValues[provider]?.[name] ?? name);
+      if (!error) return;
+      if (chatModels[chat]?.name === name) keepRunsOn(chat, was);
+      note(chat, error, { error: true, id: 'model' });
     },
     async loadFacts(dir) {
       const ack = await request('facts', { project: dir });
@@ -286,6 +370,11 @@ export function startLinkExtras(): void {
   if (started) return;
   started = true;
   installExtrasSource(source);
+  void AsyncStorage.getItem(AGENT_KEY).then((saved) => {
+    if (!saved || picked !== '') return;
+    picked = saved;
+    refresh();
+  }).catch(() => undefined);
   onTeam(() => {
     if (peekTeam().support === 'yes') void askModels();
     refresh();

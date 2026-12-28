@@ -285,6 +285,16 @@ function promptOf(turn: Turn): string {
   return `${heads}${turn.text}`;
 }
 
+// The agent a plain chat starts on when none was picked for it. Its route says
+// '' until the first message, so it follows what the computer says meanwhile.
+let startsOn = 'claude';
+export function setStartAgent(provider: string): void {
+  startsOn = provider || 'claude';
+}
+export function startAgent(): string {
+  return startsOn;
+}
+
 // A listed key with no route was dropped with its folder. A Claude route here
 // would start a different chat under that same key.
 function routeFor(session: SessionId): Route | null {
@@ -294,7 +304,7 @@ function routeFor(session: SessionId): Route | null {
   const created: Route = {
     from: 'phone',
     project: binding.project,
-    provider: 'claude',
+    provider: '',
     resume: null,
   };
   routes.set(session, created);
@@ -306,7 +316,7 @@ function routeFor(session: SessionId): Route | null {
 export function routeNewChat(session: SessionId, project: string): void {
   const existing = routes.get(session);
   if (existing && existing.resume !== null) return;
-  routes.set(session, { from: 'phone', project, provider: 'claude', resume: null });
+  routes.set(session, { from: 'phone', project, provider: '', resume: null });
 }
 
 // A new conversation with a teammate. The computer runs it in the
@@ -317,13 +327,22 @@ export function routeTeammateChat(session: SessionId, teammate: string, provider
   routes.set(session, { from: 'phone', project, provider: provider || 'claude', resume: null, teammate });
 }
 
-// The mode and model a chat that has not started yet will start on.
-export function preferStart(session: SessionId, pick: { readonly mode?: string; readonly model?: string }): void {
+// What the computer needs to find a chat: its first session, once it has
+// one, and the agent this phone knows it by.
+export function chatRoute(session: SessionId): { readonly session: string | null; readonly provider: string } | null {
+  const route = routes.get(session);
+  return route ? { session: route.resume, provider: route.provider || startsOn } : null;
+}
+
+// The agent, mode and model a chat that has not started yet will start on. A
+// teammate's chat stays on the teammate's agent.
+export function preferStart(session: SessionId, pick: { readonly provider?: string; readonly mode?: string; readonly model?: string }): void {
   const route = routeFor(session);
   if (!route || route.resume !== null) return;
   const { mode: _mode, model: _model, ...rest } = route;
   routes.set(session, {
     ...rest,
+    ...(pick.provider && !route.teammate ? { provider: pick.provider } : {}),
     ...(pick.mode ? { mode: pick.mode } : {}),
     ...(pick.model !== undefined ? { model: pick.model } : {}),
   });
@@ -659,7 +678,7 @@ function emit(event: LiveEvent): void {
   apply?.(event);
 }
 
-function note(
+export function note(
   session: SessionId,
   text: string,
   flags: { error?: true; ended?: true; id?: string } = {},
@@ -1691,6 +1710,8 @@ export function sendTurn(session: SessionId, turn: Turn): Promise<void> {
     note(session, 'That chat is not in this folder.', { error: true });
     return Promise.resolve();
   }
+  const provider = route.provider || startsOn;
+  if (route.provider === '') routes.set(session, { ...route, provider });
   const nonce = nextId('n');
   const frame = encodeFrame({
     op: 'send',
@@ -1698,7 +1719,7 @@ export function sendTurn(session: SessionId, turn: Turn): Promise<void> {
     text: promptOf(turn),
     ...(route.project !== '' || !route.teammate ? { project: route.project } : {}),
     session: route.resume,
-    provider: route.provider,
+    provider,
     nonce,
     ...(route.teammate ? { teammate: route.teammate } : {}),
     ...(route.resume === null && route.mode ? { mode: route.mode } : {}),

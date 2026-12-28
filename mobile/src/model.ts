@@ -864,10 +864,16 @@ export type ChatModel = {
   readonly teammate?: Teammate;
   readonly provider: string;
   readonly status: { readonly tone: 'idle' | 'working' | 'needs'; readonly text: string };
-  // What a chat that has not started yet can start on; empty once it has.
+  // Whether the computer can say, and change, what a started chat runs on.
+  readonly canMove: boolean;
+  // Whether it has not started yet, and what it can then start on.
+  readonly fresh: boolean;
   readonly modes: readonly string[];
+  // The agents to pick between: none once it started, nor with a teammate.
+  readonly agents: readonly string[];
+  // The models of its agent, to start on or to move to.
   readonly models: readonly string[];
-  // The mode and model it starts on unless another is picked.
+  // The mode and model it starts on unless another is picked, or runs on.
   readonly mode: string;
   readonly modelName: string;
   readonly canStop: boolean;
@@ -882,7 +888,8 @@ export function useChatModel(): ChatModel | null {
   return useMemo(() => {
     if (screen.name !== 'chat') return null;
     const teammate = mateOfChat(state, liveMates(state, extras), screen.id);
-    const provider = teammate?.provider || screen.provider || 'claude';
+    const runs = extras.chatModels[screen.id];
+    const provider = runs?.provider || teammate?.provider || screen.provider || extras.agent || 'claude';
     const perms = openPerms(state, screen.id);
     const name = providerName(provider);
     const where = screen.folder === 'Drafts' ? '' : screen.folder;
@@ -901,21 +908,35 @@ export function useChatModel(): ChatModel | null {
       ...(teammate ? { teammate } : {}),
       provider,
       status,
+      canMove: extras.agents.length > 0,
+      fresh,
       modes: fresh ? extras.modes : [],
-      models: fresh ? models : [],
+      agents: fresh && !teammate ? extras.agents : [],
+      models: fresh || extras.agents.length > 0 ? models : [],
       mode: teammate?.mode && extras.modes.includes(teammate.mode) ? teammate.mode : '',
-      modelName: teammate
-        ? models.find((name) => name === teammate.model) ?? teammate.model
-        : '',
+      modelName: !fresh
+        ? runs?.name ?? ''
+        : teammate
+          ? models.find((name) => name === teammate.model) ?? teammate.model
+          : extras.starts[provider] ?? '',
       canStop: typeof extrasActions().stop === 'function',
       cards: extras.needs.filter((need) => need.chat === screen.id && need.kind === 'question'),
     };
   }, [screen, extras, state]);
 }
 
-// The chat box's mode and model chips, for a chat that has not started.
-export function preferStart(id: SessionId, pick: { readonly provider: string; readonly mode?: string; readonly model?: string }): void {
+// What a chat that has not started will start on.
+export function preferStart(id: SessionId, pick: { readonly provider: string; readonly agent?: boolean; readonly mode?: string; readonly model?: string }): void {
+  chat.setAgent(id, pick.provider);
   extrasActions().prefer?.(id, pick);
+}
+
+export function loadModel(id: SessionId): void {
+  void extrasActions().loadModel?.(id);
+}
+
+export function setModel(id: SessionId, name: string): void {
+  void extrasActions().setModel?.(id, name);
 }
 
 export function loadFacts(dir: string): void {
@@ -933,6 +954,8 @@ export function stopChat(id: SessionId): void {
 }
 
 export type NewChatTargets = {
+  // The agent a plain chat starts on.
+  readonly agent: string;
   readonly teammates: readonly Teammate[];
   readonly projects: readonly { readonly dir: string; readonly name: string }[];
 };
@@ -941,6 +964,7 @@ export function useNewChatTargets(): NewChatTargets {
   const state = useChatState();
   const extras = useExtras();
   return useMemo(() => ({
+    agent: providerName(extras.agent || 'claude'),
     teammates: liveMates(state, extras),
     projects: projectsOf(state, extras).map((p) => ({ dir: p.dir, name: p.name })),
   }), [state, extras]);

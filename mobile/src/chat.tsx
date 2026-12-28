@@ -3,7 +3,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import { withAnswers, type Question, type Reply } from '../../src/shared/ask-answers.js';
 import { MAX_PHOTOS } from '../../src/shared/phone-wire.js';
 import { splitAnswer } from '../../src/shared/action-tool.js';
-import { attachLive, decidePerm, refreshChats, requestTranscript, routeNewChat, routeTeammateChat, sendTurn } from './conn-live';
+import { attachLive, decidePerm, refreshChats, requestTranscript, routeNewChat, routeTeammateChat, sendTurn, startAgent } from './conn-live';
 import { takePhotos, type Photo, type PhotoSource } from './photos';
 import { MarkdownText } from './markdown-text';
 import { Ionicons } from '@expo/vector-icons';
@@ -182,6 +182,7 @@ type ChatEvent =
   | { readonly type: 'draft'; readonly text: string }
   | { readonly type: 'photos'; readonly session: SessionId; readonly photos: readonly Photo[] }
   | { readonly type: 'drop-photo'; readonly index: number }
+  | { readonly type: 'agent'; readonly id: SessionId; readonly provider: string }
   | { readonly type: 'send' };
 
 export type RailState = 'idle' | 'working' | 'waiting';
@@ -684,6 +685,11 @@ function reduce(state: ChatState, event: ChatEvent, now: number): ChatState {
       return addPhotos(state, event.session, event.photos);
     case 'drop-photo':
       return dropPhotoAt(state, event.index);
+    case 'agent':
+      return {
+        ...state,
+        sessions: state.sessions.map((session) => (session.id === event.id && session.provider !== event.provider ? { ...session, provider: event.provider } : session)),
+      };
     case 'send':
       return sendDraft(state, now);
     default: {
@@ -1220,9 +1226,10 @@ export type Wire = {
   readonly refreshChats: typeof refreshChats;
   readonly routeNewChat: typeof routeNewChat;
   readonly routeTeammateChat: typeof routeTeammateChat;
+  readonly startAgent: typeof startAgent;
 };
 
-let wire: Wire = { sendTurn, decidePerm, requestTranscript, refreshChats, routeNewChat, routeTeammateChat };
+let wire: Wire = { sendTurn, decidePerm, requestTranscript, refreshChats, routeNewChat, routeTeammateChat, startAgent };
 
 export function rewire(next: Partial<Wire>): void {
   wire = { ...wire, ...next };
@@ -1308,6 +1315,10 @@ export const chat = {
     dispatch({ type: 'new-chat', dir: mate.project || `teammate:${mate.id}`, name: mate.name, teammate: mate.id });
     if (state.activeId !== null) wire.routeTeammateChat(state.activeId, mate.id, mate.provider, mate.project ?? '');
   },
+  // The agent a chat that has not started will run on.
+  setAgent(id: SessionId, provider: string): void {
+    dispatch({ type: 'agent', id, provider });
+  },
   refresh(): void {
     wire.refreshChats();
   },
@@ -1360,6 +1371,8 @@ export const chat = {
     if (!hasContent(draft)) return;
     const text = draft.text.trim();
     const photos = draft.photos;
+    // Settled now, so a later pick for new chats does not rename this one.
+    if (state.sessions.some((session) => session.id === id && session.provider === '')) dispatch({ type: 'agent', id, provider: wire.startAgent() });
     dispatch({ type: 'send' });
     void wire.sendTurn(id, { text, photos });
   },

@@ -71,6 +71,7 @@ const DISMISS_KEYS = new Set(['op', 'id', 'nonce']);
 const CONVERSATIONS_KEYS = new Set(['op', 'teammate', 'nonce']);
 const FACTS_KEYS = new Set(['op', 'project', 'nonce']);
 const MODELS_KEYS = new Set(['op', 'nonce']);
+const CHAT_MODEL_KEYS = new Set(['op', 'chat', 'session', 'provider', 'model', 'nonce']);
 const LABELS_MAX = 20;
 const OTHER_MAX = 4000;
 // Acks kept by nonce for the ops that change something, so a resend after a
@@ -243,6 +244,17 @@ function parseWith(value, op, allowed, fields) {
   return { ...got, nonce };
 }
 
+function parseChatModel(value) {
+  return parseWith(value, 'chatModel', CHAT_MODEL_KEYS, (v) => {
+    const session = v.session ?? null;
+    const model = v.model ?? null;
+    if (!isChat(v.chat) || !isProviderId(v.provider)) return null;
+    if (session !== null && (typeof session !== 'string' || !SESSION_ID.test(session))) return null;
+    if (model !== null && (!nonEmpty(model) || model.length > MODEL_MAX)) return null;
+    return { chat: v.chat, session, provider: v.provider, model };
+  });
+}
+
 function parseAnswer(value) {
   return parseWith(value, 'answer', ANSWER_KEYS, (v) => {
     if (!nonEmpty(v.id)) return null;
@@ -344,6 +356,7 @@ async function startMobileGate({
   dismissNeed,
   listConversations,
   listModels,
+  chatModel,
   projectFacts,
   onLink,
   // Where the pairing is kept between runs (phone-pairing.js).
@@ -697,6 +710,11 @@ async function startMobileGate({
     models: {
       parse: (v) => parseWith(v, 'models', MODELS_KEYS, () => ({})),
       call: { fn: listModels, run: () => listModels() },
+    },
+    chatModel: {
+      parse: parseChatModel,
+      echo: (v) => (isChat(v?.chat) ? { chat: v.chat } : {}),
+      call: { fn: chatModel, run: (p) => chatModel({ chat: p.chat, session: p.session, provider: p.provider, model: p.model }) },
     },
     facts: {
       parse: (v) => parseWith(v, 'facts', FACTS_KEYS, (x) => (nonEmpty(x.project) ? { project: path.resolve(x.project) } : null)),

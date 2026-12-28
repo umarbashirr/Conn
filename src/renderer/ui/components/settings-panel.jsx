@@ -26,7 +26,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTheme } from '@/hooks/use-theme';
 import { sizeLabel } from '@/lib/attachments';
 import { ACCENTS, accentOf, accentHex } from '../../../shared/accents.js';
-import { VISIBILITY } from '@/lib/model-visibility';
+import { VISIBILITY } from '../../../shared/model-visibility';
 import { ProviderLogo } from '@/components/provider-logo';
 import { cn } from '@/lib/utils';
 import { MODES } from '@/components/composer';

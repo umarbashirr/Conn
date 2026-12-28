@@ -1,8 +1,10 @@
+'use strict';
+
 // Cursor names a model with its default settings attached, as in
 // `gpt-5.5[context=272k,reasoning=medium,fast=false]`. Those settings move
 // between CLI releases, so a choice keyed on the whole value would be forgotten
 // on every update. The part before the bracket is the model.
-export const cursorModelId = (value) => String(value || '').split('[')[0];
+const cursorModelId = (value) => String(value || '').split('[')[0];
 
 /* Which of a CLI's models the picker lists. A row is { id, free, open }.
 
@@ -28,7 +30,7 @@ function hiding(provider, id, label) {
 
 const byValue = (m) => m.value;
 
-export const VISIBILITY = {
+const VISIBILITY = {
   // The 1M-context copy of a Claude model is the same model to choose.
   claude: hiding('claude', (m) => m.value.replace(/\[1m\]$/, ''), 'Claude'),
   cursor: hiding('cursor', (m) => cursorModelId(m.value), 'Cursor'),
@@ -56,7 +58,9 @@ export const VISIBILITY = {
   },
 };
 
-export function isHidden(m, settings) {
+function isHidden(m, settings) {
   const v = settings && VISIBILITY[m.provider];
   return !!v && !v.isShown({ id: v.id(m), free: m.free, open: m.open }, settings);
 }
+
+module.exports = { cursorModelId, VISIBILITY, isHidden };

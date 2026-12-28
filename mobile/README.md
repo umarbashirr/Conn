@@ -15,7 +15,7 @@ The first screen is the session list. Sessions are grouped under their project n
 
 The chat screen shows the transcript for the session you open. Type a message and press the send button. The app appends your line and clears the field. Pressing send with an empty field does nothing. Suggestion chips on an empty transcript copy their text into the field.
 
-The ground color is `#141414`. After the phone scans a ticket, the list is the chats for that folder. Opening a row loads its transcript and later sends continue on that chat's provider. A new chat sends as Claude on the scanned folder. You can attach up to four photos. A message can be photos alone.
+The ground color is `#141414`. After the phone scans a ticket, the list is the chats for that folder. Opening a row loads its transcript and later sends continue on that chat's provider. A new chat starts on the agent in use on the computer. The model chip in the chat box picks another agent before the first message, and another of the agent's models at any time. You can attach up to four photos. A message can be photos alone.
 
 ## Point the phone at the desktop gate
 

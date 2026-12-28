@@ -16,6 +16,8 @@ export type ProjectFacts = {
   readonly changes?: { readonly added: number; readonly removed: number };
 };
 
+export type ChatRunsOn = { readonly provider: string; readonly name: string };
+
 export type Extras = {
   // The computer's own word, not sample data: its states are the truth.
   readonly live?: boolean;
@@ -31,6 +33,15 @@ export type Extras = {
   readonly modes: readonly string[];
   // Keyed by provider id.
   readonly models: Readonly<Record<string, readonly string[]>>;
+  // The agents a plain chat can start on. Empty from a computer whose Conn is
+  // older than that choice, which also cannot change a started chat's model.
+  readonly agents: readonly string[];
+  // The one it starts on unless another is picked.
+  readonly agent: string;
+  // The model a new chat gets on each agent, by name.
+  readonly starts: Readonly<Record<string, string>>;
+  // What started chats run on, as the computer last said.
+  readonly chatModels: Readonly<Record<string, ChatRunsOn>>;
   // Teammates at work and lately finished, beside the link's own chats.
   readonly working: readonly WorkingRow[];
   readonly done: readonly DoneRow[];
@@ -42,8 +53,12 @@ export type ExtrasActions = {
   readonly runRoutine: (id: string) => Promise<boolean>;
   // Ends the running turn in a chat. Absent while the link has no stop.
   readonly stop?: (chat: SessionId) => Promise<boolean>;
-  // The mode and model a chat that has not started yet will start on.
-  readonly prefer?: (chat: SessionId, pick: { readonly provider: string; readonly mode?: string; readonly model?: string }) => void;
+  // The agent, mode and model a chat that has not started yet will start on.
+  // `agent`: the person chose the agent, so later new chats start on it too.
+  readonly prefer?: (chat: SessionId, pick: { readonly provider: string; readonly agent?: boolean; readonly mode?: string; readonly model?: string }) => void;
+  // Asks what a started chat runs on, and moves it to another of its models.
+  readonly loadModel?: (chat: SessionId) => Promise<void>;
+  readonly setModel?: (chat: SessionId, name: string) => Promise<void>;
   // A folder's branch and uncommitted changes, asked when its screen opens.
   readonly loadFacts?: (dir: string) => Promise<void>;
   // A teammate's conversations, so the older ones can be opened.
@@ -63,6 +78,10 @@ export const EMPTY_EXTRAS: Extras = {
   facts: {},
   modes: [],
   models: {},
+  agents: [],
+  agent: '',
+  starts: {},
+  chatModels: {},
   working: [],
   done: [],
 };
@@ -99,6 +118,10 @@ function subscribe(cb: () => void): () => void {
 
 export function useExtras(): Extras {
   return useSyncExternalStore(subscribe, () => source.read(), () => source.read());
+}
+
+export function peekExtras(): Extras {
+  return source.read();
 }
 
 export function extrasActions(): ExtrasActions {

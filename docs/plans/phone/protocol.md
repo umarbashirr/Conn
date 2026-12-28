@@ -421,7 +421,23 @@ Keys: `op`, `nonce`. What a new chat can be started on.
 ```
 
 ```json
-{ "op": "ack", "of": "models", "nonce": "m1", "ok": true, "models": [ { "value": "default", "name": "Default (Opus 5.5)", "provider": "claude" }, { "value": "sonnet", "name": "Sonnet 5.5", "provider": "claude" } ], "modes": ["plan", "ask", "auto"] }
+{ "op": "ack", "of": "models", "nonce": "m1", "ok": true, "models": [ { "value": "default", "name": "Default (Opus 5.5)", "provider": "claude" }, { "value": "sonnet", "name": "Sonnet 5.5", "provider": "claude" } ], "modes": ["plan", "ask", "auto"], "agents": ["claude", "copilot"], "agent": "copilot", "starts": { "claude": "default", "copilot": "auto" } }
 ```
 
+`agents` are the ones a plain chat can start on, `agent` the one in use on the computer, and `starts` the model a new chat gets on each. A computer without these three also has no `chatModel`.
+
 Filter `models` by the chat's `provider`. A chat's current model and mode arrive on `live` `agent:ready` (`model`, `mode`, and for Claude `modelChoice`).
+
+### `chatModel` (new)
+
+Keys: `op`, `chat`, `session` (or `null`), `provider`, `model` (optional), `nonce`. What a started chat runs on. With `model`, one of the `models` of the chat's own agent, its next messages go to that one. Only this chat moves.
+
+```json
+{ "op": "chatModel", "chat": "h:copilot:ab12", "session": "ab12", "provider": "copilot", "model": "gpt-6.2-sol", "nonce": "c1" }
+```
+
+```json
+{ "op": "ack", "of": "chatModel", "nonce": "c1", "chat": "h:copilot:ab12", "ok": true, "provider": "copilot", "model": "gpt-6.2-sol", "name": "GPT-6.2 Sol" }
+```
+
+`provider` in the ack is the agent the chat is on now, which is another one after a switch on the computer. Error: `"<model> is not one of this chat's models."`.

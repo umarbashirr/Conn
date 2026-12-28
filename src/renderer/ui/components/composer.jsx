@@ -15,7 +15,7 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu';
-import { isHidden, VISIBILITY } from '@/lib/model-visibility';
+import { isHidden, VISIBILITY } from '../../../shared/model-visibility';
 import { ProviderLogo } from '@/components/provider-logo';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
