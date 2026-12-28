@@ -11,6 +11,9 @@ const { build } = require('../../package.json');
 
 module.exports = {
   ...build,
+  // The Windows 11 kit: the default one is from 2018 and refuses a manifest
+  // with what extensions.xml uses.
+  toolsets: { winCodeSign: '1.1.0' },
   win: {
     ...build.win,
     target: [{ target: 'appx', arch: ['x64'] }],
