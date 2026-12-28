@@ -275,8 +275,9 @@ const HOUSEKEEPING = /^\s*(?:<command-name>|<local-command-stdout>|\/compact\b|T
 
 /* Replay items (what the window draws, shared/replay.js) back into records,
    for the backfill of chats from before mirroring and for a gap repair. A
-   turn starts at each message the person sent. Handoff rows, thinking and
-   notes are not kept; an Agent row keeps its prompt and its report. */
+   turn starts at each message the person sent, and at each wake. Handoff rows,
+   thinking and notes are not kept; an Agent row keeps its prompt and its
+   report. */
 function recordsFromItems(items, { chat = null, session = null, provider = 'claude', teammate = null, cwd = '', providerAt = null } = {}) {
   const turns = [];
   let cur = null;
@@ -288,6 +289,13 @@ function recordsFromItems(items, { chat = null, session = null, provider = 'clau
     if (it.sentAt) lastAt = it.sentAt;
     const prov = providerAt ? providerAt(i) || provider : provider;
     const base = { v: V, chat, session, provider: prov, teammate, at, item: it.id };
+    // Woken with nothing typed: a turn that opens on what the agent said.
+    if (it.kind === 'wake') {
+      cur = { records: [], files: new Set() };
+      turns.push(cur);
+      kept = 0;
+      return;
+    }
     if (it.kind === 'user') {
       // A slash command Conn or the person sent (Conn's /compact) and the
       // summary a compaction left are the CLI's housekeeping, not a turn.
@@ -316,7 +324,7 @@ function recordsFromItems(items, { chat = null, session = null, provider = 'clau
       });
     }
   });
-  return turns.map((t) => {
+  return turns.filter((t) => t.records.length).map((t) => {
     const last = t.records[t.records.length - 1];
     if (t.files.size) last.files = [...t.files];
     last.end = { ok: true, model: null, ms: null };

@@ -313,6 +313,20 @@ await check('mirror-repair-a-gap', async () => {
   assert.equal((await mirror.repair({ teammate: ada.id, head: 'sess-new-0001' })).skipped, true, 'once an hour');
 });
 
+// A turn a background command woke has no prompt to match by.
+await check('mirror-repair-keeps-a-woken-turn-once', async () => {
+  const items = [
+    { id: 'h0', kind: 'user', text: 'Start the build', sentAt: 1 }, { id: 'h1', kind: 'assistant', text: 'It is running.' },
+  ];
+  const m = createMirror({ root: path.join(home, 'wake-root'), teammates, on: () => true, readStore: async () => ({ items, provider: 'claude' }) });
+  await m.backfillOne({ teammate: ada.id, head: 'sess-wake-0001' });
+  items.push({ id: 'h2', kind: 'wake', sentAt: 9 }, { id: 'h3', kind: 'assistant', text: 'The build passed.' });
+  const again = () => m.repair({ teammate: ada.id, head: 'sess-wake-0001', force: true });
+  assert.equal((await again()).turns, 1);
+  assert.equal(m.records(ada.id, 'sess-wake-0001').at(-1).text, 'The build passed.');
+  assert.equal((await again()).turns, 0, 'not again');
+});
+
 // ------------------------------------------------------------ segments
 
 await check('segments-write-read-merge-tombstones', async () => {

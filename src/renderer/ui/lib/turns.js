@@ -3,6 +3,7 @@
 import { editHunks, hunkStats } from './diff.js';
 import { permPreview } from './perm-preview.js';
 import { fileOf, toolLabel } from './tools.js';
+import { startsTurn } from '../../../shared/turn-start.js';
 
 const isCall = (it) => it?.kind === 'tool';
 
@@ -89,7 +90,6 @@ function counts(item) {
   return counted.get(item);
 }
 
-const startsTurn = (it) => it.kind === 'user' && !it.parent;
 // Failed, denied and still-running edits changed nothing.
 const landed = (it) => it.kind === 'tool' && it.state === 'output-available';
 

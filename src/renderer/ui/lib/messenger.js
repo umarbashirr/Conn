@@ -14,6 +14,7 @@ import { workTool, START, STOP, MODE_LABEL } from '../../../shared/work-tool.js'
 import { teamTool } from '../../../shared/team-message.js';
 import { routineTool, CREATE, UPDATE } from '../../../shared/routine-tool.js';
 import { skillTool, SAVE } from '../../../shared/skill-tool.js';
+import { startsTurn } from '../../../shared/turn-start.js';
 
 /* What a tool call draws as in the messenger: a line, a card, or nothing. */
 export function toolPlace(name) {
@@ -45,7 +46,7 @@ export function messengerRows(items, { busy = false, memTurns = null, days = nul
   const turns = [];
   let cur = null;
   for (const it of top) {
-    if (it.kind === 'user' || !cur) {
+    if (startsTurn(it) || !cur) {
       cur = { items: [] };
       turns.push(cur);
     }
@@ -62,10 +63,10 @@ export function messengerRows(items, { busy = false, memTurns = null, days = nul
     let memory = null;
     for (const it of turn.items) {
       if (memTurns?.get(it.id)) memory = memTurns.get(it.id);
-      if (it.kind === 'user') {
+      if (startsTurn(it)) {
         const day = days?.get(it.id);
         if (day) out.push({ kind: 'day', id: `${it.id}:day`, label: day });
-        out.push({ kind: 'person', id: it.id, item: it });
+        if (it.kind === 'user') out.push({ kind: 'person', id: it.id, item: it });
         continue;
       }
       if (it === final) {

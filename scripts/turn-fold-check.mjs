@@ -7,6 +7,7 @@ import './renderer-esm.mjs';
 const {
   activityLine, blockedIn, deniedIn, foldable, turnFolds, daySeparators, dayLabel, doingNow, failedIn, lastReply, plain, sentTo,
 } = await import('../src/renderer/ui/lib/turn-fold.js');
+const { messengerRows } = await import('../src/renderer/ui/lib/messenger.js');
 
 const tool = (id, name, extra) => ({ id, kind: 'tool', name, input: { file_path: `/src/${id}.js` }, state: 'output-available', ...extra });
 const user = (id, extra) => ({ id, kind: 'user', text: 'do it', ...extra });
@@ -136,6 +137,16 @@ check('each message knows the agent it went to, subagent steps counted', () => {
   const top = items.filter((it) => !it.parent);
   assert.notEqual(segments.findLast((x) => x.from <= top.findIndex((it) => it.id === 'u2')).provider, 'copilot', 'the old top-level count got this wrong');
   assert.equal(sentTo(items, []), null, 'a chat that never switched needs no map');
+});
+
+check('a turn nobody typed keeps its own calls, sources and reply', () => {
+  const items = [user('u1'), tool('t1', 'Read'), reply('a1'), { id: 'w', kind: 'wake', sentAt: 1 }, tool('t2', 'Read'), reply('a2')];
+  const { turns } = turnFolds(items);
+  assert.deepEqual([...turns.get('u1').ids], ['t1'], 'the first turn folds its own call only');
+  assert.deepEqual([...turns.get('w').ids], ['t2']);
+  assert.equal(turns.get('w').head, 't2', 'and the agent is named again over it');
+  const { rows } = messengerRows(items);
+  assert.deepEqual(rows.map((r) => [r.kind, r.id]), [['person', 'u1'], ['bot', 'a1'], ['bot', 'a2']], 'the messenger shows both replies');
 });
 
 check('a denied call folds and the line says so; a waiting card never folds', () => {

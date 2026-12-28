@@ -72,6 +72,10 @@ function replay(messages, parent, first = 0) {
       if (!parent) out.push(compactRow(id, m.compact));
       continue;
     }
+    if (m.wake) {
+      if (!parent) out.push({ id, kind: 'wake', ...(sentAt && { sentAt }) });
+      continue;
+    }
     if (typeof content === 'string') {
       if (m.type === 'user' && !parent) out.push(...userRows(id, strip(content), { ...forkAt, ...base }));
       continue;

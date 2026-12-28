@@ -96,6 +96,7 @@ import { cn } from '@/lib/utils';
 import { limitEnd } from '@/lib/limit-wait';
 import { carryOnNow, useLimitWait, waitForLimit } from './shell/limit-store.js';
 import { when } from '../../shared/turn-error';
+import { startsTurn } from '../../shared/turn-start.js';
 import { ProviderLogo } from '@/components/provider-logo';
 import { TeammateAvatar } from '@/components/teammate-avatar';
 import {
@@ -1229,7 +1230,7 @@ function DeveloperItems({ items, agent: chat$, from = 0, fold = false, who = nul
   // The turns a card is still waiting in: the live line steps aside for it.
   const blocked = useMemo(() => new Set(plan ? rest.filter((it) => blockedIn([it])).map((it) => plan.byItem.get(it.id)) : []), [plan, rest]);
   // When each turn was asked, for the time beside the agent's name.
-  const sentAt = useMemo(() => new Map(rest.filter((it) => it.kind === 'user' && it.sentAt).map((it) => [it.id, it.sentAt])), [rest]);
+  const sentAt = useMemo(() => new Map(rest.filter((it) => startsTurn(it) && it.sentAt).map((it) => [it.id, it.sentAt])), [rest]);
   // Which turns the reader has opened. Shut is the default, and the set lives
   // as long as the transcript does, which is keyed on the chat.
   const [opened, setOpened] = useState(() => new Set());
@@ -1258,7 +1259,7 @@ function DeveloperItems({ items, agent: chat$, from = 0, fold = false, who = nul
   // A turn that ended well says how long it took under it. That is detail,
   // so it shows on hover (index.css); a failed turn's line always shows.
   const quietFoot = (it) => it.kind === 'note' && it.ended && !it.error && !it.turnError;
-  const row = (it) => (
+  const row = (it) => (it.kind === 'wake' ? null :
     <Row data-turn={it.kind === 'user' ? it.id : undefined} data-turn-foot={quietFoot(it) || undefined} data-work={WORK.has(it.kind) || undefined}>
       <Item item={it} agent={agent} mark={marks.get(it.id)} rowShown={shown(it)} who={who} />
     </Row>
@@ -2118,7 +2119,7 @@ function memoryTurns(items) {
     if (cur?.last) memTurns.set(cur.last, cur);
   };
   for (const it of items) {
-    if (it.kind === 'user' && !it.parent) {
+    if (startsTurn(it)) {
       close();
       cur = { id: it.id, tools: [], ids: new Set([it.id]), last: it.id };
       rest.push(it);

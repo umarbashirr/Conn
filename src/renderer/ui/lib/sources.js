@@ -2,6 +2,7 @@
 // a "Links:" line of its output; WebFetch names its page in its input and
 // prints a summary of it. A source is a unique URL: { url, title?, host }.
 import { toolLabel, toolText } from './tools.js';
+import { startsTurn } from '../../../shared/turn-start.js';
 
 const LINKS_LINE = /^Links: (\[.*\])[ \t]*$/gm;
 
@@ -63,7 +64,7 @@ export function turnSources(items) {
     if (reply && sources.length) out.set(reply.id, sources);
   };
   for (const it of items) {
-    if (it.kind === 'user' && !it.parent) {
+    if (startsTurn(it)) {
       close();
       turn = { items: [], reply: null };
     } else if (turn) {

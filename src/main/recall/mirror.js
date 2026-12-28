@@ -353,7 +353,10 @@ function createMirror({
       if (promptText(t) === lastText && k < 0) k = i;
     }
     if (k < 0) return { turns: 0 };
-    const missing = turns.slice(k + 1);
+    // Turns nobody typed have no prompt to match: the ones already here since
+    // the last prompt are counted instead.
+    const woken = new Set(F.chatRecords(root, teammate, head).filter((r) => r.turn > lastHave.turn).map((r) => r.turn)).size;
+    const missing = turns.slice(k + 1 + woken);
     if (!missing.length) return { turns: 0 };
     return { turns: append(teammate, head, missing, { provider: got.provider, dir: e.dir }) };
   }

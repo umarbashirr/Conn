@@ -120,16 +120,26 @@ const strip = (s) => s
   .replace(/\s+/g, ' ')
   .trim();
 
-// The first thing a person actually typed, which makes a better title than a
-// slash command echo or a tool result. Returned with its line breaks, which is
-// how chatTitle tells an attachment block from the text typed under it.
-function humanText(o) {
-  if (o.type !== 'user' || o.isSidechain || o.isMeta) return null;
+// A user line's words, without the reminders the CLI put in beside them.
+function wordsOf(o) {
   const c = o.message?.content;
   const raw = typeof c === 'string' ? c
     : Array.isArray(c) ? c.filter((b) => b.type === 'text').map((b) => b.text || '').join('\n')
       : '';
-  const kept = raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+  return raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+}
+
+// Whether something other than the person wrote this user line: the CLI telling
+// the agent a background command finished, another session's message. An older
+// CLI said no origin, so there its note is known by its tag.
+const fromElsewhere = (o) => (o.origin ? o.origin.kind !== 'human' : wordsOf(o).startsWith('<task-notification>'));
+
+// The first thing a person actually typed, which makes a better title than a
+// slash command echo or a tool result. Returned with its line breaks, which is
+// how chatTitle tells an attachment block from the text typed under it.
+function humanText(o) {
+  if (o.type !== 'user' || o.isSidechain || o.isMeta || fromElsewhere(o)) return null;
+  const kept = wordsOf(o);
   const text = strip(kept);
   if (!text) return null;
   if (/^<(command-name|command-message|command-args|local-command|bash-input|bash-stdout|bash-stderr|user-prompt|ide_)/.test(text)) return null;
@@ -559,7 +569,12 @@ async function readSession(cwd, id, { whole, ...opts } = {}) {
     if (compacts.take(o, out)) continue;
     if (o.type !== 'user' && o.type !== 'assistant') continue;
     if (!o.message) continue;
-    if (o.type === 'user' && !humanText(o) && !hasToolResult(o)) continue;
+    if (o.type === 'user' && !humanText(o) && !hasToolResult(o)) {
+      // What woke the agent without the person keeps its place, since a row's
+      // id is its message's position, but none of its words.
+      if (fromElsewhere(o)) out.push({ type: 'system', message: { role: 'system', content: [] }, wake: true, at: o.timestamp, uuid: o.uuid });
+      continue;
+    }
     // What an Agent call came back with: how long it ran, how much it did, and
     // what it concluded. Cheaper and more exact than parsing the result text.
     const agent = o.toolUseResult?.agentId ? summarise(o.toolUseResult) : null;

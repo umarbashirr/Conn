@@ -13,6 +13,7 @@ import { refreshRail, teammateChats } from './rail-store.js';
 import { teammateById } from './teammates-store.js';
 import { idOf, splitTeamMessage, teamTool } from '../../../shared/team-message.js';
 import { splitRoutine } from '../../../shared/routine.js';
+import { startsTurn } from '../../../shared/turn-start.js';
 import { splitInstructions } from '../../../shared/teammate.js';
 import { toolText } from '@/lib/tools';
 import { idsOf as memoryIdsOf } from '../../../shared/memory-tool.js';
@@ -133,15 +134,15 @@ export function openMemory(m) {
 }
 
 /* A history search hit (phase 5b), at its turn: the replay id the mirror
-   kept when it has one, else the turn-th message the person sent, which is
-   how the mirror counts turns. */
+   kept when it has one, else the turn-th turn, as the mirror counts them. */
 export function openHistoryHit(hit, teammate) {
   const mate = teammateById(teammate);
   const side = { session: hit.head, teammate, dir: hit.dir || mate?.dir, label: hit.title || mate?.name };
   return jump(side, (items) => {
     if (hit.item && items.some((it) => it.id === hit.item)) return hit.item;
-    const sent = items.filter((it) => it.kind === 'user' && !it.parent && !it.carried);
-    return sent[(hit.turn || 1) - 1]?.id || sent.at(-1)?.id || null;
+    // A wake draws no row to land on, so the message before it stands for it.
+    const turns = items.filter((it) => startsTurn(it) && !it.carried);
+    return turns.slice(0, hit.turn || 1).findLast((it) => it.kind === 'user')?.id || null;
   }, (id) => `[data-turn="${CSS.escape(id)}"], #row-${CSS.escape(id)}`);
 }
 

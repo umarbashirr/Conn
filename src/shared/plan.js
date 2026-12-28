@@ -1,4 +1,6 @@
 'use strict';
+const { startsTurn } = require('./turn-start');
+
 const STATUS = { pending: 'pending', in_progress: 'in_progress', inProgress: 'in_progress', completed: 'completed' };
 
 function todoInput(entries, explanation) {
@@ -32,7 +34,7 @@ function planOf(input) {
 
 // The items with this turn's plan put in, replacing the one it already had.
 function withPlan(items, { parent, entries, explanation }) {
-  const turn = items.findLast((it) => it.kind === 'user' && !it.parent)?.id ?? 'start';
+  const turn = items.findLast(startsTurn)?.id ?? 'start';
   const id = parent ? `plan:${turn}:${parent}` : `plan:${turn}`;
   const plan = { id, kind: 'plan', parent: parent || null, entries, ...(explanation ? { explanation } : {}) };
   const at = items.findIndex((it) => it.id === id);

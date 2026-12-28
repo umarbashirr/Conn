@@ -10,7 +10,7 @@ export const OUTLINE_MIN_TURNS = 4;
 const WORDS = 90;
 const PR_CREATE = /\bgh\s+pr\s+create\b/;
 
-const startsTurn = (it) => it.kind === 'user' && !it.parent;
+const typed = (it) => it.kind === 'user' && !it.parent;
 // A turn that was stopped is not one that failed.
 const failed = (it) => it.kind === 'tool' && it.state === 'output-error' && it.output !== 'interrupted';
 const openedPr = (it) => it.kind === 'tool' && it.output != null && PR_CREATE.test(it.input?.command || '');
@@ -36,7 +36,7 @@ export function chatOutline(items) {
     for (const child of it.children || []) visit(child);
   };
   for (const it of items) {
-    if (startsTurn(it)) {
+    if (typed(it)) {
       turns.push(turn = {
         id: it.id,
         text: firstWords(it.text, it.images?.length || 0),
@@ -46,7 +46,11 @@ export function chatOutline(items) {
         waiting: false,
         prs: 0,
       });
-    } else if (turn) visit(it);
+    } else if (turn) {
+      // What a wake's turn changed counts under the message before it.
+      turn.files += files.get(it.id) || 0;
+      visit(it);
+    }
   }
   return turns;
 }

@@ -1,6 +1,6 @@
 /* How a chat reads as a conversation rather than a log.
 
-   A turn is what follows one message from the person: the agent's replies,
+   A turn is what follows one message from the person, or a wake: the agent's replies,
    and the tool calls and thinking in between. The calls are the agent's
    working, not what it said, so by default a turn's calls fold into one quiet
    line that says how much of what ("Read 2 files · 3 browser steps · ran 1
@@ -19,6 +19,7 @@ import { teamTool } from '../../../shared/team-message.js';
 import { routineTool } from '../../../shared/routine-tool.js';
 import { memoryTool, LINE_TOOLS as MEMORY_LINE_TOOLS } from '../../../shared/memory-tool.js';
 import { skillTool } from '../../../shared/skill-tool.js';
+import { startsTurn } from '../../../shared/turn-start.js';
 
 const RUNNING = new Set(['input-streaming', 'input-available']);
 
@@ -122,7 +123,7 @@ export function turnFolds(items, { busy = false } = {}) {
   let cur = { id: 'start', items: [], ids: new Set(), first: null, head: null, live: false };
   turns.set(cur.id, cur);
   for (const it of items) {
-    if (it.kind === 'user' && !it.parent) {
+    if (startsTurn(it)) {
       cur = { id: it.id, items: [], ids: new Set(), first: null, head: null, live: false };
       turns.set(cur.id, cur);
       byItem.set(it.id, cur.id);
@@ -164,7 +165,7 @@ export function daySeparators(items, { gap = DAY_GAP_MS, now = Date.now() } = {}
   const out = new Map();
   let last = 0;
   for (const it of items) {
-    if (it.kind !== 'user' || it.parent || !it.sentAt) continue;
+    if (!startsTurn(it) || !it.sentAt) continue;
     if (last && it.sentAt - last > gap) out.set(it.id, dayLabel(it.sentAt, now));
     last = it.sentAt;
   }

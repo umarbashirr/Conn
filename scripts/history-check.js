@@ -2,7 +2,8 @@
 /* The rail lists a chat only when history.js finds what the person first typed
    near the top of its transcript. This writes transcripts shaped like the ones
    the claude binary leaves behind, on a throwaway HOME, and holds which of them
-   the rail lists and under what title. */
+   the rail lists and under what title, and that a reopened chat shows only what
+   the person and the agent said. */
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -21,6 +22,7 @@ const check = (name, ok, detail) => {
 
 const history = require(path.join(ROOT, 'src/main/history.js'));
 const chatTitles = require(path.join(ROOT, 'src/main/chat-titles.js'));
+const { replay } = require(path.join(ROOT, 'src/shared/replay.js'));
 
 const cwd = path.join(home, 'work', 'my.app');
 const dir = path.join(home, '.claude', 'projects', cwd.replace(/[/.]/g, '-'));
@@ -153,6 +155,34 @@ history.readSession(cwd, limited).then(async ({ messages }) => {
   const opened = await history.readSession(linkCwd, linkedId);
   check('symlink-folder-opens-the-realpath-transcript', opened.messages.some((m) => JSON.stringify(m).includes('chat stored on the real path')),
     JSON.stringify(opened.messages.map((m) => m.type)));
+
+  // When a background command ends the CLI writes the agent a note, as a user
+  // line. An older CLI wrote no origin on it.
+  const note = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command "zzbuild" completed (exit code 0)</summary>\n</task-notification>';
+  const human = { origin: { kind: 'human' } };
+  const reply = (text) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } });
+  const rowsOf = async (id) => replay((await history.readSession(cwd, id)).messages, null, 0);
+  const typedIn = (rows) => rows.filter((r) => r.kind === 'user').map((r) => r.text);
+  const seen = (rows) => JSON.stringify(rows.map((r) => [r.id, r.kind, r.text]));
+
+  const woken = write([
+    user(note, { origin: { kind: 'task-notification', producer: 'session-task' }, promptSource: 'system' }),
+    user('start the build', human), reply('It is running.'),
+    user(note, { origin: { kind: 'task-notification' }, promptSource: 'system' }), reply('The build passed.'),
+    user(note), reply('Still passing.'),
+    user([{ type: 'text', text: 'a word from another session' }], { origin: { kind: 'peer', from: 's2' } }), reply('Noted.'),
+  ]);
+  const rows = await rowsOf(woken);
+  check('reopened-chat-shows-only-what-the-person-typed', JSON.stringify(typedIn(rows)) === '["start the build"]', seen(rows));
+  check('every-reply-is-still-there-under-the-id-it-had', JSON.stringify(rows.filter((r) => r.kind === 'assistant').map((r) => r.id)) === '["h2.0","h4.0","h6.0","h8.0"]', seen(rows));
+  check('a-turn-nobody-typed-still-starts-a-turn', JSON.stringify(rows.filter((r) => r.kind === 'wake').map((r) => r.id)) === '["h0","h3","h5","h7"]', seen(rows));
+  expect('a-note-to-the-agent-never-names-the-chat', woken, 'start the build');
+  const inNotes = await history.search(cwd, 'zzbuild');
+  check('search-does-not-find-a-note-to-the-agent', !inNotes.hits.some((h) => h.id === woken), JSON.stringify(inNotes.hits));
+
+  const pasted = write([user(`${note}\nwhat is this?`, human), reply('A note from the CLI.')]);
+  const pastedRows = await rowsOf(pasted);
+  check('a-note-the-person-pasted-is-still-their-message', typedIn(pastedRows).length === 1 && typedIn(pastedRows)[0].endsWith('what is this?'), seen(pastedRows));
 }).finally(() => {
   fs.rmSync(home, { recursive: true, force: true });
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
