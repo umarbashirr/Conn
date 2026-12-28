@@ -364,7 +364,7 @@ function authenticate(name) {
   if (entry) return signInHere(name, entry);
   // stdin stays open: the client shuts down as soon as it closes.
   const child = spawn(process.execPath, [...NODE_FLAGS, path.join(REMOTE, 'client.js'), ...remoteArgs(config)], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', MCP_REMOTE_CONFIG_DIR: AUTH_DIR, ...headerEnv(config) },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_USE_SYSTEM_CA: '1', MCP_REMOTE_CONFIG_DIR: AUTH_DIR, ...headerEnv(config) },
     stdio: ['pipe', 'ignore', 'pipe'],
     windowsHide: true,
   });

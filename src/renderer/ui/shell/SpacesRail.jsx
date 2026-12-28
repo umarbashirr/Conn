@@ -14,15 +14,11 @@ import {
   StoreIcon,
   CalendarClockIcon,
   CheckIcon,
-  DownloadIcon,
-  FolderOpenIcon,
   GaugeIcon,
   HouseIcon,
-  LoaderCircleIcon,
   FolderIcon,
   UsersRoundIcon,
   MoonStarIcon,
-  RotateCcwIcon,
   SettingsIcon,
   WorkflowIcon,
 } from 'lucide-react';
@@ -47,7 +43,8 @@ import { formatChord, keyOf } from '@/lib/keys';
 import { isEveryday } from '@/lib/use-for';
 import { runCommand, userZoom } from '../../app.js';
 import { onProject, openFolder, openRecent, project, shortPath } from '../../project.js';
-import { useSettings, useUpdates } from '../useSettings';
+import { useSettings } from '../useSettings';
+import { UpdateButton } from './UpdateCard';
 import { getPageVersion, pageState, subscribePages } from './page-store';
 import { chosenEditor, editors, getEditorsVersion, loadEditors, openEditor, subscribeEditors } from './editors-store';
 import { syncPaneCover } from './pane-cover';
@@ -364,67 +361,6 @@ function Space({ label, title, active, onClick, children, className, ...rest }) 
       {...rest}>
       {children}
     </Button>
-  );
-}
-
-function UpdateButton() {
-  const updates = useUpdates();
-  const downloading = updates.progress !== null;
-  const percent = updates.progress?.total
-    ? Math.max(0, Math.min(100, Math.round(updates.progress.received / updates.progress.total * 100)))
-    : 0;
-  const updateReady = updates.app.behind && updates.app.asset && updates.kind !== 'dev';
-  const needsRestart = updates.restart?.ready;
-
-  // Only while there is something to act on. Checking lives in the app menu.
-  const shown = updates.app.behind || downloading || updates.installing || needsRestart || updates.file;
-  if (!shown) return null;
-
-  const onClick = async () => {
-    if (updates.checking || downloading || updates.installing) return;
-    if (needsRestart) return updates.relaunch();
-    if (updates.file) return updates.install();
-    if (updateReady) return updates.download();
-    if (updates.app.behind) return window.connChat?.settings('updates');
-    return updates.check();
-  };
-
-  const label = updates.checking ? 'Checking…'
-    : downloading ? `Downloading ${percent}%`
-      : updates.installing ? 'Installing…'
-        : needsRestart ? 'Restart to update'
-          : updates.file ? (updates.kind === 'appimage' ? 'Show update' : 'Install update')
-            : updateReady ? 'Download update'
-              : updates.app.behind ? 'View update'
-                : 'Check for updates';
-  const title = updates.error ? `Update error: ${updates.error}` : label;
-
-  return (
-    <Space
-      label={label}
-      title={title}
-      className="text-brand hover:text-brand"
-      disabled={updates.checking || !!downloading || updates.installing}
-      onClick={onClick}>
-      {downloading ? (
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="2.5" />
-          <circle
-            cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2.5"
-            strokeDasharray={2 * Math.PI * 9}
-            strokeDashoffset={2 * Math.PI * 9 * (1 - percent / 100)}
-            strokeLinecap="round" transform="rotate(-90 12 12)" />
-        </svg>
-      ) : updates.checking || updates.installing ? (
-        <LoaderCircleIcon className="animate-spin" />
-      ) : needsRestart ? (
-        <RotateCcwIcon />
-      ) : updates.file ? (
-        updates.kind === 'appimage' ? <FolderOpenIcon /> : <CheckIcon />
-      ) : (
-        <DownloadIcon />
-      )}
-    </Space>
   );
 }
 

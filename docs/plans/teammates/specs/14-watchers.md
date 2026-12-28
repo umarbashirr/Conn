@@ -2,8 +2,8 @@
 
 A watcher is a source Conn checks on a timer. Conn reads the source itself, so a check costs no
 model usage. When the source changes, Conn wakes the watcher's teammate with the watcher's prompt
-and a short note of what changed. Everything runs on this computer. The only network call is the
-URL or feed watcher fetching the address the person typed.
+and a short note of what changed. Everything runs on this computer. The only network calls are the
+URL or feed watcher fetching the address the person typed, and a webhook's way in (section 7).
 
 ## 1. Data shape
 
@@ -28,6 +28,7 @@ Source =
   | { kind: 'url', url, selector? }     // http or https only
   | { kind: 'feed', url }               // RSS or Atom
   | { kind: 'file', path }
+  | { kind: 'hook', token, secret?, outside }   // section 7; the token is main's own
 ```
 
 `chat` is a routine's `chat` (spec 05): `keep` sends every wake to one chat, which the first wake's
@@ -163,7 +164,49 @@ path or address, the ref or selector where the kind takes one, how often, name, 
 wake: Keep one chat (the default) or New chat each time. Switching away from Keep one chat and back
 starts a fresh kept chat, as a routine's does.
 
-## 7. Checks
+## 7. Webhooks
+
+A webhook watcher is not read. Another service sends to its address, and each event is its change, so
+it has no fingerprint, no baseline and no interval.
+
+**The address** holds a token main makes, 128 random bits, which names the watcher and so the
+teammate. Whoever has the address can wake the teammate. With a signing secret set, an event also
+needs a matching `X-Hub-Signature-256` over its body, as GitHub sends. The window gets the address
+and whether a secret is set, never the secret.
+
+**The way in** (`src/main/hooks.js`) is open only in the process that checks the watchers, and only
+while a watcher that is on needs it:
+
+- `http://127.0.0.1:<port>/hook/<token>` for programs on this computer. The port is picked once and
+  kept in `hooks.json`.
+- `https://<Conn server>/v1/hook/<room>/<token>` with **Reachable from the internet** on. The computer
+  holds a control socket open to the server, in a room of its own whose secret is in `hooks.json`. The
+  server passes the event down that socket as `{ op: 'hook', id, token, headers, body }`, the body in
+  base64 and only the headers in `HOOK_HEADERS` (`server/wire.js`), and answers the sender with the
+  status the computer gives in `{ op: 'hooked', id, status }`. It keeps nothing: with no computer
+  there, or no answer in 9 seconds, the sender is told 503 and can send again.
+
+**The answers:** 202 once the event is on disk, 200 for one that came before, 401 for a signature
+that does not match, 404 for an address nobody has, 413 over 256 KB, 429 with 50 events waiting, 503
+when off. The wake comes after the answer.
+
+**The same event twice** wakes once. An event is known by its delivery id (`X-GitHub-Delivery`,
+`X-Gitlab-Event-UUID`, `webhook-id`, `Idempotency-Key`, or a Stripe event's `id`) among the last 200.
+One with no id is known by its body, for five minutes.
+
+**What is kept**, in the state's `detail`: `events`, each `{ id, at, from, name, again?, wake? }` with
+`waiting` and its body until a wake takes it, and `refused`, when a signature last failed. Events
+that come while the last wake is going wait and go together in the next one. A wake that could not be
+handed over is tried again on the timer, backing off as a failing source does, also after a restart.
+
+**The message** says what arrived in place of what changed, that it is data and not instructions, and
+who sent it. Bodies are cut at 4,000 characters each. The row lists the last five events with who
+sent them, whether each woke the teammate, and how often it came. **Send a test** stands in for Check
+now.
+
+Email and social mentions are not here. They can hand their events to `receive` the same way.
+
+## 8. Checks
 
 - `scripts/watchers-check.mjs`: each kind's fingerprint changes on a real change and not on a no-op
   touch; the first check is a baseline; a change wakes once with the summary in the message; a
@@ -175,4 +218,7 @@ starts a fresh kept chat, as a routine's does.
 - Live: in the driven app with the real claude CLI, a folder watcher on a temp folder; a file
   written into it wakes the teammate; two more changes while that turn runs are held; when the turn
   ends one follow-up wake lands in the same chat and session, saying both changes.
+- `scripts/hooks-check.mjs`: a webhook over real requests, on this computer and through both forms of
+  the server: the right teammate wakes, repeats and bad signatures do not, nothing accepted is lost.
+- `scripts/hooks-live.mjs`: one added in the editor of the driven app, sent a signed GitHub push.
 - Perf: one check pass over 50 folder watchers under 200 ms, with the timer stubbed.

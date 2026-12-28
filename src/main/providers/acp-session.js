@@ -335,7 +335,7 @@ class AcpSession extends EventEmitter {
 
     if (!this.trusted) {
       const runs = runsAnyway(this.cwd, this.spec.id);
-      if (runs) throw new Error(`${runs} would run this folder's own hooks, and it has no way to leave them off. To use ${runs} here, choose "Trust this folder" above the message box. Another agent works without that.`);
+      if (runs) throw new Error(`${runs} would run this folder's own hooks, and it has no way to leave them off. To use ${runs} here, click Restricted above the chat and choose "Trust folder". Another agent works without that.`);
       const off = brings(this.cwd, this.spec.id).length ? this.spec.untrusted?.(this.cwd, new Set(this.#servers().map((s) => s.name))) : null;
       this.withheld = { ...off, env: { ...await gitEnv(this.cwd), ...off?.env } };
     }

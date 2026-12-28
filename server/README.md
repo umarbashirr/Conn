@@ -1,8 +1,9 @@
 # Conn server
 
-An optional server that you run yourself. Conn works without it. It does two things:
+An optional server that you run yourself. Conn works without it. It does three things:
 
 - It connects a paired phone to your computer when they are on different networks.
+- It passes a webhook from another service, such as GitHub, to the teammate on your computer that waits for it.
 - It signs people in to Google apps, Gmail and GitHub in Conn's Marketplace. Google and GitHub require a registered client with a secret, and the secret stays on this server.
 
 It does not run agents, store chats, or keep accounts. The computer must be on with Conn open, because the chats live there.
@@ -12,6 +13,7 @@ It does not run agents, store chats, or keep accounts. The computer must be on w
 | | The server sees | The server does not see |
 | --- | --- | --- |
 | Phone link | The network addresses of the phone and the computer, when they talk, and how much | Chats, names, photos, and the pairing token. The phone and the computer encrypt them with a key the server never gets. |
+| Webhooks | What the other service sends, as it passes it on, and the address it was sent to | The signing secret, and what the teammate does with it. |
 | Google and GitHub sign-in | The sign-in code, and the access and refresh tokens, as it passes them between Conn and the provider | Your files, mail, calendar and code. Conn talks to Google and GitHub directly for those. |
 
 The server writes none of this to its log. It counts what each network address has open, to limit it. On your own machine that count is in memory only. On Cloudflare it is in the Worker's storage, as a list of open connections under a scrambled form of the address, and each entry goes when its connection closes.

@@ -325,7 +325,7 @@ async function pushBase(dir) {
   if (why) return { ok: false, error: why };
   const res = await run(['push', 'origin', `${base}:${base}`], main.dir);
   if (res.missing) return { ok: false, error: 'git is not installed.' };
-  if (/transport 'file' not allowed/.test(res.stderr) && !isTrusted(main.dir)) return { ok: false, error: 'origin is a folder on this computer, and a push runs its hooks. Trust this folder first.' };
+  if (/transport 'file' not allowed/.test(res.stderr) && !isTrusted(main.dir)) return { ok: false, error: 'origin is a folder on this computer, and a push runs its hooks. Click Restricted above the chat and trust this folder first.' };
   if (res.code !== 0) {
     const behind = /non-fast-forward|fetch first|\[rejected\]/.test(res.stderr);
     return {

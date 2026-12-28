@@ -12,6 +12,7 @@
 // Messages out: { id, ok: true, text? } | { id, ok: false, reason }
 //               { type: 'progress', repo, file, loaded, total }
 
+require('./system-ca').trustSystem();
 const fetchPinned = require('./model-pins').pinned(fetch);
 
 const loaded = new Map();

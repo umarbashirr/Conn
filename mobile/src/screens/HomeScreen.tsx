@@ -4,10 +4,13 @@ import { chat, type SessionId } from '../chat';
 import { Bot, botHex } from '../components/bot';
 import { AgentBadge, RoundIcon } from '../components/icons';
 import { NeedCard } from '../components/need-card';
-import { Dot, Empty, Head, Label, Row, RowBody, Rows, Screen, Sub } from '../components/ui';
+import { UpdateCard } from '../components/update-card';
+import { Btn, Card, Dot, Empty, Head, Label, Row, RowBody, Rows, Screen, Sub } from '../components/ui';
 import { ago, useHome, useLink, useNow, useTeammates, type Need, type Teammate, type WorkingRow } from '../model';
 import { Press, Rise, Skeleton, useLoop } from '../motion';
 import { go } from '../nav';
+import { setPref, usePrefs, usePrefsRead } from '../prefs';
+import { canNotify, turnOnNotify } from '../watch';
 import { providerHue, providerName, themed, zinc } from '../theme/zinc';
 
 // Needs stay drawn after they stop waiting, until their card has left.
@@ -76,6 +79,25 @@ function LiveCard({ row, teammate }: { row: WorkingRow; teammate?: Teammate }) {
   );
 }
 
+// Offered once, to a phone that has reached its computer. After that it is a
+// switch on the You screen.
+function NotifyOffer() {
+  const prefs = usePrefs();
+  const read = usePrefsRead();
+  const link = useLink();
+  if (!canNotify || !read || prefs.notify || prefs.notifyOffered || link.phase !== 'online') return null;
+  return (
+    <Card style={styles.offer}>
+      <Text style={styles.offerTitle}>Get told when Conn needs you</Text>
+      <Text style={styles.offerText}>This phone can stay linked while the app is closed and tell you when a teammate asks something or finishes. It uses some battery.</Text>
+      <View style={styles.offerRow}>
+        <Btn label="Turn on" kind="primary" small onPress={() => void turnOnNotify().then(() => setPref('notifyOffered', true))} />
+        <Btn label="Not now" kind="quiet" small onPress={() => setPref('notifyOffered', true)} />
+      </View>
+    </Card>
+  );
+}
+
 export function HomeScreen() {
   const home = useHome();
   const link = useLink();
@@ -104,6 +126,9 @@ export function HomeScreen() {
           </Sub>
         )}
       />
+
+      <UpdateCard key="update" />
+      <NotifyOffer key="offer" />
 
       <View key="needs">
         <Label count={home.loading ? undefined : open}>Needs you</Label>
@@ -184,6 +209,10 @@ export function HomeScreen() {
 }
 
 const styles = themed(() => StyleSheet.create({
+  offer: { marginTop: 12 },
+  offerTitle: { color: zinc.fg, fontWeight: '700', fontSize: 15.5 },
+  offerText: { color: zinc.fg2, fontSize: 13.5, lineHeight: 19, marginTop: 4 },
+  offerRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   needsText: { color: zinc.needs, fontWeight: '600' },
   skel: { marginBottom: 10 },
   strip: { marginHorizontal: -16 },
