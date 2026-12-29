@@ -1,0 +1,52 @@
+<!--
+title: Download
+description: Download Conn for Linux, Windows and Apple silicon Macs, or install it with one command. Free, with checksums for every file.
+-->
+      <div class="wrap page-head">
+        <h1>Download Conn</h1>
+        <p>Version <span data-version>0.35.0</span>. Free, with no account to make. You’ll also want at least one agent installed, such as Claude Code or Codex. Conn shows you how if you have none.</p>
+      </div>
+      <div class="wrap">
+        <ul class="files">
+          <li data-system="linux">
+            {{icon linux 32}}
+            <div><h2>Linux <small data-yours hidden>Your system</small></h2><p>64-bit. The .deb is for Debian and Ubuntu, the AppImage for everything else.</p></div>
+            <div class="get"><a class="btn" href="{{repo}}/releases/latest" data-file="deb">{{icon i-download 18}}.deb <span class="size"></span></a><a class="btn quiet" href="{{repo}}/releases/latest" data-file="appimage">{{icon i-download 18}}AppImage <span class="size"></span></a></div>
+          </li>
+          <li data-system="windows">
+            {{icon windows 32}}
+            <div><h2>Windows <small data-yours hidden>Your system</small></h2><p>Windows 10 and 11, 64-bit. Windows may warn that it doesn’t know the publisher, because the installer isn’t signed yet.</p></div>
+            <div class="get"><a class="btn" href="{{repo}}/releases/latest" data-file="exe">{{icon i-download 18}}Installer <span class="size"></span></a></div>
+          </li>
+          <li data-system="mac">
+            {{icon apple 32}}
+            <div><h2>Mac <small data-yours hidden>Your system</small></h2><p>Apple silicon. Apple hasn’t notarized it yet. If macOS won’t open it, go to System Settings, Privacy &amp; Security, and choose Open Anyway.</p></div>
+            <div class="get"><a class="btn" href="{{repo}}/releases/latest" data-file="dmg">{{icon i-download 18}}.dmg <span class="size"></span></a></div>
+          </li>
+          <li data-system="android">
+            {{icon android 32}}
+            <div><h2>Android</h2><p>A companion for your phone. Read your chats, answer requests and send messages to Conn on your computer.</p></div>
+            <div class="get"><a class="btn quiet" href="{{repo}}/releases/download/mobile-v0.6.1/conn-mobile-0.6.1.apk">{{icon i-download 18}}.apk <span class="size">49 MB</span></a></div>
+          </li>
+        </ul>
+
+        <section class="below" aria-labelledby="commands">
+          <h2 id="commands" class="sr">Install with a command</h2>
+          <div class="cmd"><div><h3>Linux</h3><p>Downloads, checks and installs the newest version. Run it again to upgrade.</p></div><button class="btn quiet small" type="button" data-copy="cmd-linux">{{icon i-copy 16}}<span>Copy</span></button>
+            <pre tabindex="0"><code id="cmd-linux">curl -fsSL https://raw.githubusercontent.com/umarbashirr/Conn/main/install.sh | sh</code></pre></div>
+          <div class="cmd"><div><h3>Windows, in PowerShell</h3><p>The same, with a small window.</p></div><button class="btn quiet small" type="button" data-copy="cmd-windows">{{icon i-copy 16}}<span>Copy</span></button>
+            <pre tabindex="0"><code id="cmd-windows">irm https://raw.githubusercontent.com/umarbashirr/Conn/main/install.ps1 | iex</code></pre></div>
+          <div class="cmd"><div><h3>Debian and Ubuntu, with apt</h3><p>New versions then arrive with your system’s updates.</p></div><button class="btn quiet small" type="button" data-copy="cmd-apt">{{icon i-copy 16}}<span>Copy</span></button>
+            <pre tabindex="0"><code id="cmd-apt">sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://useconn.dev/apt/conn.asc | sudo tee /etc/apt/keyrings/conn.asc >/dev/null
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/conn.asc] https://useconn.dev/apt stable main" | sudo tee /etc/apt/sources.list.d/conn.list
+sudo apt update &amp;&amp; sudo apt install conn</code></pre></div>
+        </section>
+
+        <div class="prose below">
+          <h2>Check what you downloaded</h2>
+          <p>Every release lists a SHA-256 for each file, in <a href="{{repo}}/releases/latest">SHA256SUMS</a>. The commands above and Conn’s own updates check it for you. The builds are made in public by <a href="{{repo}}/actions">GitHub Actions</a>.</p>
+          <h2>After it’s installed</h2>
+          <p><a href="/docs/">Start here</a> takes about five minutes.</p>
+        </div>
+      </div>

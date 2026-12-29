@@ -1,8 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://useconn.dev/</loc><lastmod>2026-12-24</lastmod></url>
-  <url><loc>https://useconn.dev/pricing</loc><lastmod>2026-12-24</lastmod></url>
-  <url><loc>https://useconn.dev/contact</loc><lastmod>2026-12-24</lastmod></url>
-  <url><loc>https://useconn.dev/privacy</loc><lastmod>2026-12-24</lastmod></url>
-  <url><loc>https://useconn.dev/terms</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://useconn.dev/</loc></url>
+  <url><loc>https://useconn.dev/changelog</loc></url>
+  <url><loc>https://useconn.dev/compare</loc></url>
+  <url><loc>https://useconn.dev/contact</loc></url>
+  <url><loc>https://useconn.dev/docs/</loc></url>
+  <url><loc>https://useconn.dev/docs/agent</loc></url>
+  <url><loc>https://useconn.dev/docs/editor</loc></url>
+  <url><loc>https://useconn.dev/docs/inside</loc></url>
+  <url><loc>https://useconn.dev/docs/install</loc></url>
+  <url><loc>https://useconn.dev/docs/keys</loc></url>
+  <url><loc>https://useconn.dev/docs/limits</loc></url>
+  <url><loc>https://useconn.dev/docs/other-agents</loc></url>
+  <url><loc>https://useconn.dev/docs/phone</loc></url>
+  <url><loc>https://useconn.dev/docs/pipelines</loc></url>
+  <url><loc>https://useconn.dev/docs/projects</loc></url>
+  <url><loc>https://useconn.dev/docs/recording</loc></url>
+  <url><loc>https://useconn.dev/docs/skills</loc></url>
+  <url><loc>https://useconn.dev/docs/teammates</loc></url>
+  <url><loc>https://useconn.dev/docs/terminal</loc></url>
+  <url><loc>https://useconn.dev/docs/worktrees</loc></url>
+  <url><loc>https://useconn.dev/download</loc></url>
+  <url><loc>https://useconn.dev/play</loc></url>
+  <url><loc>https://useconn.dev/pricing</loc></url>
+  <url><loc>https://useconn.dev/privacy</loc></url>
+  <url><loc>https://useconn.dev/security</loc></url>
+  <url><loc>https://useconn.dev/terms</loc></url>
 </urlset>

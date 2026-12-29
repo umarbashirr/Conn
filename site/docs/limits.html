@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Limits worth knowing · Conn</title>
+    <meta name="description" content="Limits worth knowing, in Conn's docs." />
+    <link rel="canonical" href="https://useconn.dev/docs/limits" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#141311" />
+    <link rel="icon" href="/favicon.png?v=3" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Conn" />
+    <meta property="og:url" content="https://useconn.dev/docs/limits" />
+    <meta property="og:title" content="Limits worth knowing · Conn" />
+    <meta property="og:description" content="Limits worth knowing, in Conn's docs." />
+    <meta property="og:image" content="https://useconn.dev/og.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Conn: the code editor for the AI plan you already have." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js" defer></script>
+  </head>
+  <body class="docs">
+    <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="logo-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol><symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol></svg>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div class="wrap top-in">
+        <a class="brand" href="/"><img src="/mark.webp" width="30" height="30" alt="" />Conn</a>
+        <nav class="top-links" aria-label="Main"><ul><li><a href="/docs/" aria-current="page">Docs</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/security">Security</a></li><li><a href="/pricing">Pricing</a></li></ul></nav>
+        <a class="top-repo" href="https://github.com/umarbashirr/Conn"><svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#logo-github" /></svg>GitHub</a>
+        <a class="btn small" href="/download"><svg class="ico" width="17" height="17" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>Download</a>
+        <details class="top-menu">
+          <summary><span class="sr">Menu</span><i aria-hidden="true"></i></summary>
+          <nav aria-label="Main, small screens"><ul><li><a href="/docs/" aria-current="page">Docs</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/security">Security</a></li><li><a href="/pricing">Pricing</a></li><li><a href="https://github.com/umarbashirr/Conn">GitHub</a></li></ul></nav>
+        </details>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap docs-in">
+        <nav class="docs-side" aria-label="Docs"><ul><li><a href="/docs/">Start here</a></li><li><a href="/docs/install">Install</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/projects">Opening a project</a></li><li><a href="/docs/teammates">Teammates</a></li><li><a href="/docs/agent">The agent panel</a></li><li><a href="/docs/pipelines">Pipelines</a></li><li><a href="/docs/worktrees">Worktrees</a></li><li><a href="/docs/phone">Your phone</a></li><li><a href="/docs/skills">Skills and MCP servers</a></li><li><a href="/docs/terminal">The terminal</a></li><li><a href="/docs/recording">Recording the page</a></li><li><a href="/docs/other-agents">Using it from another agent</a></li><li><a href="/docs/keys">Keys</a></li><li><a href="/docs/inside">How it fits together</a></li><li><a href="/docs/limits" aria-current="page">Limits worth knowing</a></li></ul></nav>
+        <details class="docs-menu"><summary>Limits worth knowing</summary><ul><li><a href="/docs/">Start here</a></li><li><a href="/docs/install">Install</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/projects">Opening a project</a></li><li><a href="/docs/teammates">Teammates</a></li><li><a href="/docs/agent">The agent panel</a></li><li><a href="/docs/pipelines">Pipelines</a></li><li><a href="/docs/worktrees">Worktrees</a></li><li><a href="/docs/phone">Your phone</a></li><li><a href="/docs/skills">Skills and MCP servers</a></li><li><a href="/docs/terminal">The terminal</a></li><li><a href="/docs/recording">Recording the page</a></li><li><a href="/docs/other-agents">Using it from another agent</a></li><li><a href="/docs/keys">Keys</a></li><li><a href="/docs/inside">How it fits together</a></li><li><a href="/docs/limits" aria-current="page">Limits worth knowing</a></li></ul></details>
+        <article class="prose">
+          <h1>Limits worth knowing</h1>
+<ul>
+<li>A window holds up to eight folders, and each worktree you open counts as one. Opening a ninth
+closes the oldest folder that is safe to close, never one with a chat still working, the one on
+screen, or a main checkout with worktrees open. When none is safe, the open is refused. Each folder has its own chats, shells, and preview tabs, and
+more than one chat can run at the same time. The right column shows one tab of the focused folder.
+A shell command reaches the window that has that folder open, including when another folder is the
+one on screen.</li>
+<li>Anything running in the app&#39;s terminal holds the tool token (<code>CONN_TOKEN</code>), enough to drive the
+preview. <code>/debug/*</code> needs a separate debug token that never lands in the terminal env or
+<code>~/.conn</code>; unpackaged builds log it on the main-process console once.</li>
+<li>Do not run untrusted code in a terminal that holds the tool token.</li>
+<li>A folder&#39;s own hooks, MCP servers and settings stay off until you trust it. Conn asks the first
+time you open one that has some, with what is in it. Kept restricted, it wears a <strong>Restricted</strong>
+sign above the chat, which asks again. Settings &gt; Permissions lists the folders you trust, and
+takes one back. Copilot and Cursor cannot leave a project&#39;s hooks off, so in a folder that has
+some they do not start until you trust it.</li>
+<li>In Plan, Ask and Auto, Grok, Copilot and OpenCode answer to Conn&#39;s cards even when their own settings
+allow everything, such as Grok&#39;s <code>always-approve</code> or <code>COPILOT_ALLOW_ALL</code>. Auto looks for dangerous
+commands and is not a sandbox: a script it runs can do anything you can.</li>
+<li>A skill switched off is hidden from the agent&#39;s listing, not locked away. The files are still on
+disk and still readable with Read or Bash if you point the agent at them.</li>
+<li>Started from a desktop launcher, an app inherits a PATH with none of your own directories on it, so
+an MCP server configured as a bare command name would fail to start. The app asks your login shell
+for its PATH once at startup and hands that to the agent and to its servers.</li>
+<li>A file field inside an iframe from another site cannot be filled by an agent, and <code>evaluate</code> and <code>html</code>
+read the page itself, not such an iframe.</li>
+<li><code>screenshot --full</code>, viewport emulation and <code>record</code> go through CDP, and none works while DevTools
+is open, since only one debugger can attach at a time.</li>
+<li>A chat started outside Conn in Cursor, Grok, OpenCode or Copilot can take up to ten minutes to show
+in the list. Conn remembers their lists rather than keep each CLI running to ask it again. Claude
+Code and Codex chats show the next time you come back to the window.</li>
+<li>Routines and teammate-to-teammate work happen only while Conn is running.</li>
+<li>Teammates no longer have a Linux desktop in Docker: they use Conn&#39;s browser. If you had one, its files
+are still on your disk. <code>docker volume ls --filter name=conn-home</code> lists the desktops&#39; homes, and
+<code>docker volume rm &lt;name&gt;</code> deletes one for good. <code>docker image ls conn-computer</code> lists the image they
+ran on. Screenshots they took are in <code>computer-library</code> in
+Conn&#39;s data folder.</li>
+<li>Updates are not installed silently. Conn looks for a new release every half hour and when you come
+back to it, and a card says what is new. <strong>Update now</strong> downloads it, checks it and starts your
+system&#39;s installer, which may ask for your password or, on a Mac, for a drag to Applications.
+With the apt source, your system&#39;s updates bring it too.</li>
+<li>The phone app shows the same card on Home. Its <strong>Update now</strong> downloads the new version in your
+browser, and Android asks before it installs.</li>
+</ul>
+
+          
+        </article>
+      </div>
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-cols">
+          <a class="brand" href="/"><img src="/mark.webp" width="30" height="30" alt="" loading="lazy" />Conn</a>
+          <nav aria-label="Conn"><h2>Conn</h2><ul><li><a href="/download">Download</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/compare">Conn and Cursor</a></li></ul></nav>
+          <nav aria-label="Learn"><h2>Learn</h2><ul><li><a href="/docs/">Docs</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/teammates">Teammates</a></li><li><a href="/security">Security</a></li></ul></nav>
+          <nav aria-label="Project"><h2>Project</h2><ul><li><a href="https://github.com/umarbashirr/Conn">GitHub</a></li><li><a href="https://github.com/umarbashirr/Conn/issues">Issues</a></li><li><a href="/contact">Contact</a></li><li><a href="/play">Play</a></li></ul></nav>
+          <nav aria-label="Legal"><h2>Legal</h2><ul><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li><li><a href="https://opensource.org/license/mit">MIT license</a></li></ul></nav>
+        </div>
+        <p class="foot-small">Conn is made by one developer and is not affiliated with Anthropic, OpenAI, SpaceXSI, GitHub or Microsoft. Their names and logos belong to them.</p>
+      </div>
+    </footer>
+  </body>
+</html>

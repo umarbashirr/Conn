@@ -1,19 +1,18 @@
 # Conn
 
-> Conn is a free, open-source desktop app (MIT) for 64-bit Linux, Windows and Apple silicon Macs that turns the AI agents you already pay for into teammates. Each has a name, a role and a folder, works on schedules, passes work to the others and asks before anything risky. An agent sits next to your shell and a live browser it can drive, so it opens the page, looks at it and checks its own work. It runs the agent you already use (Claude Code, Codex, Cursor, Grok, OpenCode or Copilot), with no API key and no new plan. An Android companion app lets you chat with the same sessions from your phone.
+> Conn is a free, open-source code editor (MIT) for 64-bit Linux, Windows and Apple silicon Macs. It is built on VS Code and runs the AI agent you already use and pay for (Claude Code, Codex, Cursor, Grok, OpenCode or Copilot), signed in as you, with no API key and no new plan. One window is the editor, with a chat that knows which lines you mean and edits you keep or undo. The other is for agents working on their own: teammates with a name, a role and a folder, and a live browser they can drive to check their work. An Android companion app lets you chat with the same sessions from your phone. Conn has no telemetry, no account and no AI autocomplete.
 
 ## Key pages
 
-- [Home](https://useconn.dev/): what Conn does, played as a small 3D game, with downloads and FAQ
-- [Pricing](https://useconn.dev/pricing): Conn is free; one plan with every feature
-- [Docs](https://github.com/umarbashirr/Conn#readme): install, quick start and the user guide
-- [Releases](https://github.com/umarbashirr/Conn/releases): downloads for Linux, Windows and Android
+- [Home](https://useconn.dev/): what Conn does, with a film of the real app
+- [Download](https://useconn.dev/download): Linux, Windows, Mac and Android
+- [Docs](https://useconn.dev/docs/): install, first steps and the full guide
+- [The editor](https://useconn.dev/docs/editor): chat beside the code, keys, keep and undo
+- [Teammates](https://useconn.dev/docs/teammates): agents with a job, a memory and a schedule
+- [Pricing](https://useconn.dev/pricing): Conn is free
+- [Security](https://useconn.dev/security): what Conn protects and what it does not
+- [Conn and Cursor](https://useconn.dev/compare): a comparison with Grok Build, formerly Cursor
+- [Changelog](https://useconn.dev/changelog): what changed in each release
 - [Contact](https://useconn.dev/contact): email and GitHub Issues
-- [Privacy](https://useconn.dev/privacy): no telemetry, no accounts, no cookies
-- [Terms](https://useconn.dev/terms): terms of service
-
-## Features
-
-- [Browser pane](https://useconn.dev/#features): the agent drives a real browser, takes screenshots and verifies its changes
-- [CLI and MCP](https://useconn.dev/#cli): any shell or MCP client can drive Conn's browser
+- [Privacy](https://useconn.dev/privacy) and [Terms](https://useconn.dev/terms)
 - [Source code](https://github.com/umarbashirr/Conn): MIT-licensed repository

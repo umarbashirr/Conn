@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Changelog · Conn</title>
+    <meta name="description" content="What changed in each version of Conn." />
+    <link rel="canonical" href="https://useconn.dev/changelog" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#141311" />
+    <link rel="icon" href="/favicon.png?v=3" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Conn" />
+    <meta property="og:url" content="https://useconn.dev/changelog" />
+    <meta property="og:title" content="Changelog · Conn" />
+    <meta property="og:description" content="What changed in each version of Conn." />
+    <meta property="og:image" content="https://useconn.dev/og.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Conn: the code editor for the AI plan you already have." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js" defer></script>
+  </head>
+  <body class="page">
+    <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="logo-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol><symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol></svg>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div class="wrap top-in">
+        <a class="brand" href="/"><img src="/mark.webp" width="30" height="30" alt="" />Conn</a>
+        <nav class="top-links" aria-label="Main"><ul><li><a href="/docs/">Docs</a></li><li><a href="/changelog" aria-current="page">Changelog</a></li><li><a href="/security">Security</a></li><li><a href="/pricing">Pricing</a></li></ul></nav>
+        <a class="top-repo" href="https://github.com/umarbashirr/Conn"><svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#logo-github" /></svg>GitHub</a>
+        <a class="btn small" href="/download"><svg class="ico" width="17" height="17" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>Download</a>
+        <details class="top-menu">
+          <summary><span class="sr">Menu</span><i aria-hidden="true"></i></summary>
+          <nav aria-label="Main, small screens"><ul><li><a href="/docs/">Docs</a></li><li><a href="/changelog" aria-current="page">Changelog</a></li><li><a href="/security">Security</a></li><li><a href="/pricing">Pricing</a></li><li><a href="https://github.com/umarbashirr/Conn">GitHub</a></li></ul></nav>
+        </details>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap page-head">
+        <h1>What’s new</h1>
+        <p>Older versions are on <a href="https://github.com/umarbashirr/Conn/releases">GitHub</a>. Conn tells you when there’s a new one, and one button installs it.</p>
+      </div>
+      <div class="wrap">
+        <section class="release" aria-labelledby="v0.35.0">
+          <div class="release-head"><h2 id="v0.35.0">0.35.0</h2><time datetime="2026-12-29">29 December 2026</time><a href="https://github.com/umarbashirr/Conn/releases/tag/v0.35.0">Files</a></div>
+          <div class="prose"><h3>An editor, with your agents beside the code</h3>
+<ul>
+<li>Conn has two windows now: the agent window you know, and an editor built on VS Code. <code>Ctrl+E</code>, or the switch at the top, goes from one to the other.</li>
+<li>The chat sits beside your files. It has the same agents, the same sign-ins and the same permission modes.</li>
+<li>Select code and press <code>Ctrl+L</code> to put those lines in the chat.</li>
+<li>Select code and press <code>Ctrl+K</code> to say what should change. An agent rewrites the lines in place.</li>
+<li>What an agent changes is marked in the file. Keep or undo each change, or all of them at once.</li>
+<li>Pick any theme and the chat takes it on too. Extensions come from Open VSX.</li>
+<li>Agents, models, permissions and usage are under Conn Settings in the gear menu.</li>
+</ul>
+<h3>Conn starts faster and feels lighter</h3>
+<ul>
+<li>Your chats from last time are there as soon as the window is. Conn asks your agents what they offer afterwards.</li>
+<li>Long answers, scrolling and long chats need less from your computer.</li>
+</ul>
+<h3>Also</h3>
+<ul>
+<li>A page in the browser pane no longer stays too wide after its preview was slow to draw.</li>
+<li>The download is larger than before, because the whole editor is in it.</li>
+</ul>
+</div>
+        </section>
+        <section class="release" aria-labelledby="v0.34.0">
+          <div class="release-head"><h2 id="v0.34.0">0.34.0</h2><time datetime="2026-12-28">28 December 2026</time><a href="https://github.com/umarbashirr/Conn/releases/tag/v0.34.0">Files</a></div>
+          <div class="prose"><h3>Conn uses less memory</h3>
+<ul>
+<li>A Claude or Codex chat with nothing to do stops its agent after two minutes. Your next message starts it again where it was.</li>
+<li>Tabs an agent opened in Conn&#39;s browser and left behind close when its turn ends. The tab it is on stays, and so does any tab you touched.</li>
+<li>If Conn&#39;s window crashes it opens again, and <code>crashes.log</code> in Conn&#39;s data folder says what happened.</li>
+</ul>
+<h3>Requests say what they will do</h3>
+<ul>
+<li>In Ask, each request explains its command in plain words, step by step, and says when something cannot be undone. The command is still there under it.</li>
+<li>When Conn cannot tell what a command does, the card says so.</li>
+</ul>
+<h3>New faces for your teammates</h3>
+<ul>
+<li>Twelve new characters, and a new logo to match. Your teammates keep their colours.</li>
+</ul>
+<h3>Updates are one click</h3>
+<ul>
+<li>A card tells you when a new version is out, and one button downloads and installs it.</li>
+<li>Conn now works behind an antivirus or a company network that opens secure connections.</li>
+</ul>
+<h3>Teammates</h3>
+<ul>
+<li>The lead can change a teammate, and give it projects with their own agent, model and effort.</li>
+<li>There is no limit on new teammates or project work. You can set one in Settings › Teammates.</li>
+<li>A webhook from another service, such as GitHub, can wake a teammate.</li>
+<li>New teammate lists every template, with a search.</li>
+<li>A backup model carries on from where the first one stopped instead of doing finished steps again.</li>
+</ul>
+<h3>Chats</h3>
+<ul>
+<li>A chat opens at its newest line.</li>
+<li>A teammate&#39;s messages no longer stay on screen in the next chat you open.</li>
+<li>An old chat no longer shows a <code>&lt;task-notification&gt;</code> block as if you had written it.</li>
+<li>A table opens in a proper full view, and its copy and download buttons work.</li>
+<li>Session details lists only the connectors the chat used.</li>
+<li>Pinning and completing chats works for every agent.</li>
+</ul>
+<h3>Also</h3>
+<ul>
+<li>Opening a folder that has its own hooks or servers asks once, with both answers and what each one turns on. Settings › Permissions lists the folders you trust.</li>
+<li>On Windows, <code>conn</code> works in Conn&#39;s own terminal.</li>
+<li>The browser takes an address such as <code>dev.example.com:8080</code>.</li>
+</ul>
+</div>
+        </section>
+        <section class="release" aria-labelledby="v0.33.0">
+          <div class="release-head"><h2 id="v0.33.0">0.33.0</h2><time datetime="2026-12-25">25 December 2026</time><a href="https://github.com/umarbashirr/Conn/releases/tag/v0.33.0">Files</a></div>
+          <div class="prose"><p>This release closes the problems a full security review of Conn found. Please update.</p>
+<h3>A chat carries on after a plan limit</h3>
+<ul>
+<li>When Claude&#39;s or Codex&#39;s usage limit stops a chat, its card can wait for the reset. The chat then goes on from where it stopped, with the same mode and model.</li>
+<li>To have every chat a 5-hour limit stops do this, turn on Carry on after a limit resets in Settings › Chat. It is off until you do. Conn has to be open.</li>
+</ul>
+<h3>More apps in the Marketplace</h3>
+<ul>
+<li>Vercel, Cloudflare, Postman, Grafana, Resend, Fireflies, Calendly, monday.com, Eraser and Firecrawl connect with a sign-in in your browser. Microsoft Learn needs no account.</li>
+<li>Slack connects with a token. Create a token opens Slack with the app already filled in, so you only pick your workspace, install it and paste the token.</li>
+<li>Connecting an app from a chat works on every agent.</li>
+</ul>
+<h3>Teammates</h3>
+<ul>
+<li>With the side panel closed, the chat shows a live picture of the page a teammate is on and the steps so far. Click the picture to open the page.</li>
+</ul>
+<h3>You will be asked more often</h3>
+<ul>
+<li>A folder you have not trusted runs none of its own hooks, plugins or servers. A line above the chat box says what was left out and lets you trust the folder.</li>
+<li>Auto asks before a write outside the chat&#39;s folders, and before a command that hides what it runs. Plan and Ask ask before reading outside those folders, and before the first visit to each website.</li>
+<li>Grok, Copilot and OpenCode ask Conn even when their own settings allow everything.</li>
+<li>A message or a piece of project work for a teammate in a freer mode is yours to allow.</li>
+<li>Starting a dev server or a project&#39;s pipeline shows what it will run.</li>
+</ul>
+<h3>Safer browser, vault and phone link</h3>
+<ul>
+<li>Pages cannot read your clipboard, open windows without a click, or reach services on your own network from the web.</li>
+<li>The vault asks before it fills in contact details.</li>
+<li>Nothing sent from the phone runs in Full bypass, and only a phone with the pairing token can take the link.</li>
+<li>Conn&#39;s own window runs in Chromium&#39;s sandbox.</li>
+<li>Installers and updates are checked against the SHA-256 that GitHub lists.</li>
+</ul>
+</div>
+        </section>
+        <section class="release" aria-labelledby="v0.32.0">
+          <div class="release-head"><h2 id="v0.32.0">0.32.0</h2><time datetime="2026-12-24">24 December 2026</time><a href="https://github.com/umarbashirr/Conn/releases/tag/v0.32.0">Files</a></div>
+          <div class="prose"><h3>Apps connect in one click</h3>
+<ul>
+<li>Connect opens the app&#39;s sign-in page in your browser, and that is all there is to it. GitHub no longer needs a pasted token, and Gmail no longer needs a Google Cloud project of your own.</li>
+<li>Google Drive, Calendar, Docs, Sheets and Slides are new in the Marketplace.</li>
+<li>Sign-ins are kept encrypted in the vault on your computer.</li>
+<li>Google has not verified Conn yet. Until it does, Google shows a warning before you sign in to Gmail and the other Google apps, and only the first 100 people can connect them.</li>
+<li>The read-only connection to one repository is now called GitHub for teammates.</li>
+</ul>
+<h3>Reach your computer from any network</h3>
+<ul>
+<li>Your phone can reach Conn when it is not on the same Wi-Fi. Turn it on in Settings › Phone. It is off until you do.</li>
+<li>Messages stay encrypted between the phone and the computer. The server in between sees when they talk and how much, and no chats. You can also host that server yourself.</li>
+<li>A paired phone stays paired when Conn restarts.</li>
+</ul>
+<h3>A new look</h3>
+<ul>
+<li>Teammates are 3D characters, and Conn has a 3D logo.</li>
+<li>Home starts with a box to give any teammate something to do. It also shows routines that failed or were missed, and the week ahead.</li>
+<li>Setup asks what Conn is for. Coding opens on Projects, and everyday work opens on Home.</li>
+</ul>
+<h3>Teammates and the browser</h3>
+<ul>
+<li>Teammates browse in Conn&#39;s own browser, in background tabs that never cover a page you have open.</li>
+<li>When a page needs a login, a card or a one-time code, the teammate asks with a card in the chat. What you type goes to the vault or straight into the page. The agent never sees it.</li>
+<li>A teammate&#39;s own Linux computer is gone, since the browser does that work now. Teammates saved with one still load, and nothing on disk is deleted.</li>
+<li>Agents can read and use frames from other sites, and upload files.</li>
+</ul>
+<h3>Chat</h3>
+<ul>
+<li>Typing, streaming and scrolling are faster in long chats. One line says what the agent is doing, and finished steps fold away.</li>
+<li>Codex shows a command&#39;s output as it runs, and Review in Changes uses Codex&#39;s own reviewer.</li>
+<li>Retries, model switches and an MCP server&#39;s questions show in the chat.</li>
+<li>Opus 5.6 and Sonnet 5.6, with Claude Code 2.1.354 or later.</li>
+<li>A teammate whose agent is unavailable can move to another agent you are signed in to.</li>
+</ul>
+<h3>Lighter on your computer</h3>
+<ul>
+<li>The CLIs that list past chats close when idle. They used to hold about 740 MB while Conn was in use.</li>
+<li>The speech model, about 220 MB, loads when you dictate and goes five minutes after you stop.</li>
+</ul>
+<h3>Installing</h3>
+<ul>
+<li>On Linux and Windows, a small window downloads, checks and installs Conn. On Linux, add <code>-s -- --terminal</code> after <code>sh</code> to stay in the terminal.</li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li>Fast input, such as from a dictation tool, no longer pushes the chat out of the window.</li>
+<li>Agents click the right place on a page shown at a set size.</li>
+<li>A reply that opens with the same words as an earlier one is no longer dropped.</li>
+</ul>
+</div>
+        </section>
+        <section class="release" aria-labelledby="v0.31.0">
+          <div class="release-head"><h2 id="v0.31.0">0.31.0</h2><time datetime="2026-12-21">21 December 2026</time><a href="https://github.com/umarbashirr/Conn/releases/tag/v0.31.0">Files</a></div>
+          <div class="prose"><h3>The vault</h3>
+<p>Settings › Vault holds logins, cards, contact info and environment secrets. Agents use them without seeing them. A value can&#39;t be viewed once saved; you can only replace it.</p>
+<ul>
+<li>Environment secrets. Name a variable, such as <code>STRIPE_KEY</code>. Agent chats and terminals get it in their environment, and agents are told the name, never the value.</li>
+<li>Logins, cards and contact info. Agents fill them into a page in the browser pane and pass only which field goes where. Conn reads the value from the vault and puts it straight into the page.</li>
+<li>Lookalike sites. A login used anywhere other than the site it was saved for asks you first, with a warning that a lookalike site could take your password. Plain http counts as a different site for an https login.</li>
+<li>Cards ask you every time, until you choose Always for that site in that chat. Agents see only the brand, the last four digits and the expiry.</li>
+<li>Each item says who can use it: you and every teammate, or the teammates you pick.</li>
+<li>Import logins from a Chrome, 1Password, Bitwarden or Safari passwords export (CSV).</li>
+<li>Connect 1Password through its app or a service account. Agents can fill its logins, and you approve each use. Needs the 1Password CLI, <code>op</code>.</li>
+<li>Conn hides vault values that show up in a chat, a terminal or what it sends the phone. Password and card fields show as <code>••••</code> when an agent reads a page.</li>
+<li>Tokens you add MCP servers with are kept in the vault, not in <code>~/.conn/mcp.json</code>. Tokens already in that file move to the vault the first time Conn starts.</li>
+</ul>
+<h3>A calmer look</h3>
+<ul>
+<li>Light mode is Paper, a warm off-white with soft brown text. Dark mode is Ember, warm charcoal with cream text. Borders are easier to see in both.</li>
+<li>One type scale across the app. Replies are easier to read: clearer headings, 14px tables and wrapped list lines that align.</li>
+<li>The chat header names a project chat as folder / title. The side panel&#39;s tab strip lines up with the header, and its icons are larger.</li>
+<li>The conversation list lines chats up under their folder. The open chat has a soft fill and a short accent bar.</li>
+<li>Session details sections are cards, and long lists fold after five rows.</li>
+</ul>
+<h3>Desktop</h3>
+<ul>
+<li>Drag the teammate dock up or down the screen edge by its grip. Double-click the grip to centre it again.</li>
+<li>The Conn bar stays up while a chat works, with its step, clock and Stop. No OS notification is shown while the bar is up.</li>
+<li>On Linux, GNOME&#39;s overview and Alt+Tab no longer list the bar and the dock as separate Conn windows.</li>
+<li>On a Wayland login, Settings › Desktop offers to run Conn through XWayland, so the bar and the dock can be placed.</li>
+</ul>
+<h3>Other changes</h3>
+<ul>
+<li>The Board is gone. A pipeline waiting at a gate shows an amber count on the Pipelines button, and its chat is marked Needs you.</li>
+<li>The side panel&#39;s Agents tab is now Background: every subagent and every background shell, running ones first, with Stop all.</li>
+<li>Plan meters handle single-window plans such as ChatGPT Go, and a failed reading no longer shows 0%.</li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li>Deleting a teammate closes its folder in Projects. Nothing is deleted from disk.</li>
+<li>A routine or team message no longer resumes a chat that another Conn window may be running.</li>
+<li>An action card that couldn&#39;t be saved says so, instead of reporting success.</li>
+<li>Markdown exports name who sent a routine&#39;s prompt and leave out its delivery envelope.</li>
+<li>A failed hash no longer overwrites a release&#39;s checksum file.</li>
+</ul>
+</div>
+        </section>
+        <section class="release" aria-labelledby="v0.30.0">
+          <div class="release-head"><h2 id="v0.30.0">0.30.0</h2><time datetime="2026-12-21">21 December 2026</time><a href="https://github.com/umarbashirr/Conn/releases/tag/v0.30.0">Files</a></div>
+          <div class="prose"><h3>Phone: update the phone app too</h3>
+<ul>
+<li>Conn and the phone app now talk over a sealed link. Conn 0.30.0 refuses the phone app 0.2.0 and older. When an old app sends the pairing token, Conn replaces the token at once. Install Conn mobile 0.3.0 (on its own release), then scan the new code in Settings › Phone.</li>
+</ul>
+<h3>Teammates on your desktop</h3>
+<ul>
+<li>A teammate dock on the screen edge, outside the Conn window. Open a teammate&#39;s chat from it, switch between its chats, open the chat in Conn or hide the teammate from the dock. Choose which teammates are hidden in Settings › Desktop.</li>
+<li>The Conn bar, a small notch at the top of the screen that shows what your team is doing. Stop or open a turn from it.</li>
+<li>Both are on by default. Turn either off, move the dock to the left edge, or set a shortcut that hides both (Ctrl+Alt+O by default) in Settings › Desktop.</li>
+</ul>
+<h3>A new look</h3>
+<ul>
+<li>Conn&#39;s logo is its own bot. The app icons and the startup screen use it.</li>
+<li>Teammates are limbless bots that can wear outfits and props, and they show their mood. A working teammate shows a thought bubble, and one that needs you shows a &quot;?&quot;. Describe a teammate in words and the editor builds the look.</li>
+<li>Faces fill their tiles. The teammate list has larger faces in taller rows.</li>
+<li>A teammate&#39;s replies sit in bubbles tinted with its colour. Code and tables stay full width.</li>
+<li>Dark mode has fainter lines and more distinct greys, and the main sheet floats on the frame.</li>
+<li>The chat box is a pill with one round button. It shows the mic when empty, Send when you have typed, and Stop while a turn runs. The model chip is a raised pill.</li>
+<li>Messages pop in. Quick runs of your messages group together, and menus and popovers are frosted.</li>
+</ul>
+<h3>Teammates</h3>
+<ul>
+<li>Watchers wake a teammate when a folder, file, git ref, page or feed changes.</li>
+<li>Backup models. If a teammate&#39;s model is unavailable, Conn switches its chat to the next model in the list and sends again.</li>
+<li>Bot mode runs a teammate with only its Conn setup, not the CLI&#39;s own.</li>
+<li>Approval rules for app actions (GitHub, Gmail) for each teammate you grant them to.</li>
+<li>Each turn keeps a trace. Open it from the turn&#39;s footer.</li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li>After Ctrl+A and Backspace the chat box is empty, with its placeholder showing.</li>
+<li>A question answered away from its chat shows the answer there.</li>
+<li>Overlays use each screen&#39;s own work area on X11.</li>
+</ul>
+</div>
+        </section>
+        <section class="release" aria-labelledby="v0.29.0">
+          <div class="release-head"><h2 id="v0.29.0">0.29.0</h2><time datetime="2026-12-14">14 December 2026</time><a href="https://github.com/umarbashirr/Conn/releases/tag/v0.29.0">Files</a></div>
+          <div class="prose"><h3>Phone</h3>
+<ul>
+<li>The phone app is rebuilt around your team (Conn mobile 0.2.0 for Android, on its own release). This version is the computer&#39;s side of it: the phone sees your teammates, what needs you, what is working and what finished, and can answer questions and permission requests, run a routine and start a chat with a teammate.</li>
+<li>A permission decided on the phone settles the card on the computer too.</li>
+<li>Settings › Phone is a pairing card: the QR code beside the three steps, and whether a phone is connected. The code and token stay hidden until you ask for them, and you can unpair a phone.</li>
+</ul>
+<h3>Settings</h3>
+<ul>
+<li>A search box finds sections and rows and jumps to them.</li>
+<li>The six agent CLI pages are one Agent CLIs page with a tab for each.</li>
+<li>Notifications has a Sound setting. Reset settings says what it resets and asks first.</li>
+</ul>
+<h3>Models</h3>
+<ul>
+<li>OpenRouter models, free ones included, through OpenCode. Paste a key in Settings; it is kept in the Vault.</li>
+<li>The latest models reach the picker on Claude, Codex, OpenCode and Copilot.</li>
+</ul>
+<h3>Chats</h3>
+<ul>
+<li>Session details dock beside the chat and are open by default.</li>
+<li>Chats from the ChatGPT desktop app&#39;s Codex show up in Conn.</li>
+</ul>
+<h3>Teammates, Home and Board</h3>
+<ul>
+<li>Delete a teammate from its editor or from its card menu on Home.</li>
+<li>Every question on Home has Dismiss, for one that can no longer be found in its chat.</li>
+<li>A background session that has stopped answering can be removed from the Board.</li>
+<li>Home and Board use the full width when the conversation list is put away.</li>
+<li>Teammates&#39; own folders are no longer listed as projects.</li>
+</ul>
+<h3>Browser pane</h3>
+<ul>
+<li>An agent driving a page no longer takes the keyboard from what you are typing in.</li>
+<li>A screen size an agent set ends with its turn.</li>
+<li>What the agent is doing is named on the page it is doing it to.</li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li>A computer without Docker is explained, with a Get Docker button, instead of a raw Docker error.</li>
+<li>The browser page follows the conversation list after its divider is dragged all the way left.</li>
+<li>The conversation moves clear of the open Session details panel.</li>
+<li>Two owners can no longer both hold a file lock while it is being set up.</li>
+</ul>
+</div>
+        </section>
+      </div>
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-cols">
+          <a class="brand" href="/"><img src="/mark.webp" width="30" height="30" alt="" loading="lazy" />Conn</a>
+          <nav aria-label="Conn"><h2>Conn</h2><ul><li><a href="/download">Download</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/compare">Conn and Cursor</a></li></ul></nav>
+          <nav aria-label="Learn"><h2>Learn</h2><ul><li><a href="/docs/">Docs</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/teammates">Teammates</a></li><li><a href="/security">Security</a></li></ul></nav>
+          <nav aria-label="Project"><h2>Project</h2><ul><li><a href="https://github.com/umarbashirr/Conn">GitHub</a></li><li><a href="https://github.com/umarbashirr/Conn/issues">Issues</a></li><li><a href="/contact">Contact</a></li><li><a href="/play">Play</a></li></ul></nav>
+          <nav aria-label="Legal"><h2>Legal</h2><ul><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li><li><a href="https://opensource.org/license/mit">MIT license</a></li></ul></nav>
+        </div>
+        <p class="foot-small">Conn is made by one developer and is not affiliated with Anthropic, OpenAI, SpaceXSI, GitHub or Microsoft. Their names and logos belong to them.</p>
+      </div>
+    </footer>
+  </body>
+</html>

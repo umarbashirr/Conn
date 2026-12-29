@@ -1,0 +1,48 @@
+<!--
+title: Security
+description: What Conn protects, what it does not, and how to report a problem. No telemetry, no account, a Vault the agent cannot read, and an honest word on Auto mode.
+-->
+      <div class="wrap page-head">
+        <h1>What Conn protects, and what it doesn’t.</h1>
+        <p>An agent on your computer can do a lot. This is where Conn stands between it and you, and where it can’t.</p>
+      </div>
+      <div class="wrap">
+        <div class="side">
+          <div>
+            <h2>Four levels of trust</h2>
+            <p>They work the same for every agent, and you can change them in the middle of a chat.</p>
+            <dl class="modes">
+              <div><dt>Plan</dt><dd>Looks and reads. It does not edit, run a command or change a page.</dd></div>
+              <div><dt>Ask</dt><dd>Shows a card before an edit, a command or a page change.</dd></div>
+              <div><dt>Auto</dt><dd>Runs edits and ordinary commands. Asks before writing outside the chat’s folders, and stops at commands on a list of dangerous ones.</dd></div>
+              <div><dt>Full bypass</dt><dd>Asks for nothing and checks nothing.</dd></div>
+            </dl>
+          </div>
+          <div class="shot"><img src="/media/ask.webp" width="780" height="550" alt="A request to run git push --force, explained in plain words, with Allow, Always and Deny." /></div>
+        </div>
+        <div class="prose below">
+          <h2>What it does not protect you from</h2>
+          <ul>
+            <li><strong>Auto is not a sandbox.</strong> Its list catches a forced <code>rm</code>, <code>sudo</code>, rewriting git history and the like. A script it runs can still do anything you can. If you need real isolation, run your agent inside an operating system sandbox or a container.</li>
+            <li><strong>Agents make mistakes,</strong> and a page or a file can try to talk one into something. Read what it wants to do before you allow it, and keep backups.</li>
+            <li><strong>What the agent reads goes to its provider.</strong> That is how it works, and it is covered by your provider’s policy, not ours.</li>
+          </ul>
+
+          <h2>Your passwords</h2>
+          <p>Logins, cards and keys live in the Vault, encrypted on your computer. An agent can ask Conn to fill in a field. It passes which field goes where and never gets the value. A login used on a site it wasn’t saved for asks you first, in case the site is a lookalike.</p>
+          <p>Values from the Vault are hidden if they turn up in a chat or a terminal. Environment secrets are different: programs an agent runs can read those, because that is what they are for.</p>
+
+          <h2>Folders you didn’t write</h2>
+          <p>A project can carry its own hooks and servers. Conn runs none of them until you trust the folder, and shows you what they are when it asks.</p>
+
+          <h2>What leaves your computer</h2>
+          <p>Conn has no telemetry, no analytics, no crash reports and no account. By itself it asks GitHub and npm whether there are newer versions. The <a href="/privacy">privacy policy</a> lists every request it makes.</p>
+          <p>Your phone talks to your computer over your own network, encrypted. You can turn on a relay to reach it from elsewhere. The relay carries the messages and cannot read them, and you can run your own.</p>
+
+          <h2>What you install</h2>
+          <p>Installers are built in public on GitHub, and each has a SHA-256 that Conn checks before an update. The apt list is signed. Not done yet: the Windows installer isn’t signed, and the Mac app isn’t notarized.</p>
+
+          <h2>Report a problem</h2>
+          <p>Please email <a href="mailto:mail.umarbashir@gmail.com?subject=Security%20in%20Conn">mail.umarbashir@gmail.com</a> before opening a public issue, so it can be fixed before it is known.</p>
+        </div>
+      </div>

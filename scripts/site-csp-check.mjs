@@ -12,14 +12,12 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HEADERS = path.join(ROOT, 'site', '_headers');
-const SCRIPTS = [path.join(ROOT, 'site', 'world.js'), path.join(ROOT, 'site', 'download.js'), path.join(ROOT, 'site', 'page.js')];
-const PAGES = [path.join(ROOT, 'site', 'index.html'), path.join(ROOT, 'site', 'contact.html'), path.join(ROOT, 'site', 'pricing.html'), path.join(ROOT, 'site', 'privacy.html'), path.join(ROOT, 'site', 'terms.html')];
 const SITE = path.dirname(HEADERS);
+// Every page there is, as its path without .html.
+const PAGES = ['', 'docs'].flatMap((dir) => fs.readdirSync(path.join(SITE, dir)).filter((f) => f.endsWith('.html')).map((f) => path.posix.join('/', dir, f.slice(0, -5)).replace(/index$/, ''))).sort();
 const pass = (name) => console.log(`PASS ${name}`);
 
-const all = fs.readdirSync(SITE);
-assert.deepEqual(PAGES.map((p) => path.basename(p)).sort(), all.filter((f) => f.endsWith('.html')).sort(), 'a page this does not open');
-assert.deepEqual(SCRIPTS.map((p) => path.basename(p)).sort(), all.filter((f) => f.endsWith('.js')).sort(), 'a script this does not name');
+assert.ok(PAGES.includes('/') && PAGES.includes('/docs/') && PAGES.includes('/play'), 'the site is not built: node scripts/site-pages/build.mjs');
 
 const [, rules] = /^\/\*\n((?:[ \t]+.+\n?)+)/m.exec(fs.readFileSync(HEADERS, 'utf8'));
 const headers = Object.fromEntries(rules.trim().split('\n').map((l) => { const i = l.indexOf(':'); return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()]; }));
@@ -28,10 +26,10 @@ assert.ok(!/script-src[^;]*('unsafe-|\*|https?:)/.test(headers['content-security
 pass('the policy is enforced, and only the site\'s own files may be scripts');
 
 if (spawnSync('google-chrome', ['--version']).error) { console.log('SKIP the pages: needs Google Chrome'); process.exit(0); }
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4' };
 const server = createServer((req, res) => {
   const { pathname } = new URL(req.url, 'http://x');
-  const file = path.join(SITE, path.normalize(pathname === '/' ? '/index.html' : path.extname(pathname) ? pathname : `${pathname}.html`));
+  const file = path.join(SITE, path.normalize(pathname.endsWith('/') ? `${pathname}index.html` : path.extname(pathname) ? pathname : `${pathname}.html`));
   let body;
   try { body = fs.readFileSync(file); } catch { res.writeHead(404, headers); res.end(); return; }
   res.writeHead(200, { ...headers, 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
@@ -58,26 +56,39 @@ try {
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.refused = []; document.addEventListener('securitypolicyviolation', (e) => refused.push(e.effectiveDirective + ' ' + e.blockedURI + ' ' + e.sourceFile + ':' + e.lineNumber));` });
 
-  for (const page of PAGES.map((p) => path.basename(p, '.html'))) {
-    await send('Page.navigate', { url: `${origin}/${page === 'index' ? '' : page}` });
-    await js(`new Promise((done) => { const look = setInterval(() => { if (location.href.startsWith('${origin}') && document.readyState === 'complete') { clearInterval(look); done(); } }, 50); setTimeout(done, 20000); })`);
-    if (page === 'index') {
+  for (const page of PAGES) {
+    await send('Page.navigate', { url: `${origin}${page}` });
+    await js(`new Promise((done) => { const look = setInterval(() => { if (location.href === '${origin}${page}' && document.readyState === 'complete') { clearInterval(look); done(); } }, 50); setTimeout(done, 20000); })`);
+    if (page === '/play') {
       assert.ok(await js(`new Promise((done) => { const look = setInterval(() => { if (document.documentElement.classList.contains('ready')) { clearInterval(look); done(true); } }, 100); setTimeout(() => done(false), 60000); })`), 'the 3D world did not start');
     }
     const seen = await js(`(async () => {
-      for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) { scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 60)); }
+      for (let y = 0; y < document.body.scrollHeight; y += innerHeight * ${page === '/play' ? 0.5 : 0.9}) { scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, ${page === '/play' ? 60 : 25})); }
       for (const b of document.querySelectorAll('button, summary')) if (b.offsetParent) { b.click(); await new Promise((r) => setTimeout(r, 30)); }
-      await new Promise((r) => setTimeout(r, 500));
-      return { refused, styled: getComputedStyle(document.body).fontFamily, sheets: document.styleSheets.length, broken: [...document.images].filter((i) => i.src.startsWith(location.origin) && i.complete && !i.naturalWidth).map((i) => i.src) };
+      await new Promise((r) => setTimeout(r, ${page === '/play' ? 500 : 200}));
+      return { refused, styled: getComputedStyle(document.body).fontFamily, sheets: document.styleSheets.length, fonts: [...document.fonts].filter((f) => f.status === 'loaded').length, wide: document.documentElement.scrollWidth - innerWidth, broken: [...document.images].filter((i) => i.src.startsWith(location.origin) && i.complete && !i.naturalWidth).map((i) => i.src) };
     })()`);
     assert.deepEqual(seen.refused, [], `${page}: the policy refuses part of the page`);
     assert.deepEqual(seen.broken, [], `${page}: broken pictures`);
-    assert.ok(seen.sheets >= 1 && /Figtree/.test(seen.styled), `${page}: no styles (${seen.styled})`);
+    assert.ok(seen.sheets >= 1 && /Figtree|Schibsted/.test(seen.styled) && seen.fonts, `${page}: no styles or fonts (${seen.styled})`);
+    if (page !== '/play') {
+      assert.ok(seen.wide <= 0, `${page}: ${seen.wide}px too wide`);
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      const wide = await js('new Promise((r) => setTimeout(r, 150)).then(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - 390)');
+      assert.ok(wide <= 0, `${page}: ${wide}px too wide on a phone`);
+      if (process.env.SHOT_DIR) {
+        await js('scrollTo({ top: 0, behavior: "instant" }); new Promise((r) => setTimeout(r, 200))');
+        const { result } = await send('Page.captureScreenshot', { format: 'png' });
+        fs.mkdirSync(process.env.SHOT_DIR, { recursive: true });
+        fs.writeFileSync(path.join(process.env.SHOT_DIR, `phone-${page.slice(1).replaceAll('/', '-') || 'home'}.png`), Buffer.from(result.data, 'base64'));
+      }
+      await send('Emulation.clearDeviceMetricsOverride');
+    }
     if (process.env.SHOT_DIR) {
       await js('scrollTo({ top: 0, behavior: "instant" }); new Promise((r) => setTimeout(r, 600))');
       const { result } = await send('Page.captureScreenshot', { format: 'png' });
       fs.mkdirSync(process.env.SHOT_DIR, { recursive: true });
-      fs.writeFileSync(path.join(process.env.SHOT_DIR, `site-${page}.png`), Buffer.from(result.data, 'base64'));
+      fs.writeFileSync(path.join(process.env.SHOT_DIR, `site-${page.slice(1).replaceAll('/', '-') || 'home'}.png`), Buffer.from(result.data, 'base64'));
     }
     pass(`${page}: works whole under it`);
   }

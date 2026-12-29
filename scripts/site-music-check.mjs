@@ -1,4 +1,4 @@
-/* The home page's music, listened to: headless Chrome under its usual autoplay
+/* The music of the game at /play, listened to: headless Chrome under its usual autoplay
    rules, real mouse clicks, and the level of what reaches the speakers. Silent
    until asked, music that lasts, a button that shows which it is, quiet in a tab
    nobody sees, and the same without the 3D world. */
@@ -18,7 +18,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const server = createServer((req, res) => {
   const { pathname } = new URL(req.url, 'http://x');
   let body;
-  try { body = fs.readFileSync(path.join(SITE, path.normalize(pathname === '/' ? '/index.html' : pathname))); } catch { res.writeHead(404); res.end(); return; }
+  try { body = fs.readFileSync(path.join(SITE, path.normalize(pathname === '/' ? '/play.html' : pathname))); } catch { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'content-type': TYPES[path.extname(pathname) || '.html'] || 'application/octet-stream' });
   res.end(body);
 });

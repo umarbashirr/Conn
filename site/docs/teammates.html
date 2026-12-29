@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Teammates · Conn</title>
+    <meta name="description" content="Teammates, in Conn's docs." />
+    <link rel="canonical" href="https://useconn.dev/docs/teammates" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#141311" />
+    <link rel="icon" href="/favicon.png?v=3" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Conn" />
+    <meta property="og:url" content="https://useconn.dev/docs/teammates" />
+    <meta property="og:title" content="Teammates · Conn" />
+    <meta property="og:description" content="Teammates, in Conn's docs." />
+    <meta property="og:image" content="https://useconn.dev/og.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Conn: the code editor for the AI plan you already have." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js" defer></script>
+  </head>
+  <body class="docs">
+    <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="logo-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol><symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol></svg>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div class="wrap top-in">
+        <a class="brand" href="/"><img src="/mark.webp" width="30" height="30" alt="" />Conn</a>
+        <nav class="top-links" aria-label="Main"><ul><li><a href="/docs/" aria-current="page">Docs</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/security">Security</a></li><li><a href="/pricing">Pricing</a></li></ul></nav>
+        <a class="top-repo" href="https://github.com/umarbashirr/Conn"><svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#logo-github" /></svg>GitHub</a>
+        <a class="btn small" href="/download"><svg class="ico" width="17" height="17" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>Download</a>
+        <details class="top-menu">
+          <summary><span class="sr">Menu</span><i aria-hidden="true"></i></summary>
+          <nav aria-label="Main, small screens"><ul><li><a href="/docs/" aria-current="page">Docs</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/security">Security</a></li><li><a href="/pricing">Pricing</a></li><li><a href="https://github.com/umarbashirr/Conn">GitHub</a></li></ul></nav>
+        </details>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap docs-in">
+        <nav class="docs-side" aria-label="Docs"><ul><li><a href="/docs/">Start here</a></li><li><a href="/docs/install">Install</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/projects">Opening a project</a></li><li><a href="/docs/teammates" aria-current="page">Teammates</a></li><li><a href="/docs/agent">The agent panel</a></li><li><a href="/docs/pipelines">Pipelines</a></li><li><a href="/docs/worktrees">Worktrees</a></li><li><a href="/docs/phone">Your phone</a></li><li><a href="/docs/skills">Skills and MCP servers</a></li><li><a href="/docs/terminal">The terminal</a></li><li><a href="/docs/recording">Recording the page</a></li><li><a href="/docs/other-agents">Using it from another agent</a></li><li><a href="/docs/keys">Keys</a></li><li><a href="/docs/inside">How it fits together</a></li><li><a href="/docs/limits">Limits worth knowing</a></li></ul></nav>
+        <details class="docs-menu"><summary>Teammates</summary><ul><li><a href="/docs/">Start here</a></li><li><a href="/docs/install">Install</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/projects">Opening a project</a></li><li><a href="/docs/teammates" aria-current="page">Teammates</a></li><li><a href="/docs/agent">The agent panel</a></li><li><a href="/docs/pipelines">Pipelines</a></li><li><a href="/docs/worktrees">Worktrees</a></li><li><a href="/docs/phone">Your phone</a></li><li><a href="/docs/skills">Skills and MCP servers</a></li><li><a href="/docs/terminal">The terminal</a></li><li><a href="/docs/recording">Recording the page</a></li><li><a href="/docs/other-agents">Using it from another agent</a></li><li><a href="/docs/keys">Keys</a></li><li><a href="/docs/inside">How it fits together</a></li><li><a href="/docs/limits">Limits worth knowing</a></li></ul></details>
+        <article class="prose">
+          <h1>Teammates</h1>
+<p>A teammate is an agent you keep by name: a role, a face, a folder it works in, instructions, and the
+agent CLI and model it runs on. First-run setup makes your first one from a template (Builder,
+Tester, Researcher, Writer, Chief of staff, or Blank). Add more with the <code>+</code> beside <strong>Teammates</strong> in
+the conversation list, or <strong>New → New teammate</strong>: it lists every template by the kind of work, with a
+search.</p>
+<ul>
+<li><strong>Chat.</strong> A teammate&#39;s chat reads like a messenger. Its tool steps fold into one line, and the
+Steps sheet shows them in full. When it needs a decision it asks with a card (&quot;Bram asks&quot;), and
+your answer goes back to it as a message. Teammates waiting on you show under <strong>Needs you</strong>.</li>
+<li><strong>Profile.</strong> The side panel opens on the teammate&#39;s Profile: <strong>Activity</strong> (suggestions, routines,
+recent runs) and <strong>Knows</strong> (memory, skills, history, open work). Click the pill at the top of the chat to edit the teammate.</li>
+<li><strong>Teammates talk to each other.</strong> One teammate can message another and gets the reply back in its
+own chat. Mark one as the lead to plan and hand out work. A hop limit, an hourly budget and loop
+detection keep two teammates from talking forever, and a teammate never answers another&#39;s
+permission cards. A message to a teammate in a freer mode shows you a card first.</li>
+<li><strong>Ask for changes to the team.</strong> Tell the lead, or a teammate with <strong>Adds and changes teammates</strong> on,
+to add a teammate or change one: its name, role, instructions, agent, model, effort, mode, and the
+projects it works in, each with its own agent, model, effort and mode. In Ask you see a card with
+the change first. Full bypass, and removing a teammate, stay yours to do.</li>
+<li><strong>Project work.</strong> Give a teammate projects, in its editor or by asking the lead, and it can hand
+work to a project chat and report back. How much it starts has no limit unless you set one in
+Settings → Teammates; each piece uses your plan. Work in a mode freer than the teammate&#39;s chat, or
+than you set the project to, shows a card that names the mode. A routine is refused both, since
+nobody is there to answer.</li>
+<li><strong>Watchers.</strong> In the teammate&#39;s editor, <strong>Add watcher</strong> wakes it when a folder, a file, a git branch,
+a web page or a feed changes, or when another service sends to a <strong>Webhook</strong>. For a webhook, Conn
+makes an address: copy it from the watcher&#39;s row into the other service, such as a GitHub
+repository&#39;s <strong>Settings → Webhooks</strong> (content type <code>application/json</code>). Put the same secret in both
+and Conn refuses anything not signed with it. The row lists what arrived and whether it woke the
+teammate, and the same delivery never wakes it twice. <strong>Reachable from the internet</strong> brings events
+through the Conn server, which passes them on without keeping them. Conn must be running: while it
+is closed the sender is told so, so services that retry send it again. <strong>Send a test</strong> wakes the
+teammate with a made-up event.</li>
+<li><strong>Routines.</strong> A routine is a prompt on a schedule, such as weekdays at 9:00. Make one from the
+Profile, the <strong>Schedule</strong> page in the rail, or by asking the teammate. Each run starts a new chat,
+and <strong>Run now</strong> starts one straight away. Routines run only while Conn is running: turn on
+<strong>Keep running in the background</strong> (Settings → Startup) so closing the window leaves Conn in the
+tray. Runs missed while the computer was off are reported, not replayed.</li>
+<li><strong>Memory.</strong> Every few turns a cheap review pass saves what is worth keeping as short notes, shown
+under the turn as &quot;Memory: 1 saved&quot; with an Undo. Notes stay on this computer and can be edited
+under Knows.</li>
+<li><strong>Recall.</strong> Conn keeps each teammate&#39;s full chat history on this computer and lets the teammate
+search it, so long work survives a fresh session. Search uses a small local embedding model,
+downloaded once (about 34 MB for English, 118 MB for the multilingual one; Settings → Teammates).</li>
+<li><strong>Backup models.</strong> List models in a teammate&#39;s editor for it to move to, in order, when its own is
+rate limited, overloaded, signed out or missing. Turn on <strong>Automatic backup</strong> and, past that list,
+Conn picks another installed agent with plan left and sends the message again. The chat so far goes
+to that agent, so it is off by default.</li>
+<li><strong>After a usage limit.</strong> When a Claude or Codex plan runs out mid-chat, the card says when it
+resets. <strong>Carry on when it resets</strong> makes that chat go on by itself a minute or so after, from where
+it stopped. Turn on <strong>Carry on after a limit resets</strong> (Settings → Chat) and every chat of yours that
+a 5-hour limit stops does so. Conn has to be open; if the computer was off, the chat goes on when Conn
+is next opened, for up to a day. Chats on one plan start one after another, and a permission card
+still waits for you.</li>
+<li><strong>Skills.</strong> A teammate can save a procedure it worked out as a Conn skill and use it again later.
+Skills live in Conn&#39;s own library (Marketplace → Skills), not in each CLI&#39;s.</li>
+<li><strong>The browser.</strong> A teammate opens websites in Conn&#39;s browser, in background tabs of its own, and never
+replaces the page you have open. The tabs are in the browser pane of its chat, where you can watch.
+With the side panel shut, the chat itself shows a live picture of the page and the steps so far while
+the teammate works. Click the picture to open that page in the side panel.</li>
+<li><strong>Apps and the Vault.</strong> Marketplace → Apps connects <strong>GitHub</strong> (read issues and pull requests from
+one repository) and <strong>Gmail</strong> (search and read one mailbox, read-only), and you choose which
+teammates may use each. Secrets go in the <strong>Vault</strong> (Settings → Vault), encrypted with the
+system&#39;s credential storage, and never into prompts. When a teammate reaches a sign-in, a payment
+form or a one-time code, it uses what the Vault has. If the Vault has nothing for that site, a card
+in the chat asks you to type it there: it goes to the Vault encrypted, the teammate gets only the
+item&#39;s name, and Conn fills the page. While a page holds something from the Vault, the agent cannot
+run scripts on it or read its HTML. In 0.25 GitHub connects with a token from
+the Vault and Gmail with your own Google OAuth client; browser sign-in comes later.</li>
+</ul>
+
+          <p class="docs-next"><a href="/docs/agent">Next: The agent panel</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-cols">
+          <a class="brand" href="/"><img src="/mark.webp" width="30" height="30" alt="" loading="lazy" />Conn</a>
+          <nav aria-label="Conn"><h2>Conn</h2><ul><li><a href="/download">Download</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/compare">Conn and Cursor</a></li></ul></nav>
+          <nav aria-label="Learn"><h2>Learn</h2><ul><li><a href="/docs/">Docs</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/teammates">Teammates</a></li><li><a href="/security">Security</a></li></ul></nav>
+          <nav aria-label="Project"><h2>Project</h2><ul><li><a href="https://github.com/umarbashirr/Conn">GitHub</a></li><li><a href="https://github.com/umarbashirr/Conn/issues">Issues</a></li><li><a href="/contact">Contact</a></li><li><a href="/play">Play</a></li></ul></nav>
+          <nav aria-label="Legal"><h2>Legal</h2><ul><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li><li><a href="https://opensource.org/license/mit">MIT license</a></li></ul></nav>
+        </div>
+        <p class="foot-small">Conn is made by one developer and is not affiliated with Anthropic, OpenAI, SpaceXSI, GitHub or Microsoft. Their names and logos belong to them.</p>
+      </div>
+    </footer>
+  </body>
+</html>

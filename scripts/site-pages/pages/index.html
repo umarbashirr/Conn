@@ -1,0 +1,147 @@
+<!--
+title: Conn: the code editor for the AI plan you already have
+description: Use Claude Code, Codex, Grok or Copilot in one code editor, with the plan you already pay for. Conn is free, open source and not owned by an AI company.
+kind: home
+-->
+      <section class="hero wrap">
+        <h1><span class="line">The code editor for the</span> <span class="line"><span class="plan" aria-live="polite">AI plan</span> you already have.</span></h1>
+        <div class="hero-under">
+          <div>
+            <p class="lead">Use Claude, Codex, Grok or Copilot in one editor, signed in as you. Conn is free, open source, and not owned by an AI company.</p>
+            <div class="cta">
+              <a class="btn" href="/download" data-get>{{icon i-download 19}}<span data-get-name>Download Conn</span></a>
+              <a class="btn quiet" href="{{repo}}">{{icon github 19}}Read the source</a>
+            </div>
+            <p class="cta-note">Linux, Windows and Apple silicon Macs. No account to make.</p>
+          </div>
+          <fieldset class="have">
+            <legend>Which one do you have?</legend>
+            <div class="have-list">
+              <label><input type="radio" name="have" value="claude" data-plan="Claude plan" />{{icon claude 18}}Claude</label>
+              <label><input type="radio" name="have" value="chatgpt" data-plan="ChatGPT plan" />{{icon codex 18}}ChatGPT</label>
+              <label><input type="radio" name="have" value="grok" data-plan="Grok plan" />{{icon grok 18}}Grok</label>
+              <label><input type="radio" name="have" value="copilot" data-plan="Copilot plan" />{{icon copilot 18}}Copilot</label>
+              <label><input type="radio" name="have" value="cursor" data-plan="Cursor plan" />{{icon cursor 18}}Cursor</label>
+              <label><input type="radio" name="have" value="none" data-plan="free models" />{{icon i-none 18}}None yet</label>
+            </div>
+            <p class="have-note" aria-live="polite">Conn starts the agent already installed on your computer. What you use counts against the plan you have, and Conn adds nothing on top.</p>
+            <template id="have-claude">Conn runs Claude Code as Anthropic ships it, signed in by you. If <code>claude --version</code> works in your terminal, it works here.</template>
+            <template id="have-chatgpt">Conn runs OpenAI’s Codex. Sign in once with <code>codex login</code> and it uses your ChatGPT plan.</template>
+            <template id="have-grok">Conn runs the Grok command-line agent. Sign in once with <code>grok login</code>.</template>
+            <template id="have-copilot">Conn runs GitHub’s Copilot CLI. Sign in once with <code>copilot login</code>.</template>
+            <template id="have-cursor">Conn runs Cursor’s command-line agent. Sign in once with <code>agent login</code>.</template>
+            <template id="have-none">Start with OpenCode. Its free models work without an account, and you can switch to a paid plan in the same chat box later.</template>
+          </fieldset>
+        </div>
+        <div class="film shot">
+          <video poster="/media/editor.webp" width="1920" height="1200" muted loop playsinline preload="none" aria-label="Conn’s editor. Three lines of code are put in the chat with the request “Add northern lights behind the mountains”. The agent writes the change, the page beside the code lights up green and violet, and the change is kept."><source src="/media/demo.mp4" type="video/mp4" /></video>
+          <button class="film-button" type="button" hidden><i aria-hidden="true"></i></button>
+        </div>
+        <p class="caption">The real app. The agent’s replies are scripted, so the film is the same every time.</p>
+      </section>
+
+      <section class="band wrap" aria-labelledby="moves-title">
+        <div class="head">
+          <h2 id="moves-title">Ask about the code you’re looking at.</h2>
+          <p>The chat sits beside your files and knows which lines you mean. Nothing changes for good until you say so.</p>
+        </div>
+        <ul class="moves">
+          <li>
+            <div class="words"><h3><kbd>Ctrl L</kbd> Put lines in the chat</h3><p>Select code and send it along, even before you save. The agent gets the exact lines and where they are.</p></div>
+            <div class="crop"><img src="/media/chip.webp" width="820" height="484" loading="lazy" alt="Conn’s chat box holding a chip that reads scene.js 7-9, and the words Add northern lights behind the mountains." /></div>
+          </li>
+          <li>
+            <div class="words"><h3>Keep it or undo it</h3><p>Every edit shows up in the file, in green and red. Decide one change at a time, or all of them together.</p></div>
+            <div class="crop"><img src="/media/review.webp" width="962" height="392" loading="lazy" alt="Four new lines marked green in the code, with Keep and Undo buttons beside them." /></div>
+          </li>
+        </ul>
+        <ul class="moves wide-first">
+          <li>
+            <div class="words"><h3><kbd>Ctrl K</kbd> Change it right there</h3><p>Say what you want on the line itself. The answer comes back as an edit to review, and never touches the chat.</p></div>
+            <div class="crop"><img src="/media/inline.webp" width="962" height="424" loading="lazy" alt="A box open inside the code with the request Twice as many, and twinkle slower." /></div>
+          </li>
+          <li>
+            <div class="words"><h3>See what it did</h3><p>What it read, what it ran and which files it changed, in a line each. Open any of them to see more.</p></div>
+            <div class="crop"><img src="/media/reply.webp" width="820" height="530" loading="lazy" alt="A finished reply in the chat, with the two files it changed listed under it." /></div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="band wrap" aria-labelledby="agents-title">
+        <div class="head">
+          <h2 id="agents-title">A second window, for work you don’t want to watch.</h2>
+          <p><kbd>Ctrl E</kbd> takes you from the editor to the agent window. The same chats, with a browser the agent can use and you can take over.</p>
+        </div>
+        <div class="shot"><img src="/media/agents.webp" srcset="/media/agents-small.webp 1080w, /media/agents.webp 2200w" sizes="(max-width: 1280px) 94vw, 1240px" width="2200" height="1348" loading="lazy" alt="The agent window: five teammates in a list, a chat with Tess the tester who has checked the page, and the cabin site open in the browser beside it." /></div>
+        <div class="points">
+          <div><h3>It opens the page and looks</h3><p>The agent clicks, types, reads the console and takes screenshots, so “done” means it saw it work.</p></div>
+          <div><h3>Point at what’s wrong</h3><p>Press <kbd>Ctrl Shift E</kbd> and click it. The agent gets that exact element, with a picture.</p></div>
+          <div><h3>It never sees your passwords</h3><p>When a page needs a sign-in, a private card asks you. Conn fills the page and the agent is told only that it’s done.</p></div>
+        </div>
+      </section>
+
+      <section class="band wrap" aria-labelledby="team-title">
+        <div class="head">
+          <h2 id="team-title">Give an agent a job, and it keeps to it.</h2>
+          <p>A teammate is an agent with a name, a folder, a memory and a list of things it won’t do. Give it a time and it works while Conn waits in the tray.</p>
+        </div>
+        <table class="team">
+          <thead><tr><th scope="col">Teammate</th><th scope="col">Its job</th><th scope="col">What it won’t do</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><span class="who"><img src="/bots/builder.webp" width="64" height="64" loading="lazy" alt="" /><span>Bram <span>Builder</span></span></span></th><td data-is="Its job">Writes and changes code in your project.</td><td data-is="What it won’t do">Merge or deploy.</td></tr>
+            <tr><th scope="row"><span class="who"><img src="/bots/tester.webp" width="64" height="64" loading="lazy" alt="" /><span>Tess <span>Tester</span></span></span></th><td data-is="Its job">Runs the app the way a person would and reports what broke.</td><td data-is="What it won’t do">Fix what it finds, unless you ask.</td></tr>
+            <tr><th scope="row"><span class="who"><img src="/bots/researcher.webp" width="64" height="64" loading="lazy" alt="" /><span>Ada <span>Researcher</span></span></span></th><td data-is="Its job">Reads the web and your files, and writes up what it found.</td><td data-is="What it won’t do">State anything it didn’t read in a source.</td></tr>
+            <tr><th scope="row"><span class="who"><img src="/bots/writer.webp" width="64" height="64" loading="lazy" alt="" /><span>Wren <span>Writer</span></span></span></th><td data-is="Its job">Drafts posts, docs and replies in your voice.</td><td data-is="What it won’t do">Send or post them.</td></tr>
+            <tr><th scope="row"><span class="who"><img src="/bots/chief.webp" width="64" height="64" loading="lazy" alt="" /><span>Rio <span>Chief of staff</span></span></span></th><td data-is="Its job">Plans the day, hands out work and follows up.</td><td data-is="What it won’t do">Promise dates on someone else’s behalf.</td></tr>
+          </tbody>
+        </table>
+        <p class="after">Nineteen come ready made, and you can write your own. <a href="/docs/teammates">How teammates work</a></p>
+      </section>
+
+      <section class="band wrap side" aria-labelledby="safe-title">
+        <div>
+          <h2 id="safe-title">You’re asked in words you can answer.</h2>
+          <p>Before a command runs, Conn says what it will do and whether it can be taken back. How often it asks is up to you.</p>
+          <dl class="modes">
+            <div><dt>Plan</dt><dd>Looks and reads. Changes nothing.</dd></div>
+            <div><dt>Ask</dt><dd>Asks before every edit and command.</dd></div>
+            <div><dt>Auto</dt><dd>Gets on with it, and stops at commands known to be dangerous.</dd></div>
+            <div><dt>Full bypass</dt><dd>Asks nothing. For places where nothing can break.</dd></div>
+          </dl>
+          <p class="after">Auto is a convenience, not a sandbox. <a href="/security">What Conn protects, and what it doesn’t</a></p>
+        </div>
+        <div class="shot"><img src="/media/ask.webp" width="780" height="540" loading="lazy" alt="A request in the chat to run git push --force. It says: Sends your commits to the online copy of this project and replaces the ones there. Work that others sent there can be lost. Below are Allow, Always and Deny." /></div>
+      </section>
+
+      <section class="band wrap" aria-labelledby="same-title">
+        <div class="head">
+          <h2 id="same-title">Your themes, keys and extensions still work.</h2>
+          <p>The editor is built on VS Code, so there’s nothing new to learn. Extensions come from Open VSX, and the chat takes on whichever theme you pick.</p>
+        </div>
+        <div class="shot"><img src="/media/themes.webp" srcset="/media/themes-small.webp 1080w, /media/themes.webp 2200w" sizes="(max-width: 1280px) 94vw, 1240px" width="2200" height="1375" loading="lazy" alt="One Conn window in three themes, side by side: Abyss, Conn Dark and Conn Light." /></div>
+      </section>
+
+      <section class="band wrap asked" id="faq" aria-labelledby="asked-title">
+        <h2 id="asked-title">Fair questions</h2>
+        <div>
+          <details><summary>Is using my plan this way allowed?</summary><p>Conn doesn’t log in to anything for you and never holds your AI sign-in. It starts the provider’s own command-line agent, unmodified, that you installed and signed in to yourself. Your provider’s terms and limits still apply to what you do with it.</p></details>
+          <details><summary>Do I need an API key?</summary><p>No. If the agent works in your terminal, it works in Conn.</p></details>
+          <details><summary>How is it different from Cursor?</summary><p>Cursor, now called Grok Build, sells you the models. Conn sells nothing and runs the agents you already have. It also does less: there is no AI autocomplete, and nothing runs in the cloud. <a href="/compare">See them side by side</a></p></details>
+          <details><summary>What happens to my code?</summary><p>It stays on your computer, apart from what your agent sends to its own provider. Conn has no telemetry, no account and no server that receives your code.</p></details>
+          <details><summary>Who makes it, and how does it earn money?</summary><p>One developer, in Kashmir. It doesn’t earn money. The source is under the MIT license, so nobody can take it away from you.</p></details>
+        </div>
+      </section>
+
+      <section class="last" id="download" aria-labelledby="last-title">
+        <div class="wrap">
+          <div>
+            <h2 id="last-title">Nothing to buy. Open a folder and start.</h2>
+            <p>Version <span data-version>0.35.0</span> for Linux, Windows and Apple silicon Macs, with a companion for your Android phone.</p>
+            <div class="cta">
+              <a class="btn" href="/download" data-get>{{icon i-download 19}}<span data-get-name>Download Conn</span></a>
+              <a class="btn quiet" href="/download">{{icon i-download 19}}All downloads</a>
+            </div>
+          </div>
+          <img src="/bots/builder.webp" width="232" height="232" loading="lazy" alt="" />
+        </div>
+      </section>

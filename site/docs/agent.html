@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The agent panel · Conn</title>
+    <meta name="description" content="The agent panel, in Conn's docs." />
+    <link rel="canonical" href="https://useconn.dev/docs/agent" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#141311" />
+    <link rel="icon" href="/favicon.png?v=3" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Conn" />
+    <meta property="og:url" content="https://useconn.dev/docs/agent" />
+    <meta property="og:title" content="The agent panel · Conn" />
+    <meta property="og:description" content="The agent panel, in Conn's docs." />
+    <meta property="og:image" content="https://useconn.dev/og.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Conn: the code editor for the AI plan you already have." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js" defer></script>
+  </head>
+  <body class="docs">
+    <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="logo-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol><symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol></svg>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div class="wrap top-in">
+        <a class="brand" href="/"><img src="/mark.webp" width="30" height="30" alt="" />Conn</a>
+        <nav class="top-links" aria-label="Main"><ul><li><a href="/docs/" aria-current="page">Docs</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/security">Security</a></li><li><a href="/pricing">Pricing</a></li></ul></nav>
+        <a class="top-repo" href="https://github.com/umarbashirr/Conn"><svg class="ico" width="18" height="18" aria-hidden="true" focusable="false"><use href="#logo-github" /></svg>GitHub</a>
+        <a class="btn small" href="/download"><svg class="ico" width="17" height="17" aria-hidden="true" focusable="false"><use href="#i-download" /></svg>Download</a>
+        <details class="top-menu">
+          <summary><span class="sr">Menu</span><i aria-hidden="true"></i></summary>
+          <nav aria-label="Main, small screens"><ul><li><a href="/docs/" aria-current="page">Docs</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/security">Security</a></li><li><a href="/pricing">Pricing</a></li><li><a href="https://github.com/umarbashirr/Conn">GitHub</a></li></ul></nav>
+        </details>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap docs-in">
+        <nav class="docs-side" aria-label="Docs"><ul><li><a href="/docs/">Start here</a></li><li><a href="/docs/install">Install</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/projects">Opening a project</a></li><li><a href="/docs/teammates">Teammates</a></li><li><a href="/docs/agent" aria-current="page">The agent panel</a></li><li><a href="/docs/pipelines">Pipelines</a></li><li><a href="/docs/worktrees">Worktrees</a></li><li><a href="/docs/phone">Your phone</a></li><li><a href="/docs/skills">Skills and MCP servers</a></li><li><a href="/docs/terminal">The terminal</a></li><li><a href="/docs/recording">Recording the page</a></li><li><a href="/docs/other-agents">Using it from another agent</a></li><li><a href="/docs/keys">Keys</a></li><li><a href="/docs/inside">How it fits together</a></li><li><a href="/docs/limits">Limits worth knowing</a></li></ul></nav>
+        <details class="docs-menu"><summary>The agent panel</summary><ul><li><a href="/docs/">Start here</a></li><li><a href="/docs/install">Install</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/projects">Opening a project</a></li><li><a href="/docs/teammates">Teammates</a></li><li><a href="/docs/agent" aria-current="page">The agent panel</a></li><li><a href="/docs/pipelines">Pipelines</a></li><li><a href="/docs/worktrees">Worktrees</a></li><li><a href="/docs/phone">Your phone</a></li><li><a href="/docs/skills">Skills and MCP servers</a></li><li><a href="/docs/terminal">The terminal</a></li><li><a href="/docs/recording">Recording the page</a></li><li><a href="/docs/other-agents">Using it from another agent</a></li><li><a href="/docs/keys">Keys</a></li><li><a href="/docs/inside">How it fits together</a></li><li><a href="/docs/limits">Limits worth knowing</a></li></ul></details>
+        <article class="prose">
+          <h1>The agent panel</h1>
+<p>Type what you want changed and press Enter. The agent has the usual file and shell tools plus the
+browser, wired in already: no MCP config, no restart, no setup step.</p>
+<ul>
+<li><strong>Permission modes</strong> on the composer, in the order Shift+Tab walks them: Plan, Ask, Auto, Full
+bypass. The same four apply to Claude, ChatGPT, Cursor, Grok, OpenCode, and Copilot. Plan looks and reads,
+and does not edit, run a command, or change the page. Ask looks and reads, and shows a card before
+an edit, a command, or a page change. Both show a card before reading a file outside the chat&#39;s
+own folders, and the first time a chat fetches from a website. Those folders are the project, a
+teammate&#39;s folder and projects, files you attached, and your skills. A routine nobody is watching is
+refused such a file and fetches without a card. Auto runs edits, ordinary commands, and the preview,
+shows a card before writing a file outside those folders, and
+stops on a short list of known-dangerous commands (a forced <code>rm</code>, <code>sudo</code>, a git history rewrite,
+sending a file to a website, and the like) and on a Codex command that would leave Codex&#39;s sandbox.
+That list is a convenience, not a sandbox. It cannot catch everything a command
+could do, so anyone who needs real isolation should run the CLI inside an OS-level sandbox instead.
+Full bypass asks for nothing and checks nothing. Looking at the preview does not ask in any mode.
+That covers snapshot, text, screenshot, record, console, and network. Changing the page follows the chat
+on screen: refused in Plan, a card in Ask, allowed in Auto and Full bypass. The card offers
+<strong>Allow</strong>, <strong>Always</strong>, or <strong>Deny</strong>. A terminal agent driving the preview through <code>conn</code> or the MCP
+server uses that same chat mode, and Ask shows the card in the chat rather than refusing the call.
+Shift+Tab works from anywhere in the window except a text field, the terminal, or an open dialog
+or menu.</li>
+<li><strong>Stop</strong> interrupts mid-turn.</li>
+<li><strong>Queue</strong>: Enter while a turn runs queues the message, and queued messages go out in order. Each
+can be edited, removed or sent next. Enter on an empty box sends the first one now. After Stop the
+queue is held rather than sent.</li>
+<li><strong>Edit, retry, fork and undo</strong>: edit or retry a past message, fork a chat from any message into a
+new one (carrying a summary or the full history, to the same or another provider), or undo a
+Claude turn&#39;s file edits from its message.</li>
+<li><strong>Usage</strong>: the meter under the composer shows the chat&#39;s tokens and cost, and Usage in the rail
+shows 30 days of spend and your plan&#39;s limits, read from the CLIs&#39; own transcripts.</li>
+<li><strong>Saved permission rules</strong>: Settings, Permissions lists the rules <strong>Always</strong> saved for Claude in
+this folder and for every folder, and removes any of them.</li>
+<li><strong>Search</strong> (<code>Ctrl+K</code>) finds text inside every past chat, not only titles. <strong>Export chat</strong> in the
+palette saves a chat as Markdown.</li>
+<li><strong>Next steps</strong> appear as chips under a finished turn, worked out from what the turn did. A chip
+fills the box and does not send, so you can edit it first. Tab in an empty box takes the first one.
+In a Claude chat the first chip can be Claude&#39;s own guess at your next message, once a chat is under
+way. That costs a small request after a turn; Settings, Chat, <strong>Suggest a next message</strong> turns it off.</li>
+<li><strong>Live output</strong>: in a Codex chat, a command that runs for more than two seconds shows what it prints
+as it prints it. Codex leaves the first piece out of this view; the finished call has all of it. A
+command Codex leaves running after its turn, such as a dev server, moves to Background, with its
+output and a way to stop it.</li>
+<li><strong>Notices</strong>: a line in the chat says when the CLI is trying again and why, when another model
+answered instead of yours, and what Codex warns about in its set-up.</li>
+<li><strong>Questions from MCP servers</strong> (Claude and Codex) come up as a card in the chat. A page a server asks
+you to open is opened only after you allow it, in any mode.</li>
+<li><strong>Review</strong> in the Changes tab asks the chat&#39;s agent to review your uncommitted changes, everything
+since the base branch, or the latest commit. In a Codex chat this runs Codex&#39;s own reviewer.</li>
+<li><strong>Dictation</strong>: <code>Ctrl+D</code> records into the chat box. The speech model is an English Whisper that runs
+on your machine, in its own process. Pick Tiny (40 MB), Base (76 MB, the default) or Small
+(248 MB, the most accurate) under Settings, Dictation; it downloads once. Names Whisper cannot
+know, such as tool names, skills and this project&#39;s folders, are respelled after each take, but
+only on an exact match, so ordinary speech is left alone.</li>
+<li><strong>Earlier sessions</strong> are in the rail, one section per open folder. <code>Ctrl+B</code> shows or hides it.
+Claude chats are the transcripts in <code>~/.claude/projects/</code>, the same ones <code>claude --resume</code> uses, so
+a conversation you started in the terminal shows up in the rail, and a chat you started here shows
+up in <code>claude --resume</code>. Codex chats appear in that rail too. So do Cursor, Grok, OpenCode and Copilot chats: Conn
+asks each CLI for its chats, including ones you started in its own terminal. Cursor opens a long
+chat slowly, about ten seconds. Delete works for OpenCode only; the others keep their chats
+until you delete them in the CLI. Pick one and the
+thread replays, tool calls and screenshots included, and that chat is live again for the next thing
+you type. Switching chats does not stop one that is still running.</li>
+<li><strong>Pinned projects</strong>: pin a project from its <strong>...</strong> menu in the rail and it stays above the
+others, even after you close and reopen the folder. When the window is full, an unpinned folder
+is closed first.</li>
+<li><strong>Mark up a picture</strong>: click an attached image to draw on it with <strong>Pen</strong> or <strong>Box</strong> before you
+send. The marks are saved into the file the agent gets. <strong>Clear</strong> brings back the original.</li>
+<li><strong>Model</strong>: with nothing picked, a Claude chat sends no model override and runs your account&#39;s
+default, including the first message after launch. The picker reads <strong>Default</strong>, then
+<strong>Default (Sonnet 5.5)</strong> or the default the CLI reports. An old, unflagged Opus setting is kept
+until you choose <strong>Keep Opus</strong> or <strong>Use default</strong> in the one-time notice, shown only when the
+account default differs. Only a model you pick in
+the picker is remembered.</li>
+<li><strong>Tool calls</strong> collapse to one line each. Click one to see its input and result, including
+screenshots inline.</li>
+</ul>
+<p><strong>Point instead of describing.</strong> <code>Ctrl+Shift+E</code> arms the picker, you hover the preview, click an
+element, and it becomes a chip on the composer carrying the selector, the size, and a screenshot of
+just that element:</p>
+<pre tabindex="0"><code>[preview element]
+  css: #go
+  element: button &quot;Create account&quot;
+  ref: e4   size: 129x39 at 48,261
+  screenshot: /tmp/conn-shots-1000/pick-1787310022.png</code></pre>
+<p>Then you finish the sentence: &quot;make this the same height as the input&quot;. The agent gets a selector and
+a picture, not a vague description of the thing in the corner.</p>
+<p>Drag instead of clicking to pick a stretch of the page, such as two cards that do not line up. The
+chip carries the box you drew, the controls inside it with the refs the agent can act on, and a
+screenshot of just that area:</p>
+<pre tabindex="0"><code>[preview area]
+  area: 270x78 at 13,69 in the viewport, page scrolled to 0,0
+  contains: button &quot;Alpha&quot; (e1), button &quot;Bravo&quot; (e2)
+  screenshot: /tmp/conn-shots-1000/pick-1794488561216.png</code></pre>
+<p><strong>Fewer calls per check.</strong> The agent can send up to 15 browser steps in one <code>browser_batch</code> call, which starts no new step after 180 seconds, and
+get one numbered result back. Each step still asks for permission the way it would on its own, and
+the first step that fails or is refused ends the batch. <strong>Stop</strong> stops a running batch. Every action
+that changes the page reports, in its own result, the console errors and failed requests it caused,
+so the agent does not need to check the console after each step. Screenshots reach the model as a
+small JPEG copy. The full-size PNG stays on disk.</p>
+<p><strong>Signing in and searching.</strong> Google sign-in and other sign-in popups work in the pane. The address
+bar completes from your history and bookmarks and suggests searches. Pick Google, DuckDuckGo or Bing
+in Settings.</p>
+<p><strong>Browser emulation.</strong> <code>browser_viewport</code> accepts <code>device: &quot;iphone-15&quot;</code>, <code>&quot;pixel-8&quot;</code>, <code>&quot;ipad&quot;</code>
+or <code>&quot;desktop&quot;</code>. Mobile presets set the CSS size, pixel ratio, touch and user agent together.
+These are Chromium emulations, including the iOS presets, rather than Safari or a physical device.
+You can still supply <code>width</code> and <code>height</code> together, including to resize a selected device.</p>
+<p>Add <code>colorScheme: &quot;light&quot;</code> or <code>&quot;dark&quot;</code>, <code>reducedMotion: true</code> or <code>false</code>,
+<code>network: &quot;offline&quot;</code>, <code>&quot;slow-3g&quot;</code>, <code>&quot;fast-3g&quot;</code> or <code>&quot;none&quot;</code>, and <code>cpu: 4</code> for a 4× CPU slowdown
+(1 restores normal speed; the supported range is 1–100). For example:</p>
+<pre tabindex="0" data-lang="json"><code>{&quot;device&quot;:&quot;iphone-15&quot;,&quot;colorScheme&quot;:&quot;dark&quot;,&quot;network&quot;:&quot;slow-3g&quot;}</code></pre>
+<p>The responsive toolbar shows the active overrides. Partial calls preserve other settings, and
+overrides survive navigation and debugger reattachment. Calling <code>browser_viewport {}</code> or closing
+responsive mode clears the size, device, media, network and CPU overrides together.</p>
+<p><strong>Hands off while the agent works.</strong> While an agent is changing a page in the preview, a clear layer
+covers it, so a stray scroll or click cannot move the page out from under the agent. The page is shown
+as it is, with a thin edge round it. Its own clicks and typing still reach the page. Reach for the page
+and <strong>Take control</strong> appears at the bottom of it. Press it to get the page back. It stays yours until
+you hand it back: <strong>Hand back to the agent</strong> floats at the bottom of the page for as long as you have
+it, and the <strong>You have control</strong> chip at the top of the window does the same. Any agent that tries to
+change it meanwhile is told you have it, stops, and waits. Its chat then offers <strong>Hand back and
+continue</strong>, which gives the page back and tells the agent to carry on. Reading the page still works.
+The layer goes away when the agent&#39;s turn ends.</p>
+
+          <p class="docs-next"><a href="/docs/pipelines">Next: Pipelines</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-cols">
+          <a class="brand" href="/"><img src="/mark.webp" width="30" height="30" alt="" loading="lazy" />Conn</a>
+          <nav aria-label="Conn"><h2>Conn</h2><ul><li><a href="/download">Download</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/compare">Conn and Cursor</a></li></ul></nav>
+          <nav aria-label="Learn"><h2>Learn</h2><ul><li><a href="/docs/">Docs</a></li><li><a href="/docs/editor">The editor</a></li><li><a href="/docs/teammates">Teammates</a></li><li><a href="/security">Security</a></li></ul></nav>
+          <nav aria-label="Project"><h2>Project</h2><ul><li><a href="https://github.com/umarbashirr/Conn">GitHub</a></li><li><a href="https://github.com/umarbashirr/Conn/issues">Issues</a></li><li><a href="/contact">Contact</a></li><li><a href="/play">Play</a></li></ul></nav>
+          <nav aria-label="Legal"><h2>Legal</h2><ul><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li><li><a href="https://opensource.org/license/mit">MIT license</a></li></ul></nav>
+        </div>
+        <p class="foot-small">Conn is made by one developer and is not affiliated with Anthropic, OpenAI, SpaceXSI, GitHub or Microsoft. Their names and logos belong to them.</p>
+      </div>
+    </footer>
+  </body>
+</html>

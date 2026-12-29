@@ -1,0 +1,62 @@
+<!--
+title: Privacy policy
+description: How Conn and useconn.dev handle personal data. The app has no telemetry or accounts, and the site sets no cookies and runs no analytics.
+-->
+      <div class="wrap page-head">
+        <h1>Privacy policy</h1>
+        <p>The Conn app collects nothing about you and has no accounts. This website sets no cookies and runs no analytics. The only personal data that reaches us is what you choose to send us, and what passes through our Conn server if you use it.</p>
+        <p class="small">Last updated 29 December 2026</p>
+      </div>
+      <div class="wrap">
+        <div class="prose">
+            <h2>Who we are</h2>
+            <p>Conn is an open-source project built by Umar Bashir Rather in Kashmir, India. For anything about this policy or your data, write to <a href="mailto:mail.umarbashir@gmail.com">mail.umarbashir@gmail.com</a>.</p>
+
+            <h2>The Conn app</h2>
+            <p>Conn runs on your computer. It has no telemetry, analytics or crash reporting, and no account to sign in to. Your projects, chats and settings stay on your machine. We run no server that receives them.</p>
+            <p>The app makes these network requests on its own:</p>
+            <ul>
+              <li><strong>Update checks.</strong> It asks GitHub (<code>api.github.com</code>) for the latest Conn release and the npm registry (<code>registry.npmjs.org</code>) for the latest versions of supported agent CLIs. Updates download from GitHub.</li>
+              <li><strong>Speech model.</strong> If you turn on Conn's built-in speech input, it downloads a Whisper model from Hugging Face once. Your voice is then transcribed on your computer and is not sent anywhere.</li>
+              <li><strong>Search suggestions.</strong> As you type in the browser pane's address bar, the text is sent to the search engine you picked (Google, DuckDuckGo or Bing) to fetch suggestions.</li>
+            </ul>
+            <p>Each of these services sees your IP address, as with any web request. Pages that you or your agent open in the browser pane load from their own sites, as in any browser.</p>
+            <p><strong>Your coding agent.</strong> Conn starts the agent CLI you already use, such as Claude Code, Codex, Cursor, Grok, OpenCode or Copilot. That CLI sends your prompts, code and files to its provider under the provider's own privacy policy. Conn does not copy that traffic to us.</p>
+            <p><strong>Phone companion.</strong> The Android app talks straight to Conn on your computer over your local network, unless you turn on a Conn server (below). Nothing passes through us. Every message on the link is encrypted with a key made from the token in the pairing code, and the token itself is never sent. Others on the same network can see that a phone is talking to Conn, and when and how much, but not your chats, your team or the token. The pairing is kept in a file on your computer that only your user account can read, until you unpair the phone.</p>
+            <p><strong>Conn server.</strong> A Conn server is optional. We run one at <code>api.useconn.dev</code>, and you, or someone you trust, can host your own and use that instead. In Settings &gt; Phone you can let your phone reach your computer through one from any network. This is off until you turn it on. The server then carries the encrypted messages between the two. It can see the network addresses of your phone and computer, when they talk and how much, but it cannot read the messages. It keeps no record of them.</p>
+            <p>A Conn server can also sign you in to Gmail, other Google apps and GitHub in the Marketplace. The sign-in codes and tokens from Google or GitHub then pass through it when you sign in and each time a sign-in is refreshed. It does not store them. When a server address is set, by you or in the copy of Conn you installed, opening Settings &gt; Phone or the Marketplace asks that server which sign-ins it offers. If you use a server somebody else hosts, they are responsible for it.</p>
+            <p><strong>Our Conn server.</strong> <code>api.useconn.dev</code> runs on Cloudflare, which handles its traffic for us. It keeps no database and no log of who connects. It counts requests from each network address for a minute at a time, so nobody can flood it. We use what Google or GitHub sends for a sign-in only to complete that sign-in or refresh it. Your mail, files, calendar and code never pass through the server: Conn on your computer talks to Google and GitHub directly. You can take back the access at any time in your <a href="https://myaccount.google.com/connections">Google account</a> or your <a href="https://github.com/settings/applications">GitHub settings</a>.</p>
+            <p>The phone app 0.2.0 and older sends the token unencrypted. Conn on your computer refuses those connections. When it sees its current token sent that way, it replaces the token at once, so a copied token does not work. Update the phone app, then scan the new pairing code in Conn's Settings &gt; Phone to pair again.</p>
+
+            <h2 id="google">Google user data</h2>
+            <p>This covers Gmail and the other Google apps you connect in Conn's Marketplace. Nothing here happens until you press Connect and approve it on Google's page. Each app asks only for what it needs:</p>
+            <ul>
+              <li><strong>Gmail:</strong> read-only access to the mailbox, so the teammates you choose can search and read your mail. Conn cannot send, change or delete mail.</li>
+              <li><strong>Google Drive:</strong> reading your files, and adding or changing files that you make or open with Conn.</li>
+              <li><strong>Google Calendar:</strong> seeing your calendars and when you are free, and reading, creating and changing events.</li>
+              <li><strong>Google Docs, Sheets and Slides:</strong> reading, creating and changing your documents, spreadsheets and presentations, and finding them in Drive.</li>
+            </ul>
+            <p><strong>How it is used.</strong> Only to do what you ask your agents to do, in your chats and in the routines you set up. An agent reads the mail, file or event it needs for that task.</p>
+            <p><strong>Who receives it.</strong> Conn on your computer gets the data straight from Google. What an agent reads becomes part of its chat, so it is sent to the AI provider of the agent you picked, such as Anthropic for Claude Code or OpenAI for Codex, to answer you. That happens under your own account with that provider. If you have paired a phone, it shows those chats too. We never receive the data, and nobody at Conn can read it.</p>
+            <p><strong>Where it is kept.</strong> Your sign-in is encrypted in Conn's vault on your computer. Chats, and the notes and activity logs Conn keeps for your teammates, stay on your computer too, with anything an agent put in them. Our Conn server passes the sign-in tokens on and keeps nothing.</p>
+            <p><strong>How to remove it.</strong> Disconnect the app in the Marketplace, which deletes its sign-in from your computer, and take back Conn's access in your <a href="https://myaccount.google.com/connections">Google account</a>. To delete what an agent read, delete the chat. Conn can delete Claude Code and OpenCode chats; other agents keep their chats in their own folders on your computer, where you can delete them. You can delete a teammate's notes from its profile. Your AI provider keeps what it was sent for as long as its own policy says.</p>
+            <p>Conn's use and transfer of information received from Google APIs to any other app will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. We do not sell this data, use it for ads, or use it to train AI models.</p>
+
+            <h2>This website</h2>
+            <p>useconn.dev is hosted by Cloudflare, which logs requests (IP address, browser, page and time) to run and secure the service. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</p>
+            <p>The site sets no cookies and has no analytics, ads or forms. Its fonts, pictures and film come from the site itself. Your browser also asks GitHub's API for the latest release's file names and sizes, so GitHub sees your IP address and browser details.</p>
+            <p>The game at <a href="/play">/play</a> saves the teammate you pick, its name and what it has won in your browser's local storage, and never sends them to us. That page also loads the "Listed on Listmaro" badge image from Listmaro, which sees the same details.</p>
+
+            <h2>When you contact us</h2>
+            <p>If you email us, we receive your address and your message. Email is handled by Google (Gmail). We use it only to reply, keep it as long as we need to help you, and delete it when you ask. Issues and discussions on GitHub are public and covered by <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</p>
+
+            <h2>What we do not do</h2>
+            <p>We do not sell or share personal data, run ads, or use payment processors. Conn is free, so we never handle payment details.</p>
+
+            <h2>Your rights</h2>
+            <p>You can ask what personal data we hold about you, and ask us to correct or delete it. Write to <a href="mailto:mail.umarbashir@gmail.com">mail.umarbashir@gmail.com</a> and we will answer within 30 days. Because the app keeps your data on your own computer, you can also delete it yourself at any time by removing Conn's data folders.</p>
+
+            <h2>Changes</h2>
+            <p>If this policy changes, we will update this page and the date at the top.</p>
+        </div>
+      </div>
