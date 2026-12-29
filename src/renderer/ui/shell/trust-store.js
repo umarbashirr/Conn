@@ -26,6 +26,16 @@ export function keepRestricted() {
   trustModal.close();
 }
 
+/* Asks. A chat beside an editor is a narrow column, and the question is about
+   that whole window, so the editor asks there (`inEditor`, set on its way
+   here) and puts the folder on the list itself. */
+export async function askTrust() {
+  if (!notice?.inEditor) { trustModal.open(); return; }
+  const { dir } = notice;
+  const answer = await window.conn.trust.ask(notice).catch(() => null);
+  if (answer?.restricted && notice?.dir === dir) keepRestricted();
+}
+
 export async function trustFolder(parent) {
   const res = await window.conn.trust.grant(notice?.dir, parent).catch((e) => ({ error: e.message }));
   if (res?.error) return res.error;
@@ -43,13 +53,15 @@ export function useWatchTrust(dir, provider, busy) {
     let live = true;
     const load = (first) => window.conn.trust.notice(dir, provider).then((n) => {
       if (!live) return;
+      // Asked about only now: the provider can change while this is read, and
+      // the next reading is then the first to arrive.
+      if (first) asked.add(dir);
       set(n);
       if (!n) trustModal.close();
-      else if (first && !busy && !read().includes(n.dir) && !document.querySelector('[role="dialog"]')) trustModal.open();
+      else if (first && !busy && !read().includes(n.dir) && !document.querySelector('[role="dialog"]')) askTrust();
     }).catch(() => {});
     if (notice && notice.dir !== dir) { set(null); trustModal.close(); }
     load(!asked.has(dir));
-    asked.add(dir);
     const off = window.conn.trust.onChanged(() => load(false));
     return () => { live = false; off?.(); };
     // Read again when a turn ends, since the agent may have added one.

@@ -246,7 +246,10 @@ conn .                  # open this folder
 conn ~/code/shop        # open that one
 ```
 
-A window holds up to eight folders. **Open Folder** adds a folder to this window. **Open Folder in
+That is an editor window, with a chat on that folder beside the code. **Agent** at the top goes to
+the agent window. Started from its icon, Conn comes back with the windows you had.
+
+The agent window holds up to eight folders. **Open Folder** adds a folder to this window. **Open Folder in
 New Window** starts another window. Each folder keeps its own chats, shells, and preview tabs. The
 folder on screen is the one whose shells and right column you see. Chats in the other folders keep
 running.
@@ -798,7 +801,8 @@ outside those terminals can reach the tool routes without that token.
   time you open one that has some, with what is in it. Kept restricted, it wears a **Restricted**
   sign above the chat, which asks again. Settings > Permissions lists the folders you trust, and
   takes one back. Copilot and Cursor cannot leave a project's hooks off, so in a folder that has
-  some they do not start until you trust it.
+  some they do not start until you trust it. In an editor window the
+  answer also goes for its terminals, tasks and extensions, and so does one you take back.
 - In Plan, Ask and Auto, Grok, Copilot and OpenCode answer to Conn's cards even when their own settings
   allow everything, such as Grok's `always-approve` or `COPILOT_ALLOW_ALL`. Auto looks for dangerous
   commands and is not a sandbox: a script it runs can do anything you can.

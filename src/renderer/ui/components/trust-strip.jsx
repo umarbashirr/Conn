@@ -5,7 +5,7 @@
 import { ShieldAlertIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { answered, trustModal, useTrust } from '../shell/trust-store';
+import { answered, askTrust, useTrust } from '../shell/trust-store';
 
 const nameOf = (dir) => String(dir).split(/[/\\]/).filter(Boolean).pop() || dir;
 
@@ -17,7 +17,7 @@ export function RestrictedSign({ dir }) {
       type="button"
       data-slot="restricted-sign"
       title={`${nameOf(dir)} is not trusted. Click to see what is off.`}
-      onClick={() => trustModal.open()}
+      onClick={askTrust}
       className="ml-1 flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-needs/12 px-2 font-medium text-[12px] text-needs transition-colors hover:bg-needs/20">
       <ShieldAlertIcon aria-hidden="true" className="size-3.5" />
       Restricted
@@ -36,7 +36,7 @@ export function TrustStrip({ dir }) {
           ? `${notice.runsAnyway} does not start in ${nameOf(dir)} until you trust the folder. Another agent works.`
           : `${nameOf(dir)} is restricted: its own hooks, servers and settings are off.`}
       </p>
-      <Button size="xs" variant="outline" onClick={() => trustModal.open()}>Review</Button>
+      <Button size="xs" variant="outline" onClick={askTrust}>Review</Button>
     </div>
   );
 }

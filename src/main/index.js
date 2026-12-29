@@ -4765,6 +4765,10 @@ function registerIpc() {
     if (dir) send('agent:catalog', cat().current(dir));
     send('trust:changed', {});
   };
+  // An editor window asks for its chat, in the middle of that window, and
+  // answers these two itself. This window's page has a box of its own.
+  ipcMain.handle('trust:ask', () => null);
+  ipcMain.handle('trust:state', (_e, { project } = {}) => ({ trusted: folderTrust.isTrusted(chatFolder(project)) }));
   // `parent`: the folder it is in as well, which only parentOf may name.
   ipcMain.handle('trust:grant', (_e, { project, parent } = {}) => {
     const dir = chatFolder(project);
