@@ -1557,12 +1557,17 @@ class BrowserPane extends EventEmitter {
         deviceScaleFactor: this.emulation?.deviceScaleFactor || 0, mobile: !!this.emulation?.mobile });
       return await fn(true);
     } finally {
-      if (this.viewport) await this.#emulate().catch(() => {});
-      else await this.wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride').catch(() => {});
+      await this.#ownSize();
       this.borrowed = false;
       this.view.setBounds(this.box);
       this.view.setVisible(this.visible);
     }
+  }
+
+  // The size the page has when nothing borrows it.
+  async #ownSize() {
+    if (this.viewport) await this.#emulate().catch(() => {});
+    else await this.wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride').catch(() => {});
   }
 
   /* The visible page, or `clip` of it, a box in the page's own pixels. A woken
@@ -1602,10 +1607,14 @@ class BrowserPane extends EventEmitter {
     let over;
     this.peeking = new Promise((done) => { over = done; });
     try {
-      const shot = await this.#lend(() => Promise.race([
-        this.wc.debugger.sendCommand('Page.captureScreenshot', { format: 'jpeg', quality: PEEK.quality }),
-        sleep(PEEK.ms),
-      ]));
+      let capture;
+      const shot = await this.#lend(() => {
+        capture = this.wc.debugger.sendCommand('Page.captureScreenshot', { format: 'jpeg', quality: PEEK.quality });
+        return Promise.race([capture, sleep(PEEK.ms)]);
+      });
+      // A capture that ends after the wait gives the page back the size it was
+      // lent, and nothing else would take that away again.
+      if (!shot) capture.catch(() => {}).then(() => { if (!this.borrowed && !this.wc.isDestroyed()) return this.#ownSize(); });
       return shot?.data ? `data:image/jpeg;base64,${shot.data}` : null;
     } catch {
       return null;
