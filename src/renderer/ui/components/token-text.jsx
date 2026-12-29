@@ -23,7 +23,7 @@ export function TokenText({ text, drawn = [] }) {
         if (seen) return <span key={i}>{n.note}{'\n'}</span>;
         const badge = <TokenBadge key={i} kind={n.kind} icon={n.icon} label={n.label} title={n.title} />;
         // What was attached stands ahead of the words, not against them.
-        if (!n.note) return n.kind === 'element' || n.kind === 'frames' ? <span key={i}>{badge} </span> : badge;
+        if (!n.note) return ['element', 'frames', 'code'].includes(n.kind) ? <span key={i}>{badge} </span> : badge;
         return <span key={i}>{badge} {n.note}{'\n'}</span>;
       })}
     </span>

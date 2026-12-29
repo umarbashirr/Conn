@@ -18,6 +18,24 @@ export const settingsModal = modalStore();
 
 const Dot = () => <span className="size-2 shrink-0 rounded-full bg-info" />;
 
+// In the editor's tab (settings-tab.jsx): the agents before the rest, the tools
+// they have after them, and no teammates, whose chats are the agent window's.
+const inEditor = (tools) => {
+  const groups = Object.fromEntries(SETTINGS_GROUPS);
+  return [
+    ['Agents', groups.Agents.filter(([id]) => id !== 'team')],
+    ['Tools', tools],
+    ...SETTINGS_GROUPS.filter(([label]) => label !== 'Agents'),
+  ];
+};
+const ONLY_THERE = {
+  keyboard: 'These work in the agent window. The editor has its own, under Keyboard Shortcuts.',
+  terminal: 'For the terminals in the agent window. The editor has settings of its own for its terminal.',
+};
+
+// The nav of a tab beside others is narrower, and only signs in half of one.
+const NARROW_NAV = 'max-[800px]:w-[184px] max-[800px]:px-1.5 max-[560px]:w-[46px] max-[560px]:[&_:is(h2,input,[data-slot=nav-label],button>span:not(.bg-info))]:hidden max-[560px]:[&_div:has(>input)]:hidden max-[560px]:[&_button]:justify-center max-[560px]:[&_button]:px-0';
+
 const titleOf = (section) => SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] || 'Settings';
 
 export function SettingsDialog(props) {
@@ -63,7 +81,7 @@ function CliTabs({ provider, updates, agent }) {
   );
 }
 
-function SettingsPage({ section, settings, set, reset, agent, updates }) {
+export function SettingsPage({ section, settings, set, reset, agent, updates, tools, tool }) {
   const panel = useRef(null);
   const [query, setQuery] = useState('');
   // The row a search hit named, picked out once its section is drawn.
@@ -103,7 +121,17 @@ function SettingsPage({ section, settings, set, reset, agent, updates }) {
   const item = ([id, label, icon]) => (
     <NavItem key={id} on={section === id} icon={icon} label={label} note={note(id)} onClick={() => settingsModal.open(id)} />
   );
-  const hits = useMemo(() => searchSettings(query, SETTINGS_SECTIONS), [query]);
+  const groups = useMemo(() => (tools ? inEditor(tools) : SETTINGS_GROUPS), [tools]);
+  const sections = useMemo(() => (tools ? [...SETTINGS_SECTIONS.filter(([id]) => id !== 'team'), ...tools] : SETTINGS_SECTIONS), [tools]);
+  const hits = useMemo(() => searchSettings(query, sections), [query, sections]);
+  const clis = (
+    <NavItem
+      on={!!provider}
+      icon={SquareTerminalIcon}
+      label={tools ? 'Agents and models' : 'Agent CLIs'}
+      note={note('clis')}
+      onClick={() => settingsModal.open(`agent-${PROVIDERS[agent.provider] ? agent.provider : 'claude'}`)} />
+  );
   const go = (hit) => {
     settingsModal.open(hit.id);
     setWanted(hit.row ? { id: hit.id, row: hit.row } : null);
@@ -111,7 +139,7 @@ function SettingsPage({ section, settings, set, reset, agent, updates }) {
 
   return (
     <div data-slot="settings-page" className="flex min-h-0 min-w-0 flex-1 text-foreground">
-      <PageNav title="Settings">
+      <PageNav title="Settings" className={tools && NARROW_NAV}>
         <div className="relative mb-1 flex-none px-0.5">
           <SearchIcon className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-2.5 size-3.5 text-fg-3" aria-hidden />
           <input
@@ -150,18 +178,12 @@ function SettingsPage({ section, settings, set, reset, agent, updates }) {
           </div>
         ) : (
           <>
-            {SETTINGS_GROUPS.map(([label, rows]) => (
+            {groups.map(([label, rows]) => (
               <div key={label} className="flex flex-col gap-px">
                 <NavLabel>{label}</NavLabel>
+                {tools && label === 'Agents' && clis}
                 {rows.map(item)}
-                {label === 'Agents' && (
-                  <NavItem
-                    on={!!provider}
-                    icon={SquareTerminalIcon}
-                    label="Agent CLIs"
-                    note={note('clis')}
-                    onClick={() => settingsModal.open(`agent-${PROVIDERS[agent.provider] ? agent.provider : 'claude'}`)} />
-                )}
+                {!tools && label === 'Agents' && clis}
               </div>
             ))}
             <div className="flex-1" />
@@ -171,15 +193,15 @@ function SettingsPage({ section, settings, set, reset, agent, updates }) {
       </PageNav>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div ref={panel} className="min-h-0 flex-1 overflow-y-auto pt-5">
+        {tool || <div ref={panel} className="min-h-0 flex-1 overflow-y-auto pt-5">
           {/* Beside the nav, not centred in what is left of the page: centred,
               a wide window left a dead band between the nav and the rows. */}
-          <div className={cn(SETTINGS_COLUMN, 'pt-2 pb-16')}>
-            <PageHead title={provider && PROVIDERS[provider] ? PROVIDERS[provider].label : titleOf(section)} />
+          <div className={cn(SETTINGS_COLUMN, 'pt-2 pb-16', tools && 'max-[800px]:px-5 max-[800px]:[&_[data-slot=field]]:flex-wrap max-[800px]:[&_[data-slot=field]]:gap-3 max-[800px]:[&_[data-slot=field-content]]:basis-32')}>
+            <PageHead title={provider && PROVIDERS[provider] ? PROVIDERS[provider].label : titleOf(section)} description={tools && ONLY_THERE[section]} />
             {provider && PROVIDERS[provider] && <CliTabs provider={provider} updates={updates} agent={agent} />}
-            <SettingsPanel section={section} settings={settings} set={set} reset={reset} agent={agent} updates={updates} />
+            <SettingsPanel section={section} settings={settings} set={set} reset={reset} agent={agent} updates={updates} inEditor={!!tools} />
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

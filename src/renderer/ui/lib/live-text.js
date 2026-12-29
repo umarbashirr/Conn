@@ -32,9 +32,9 @@ function watch(id, fn) {
   };
 }
 
-// A step this often reads as flowing. A long message costs more to draw, and
-// then the steps spread out so drawing never takes more than about a quarter
-// of the time and typing stays quick.
+// A step this often reads as flowing. A long message, or a slow computer,
+// costs more to draw, and then the steps spread out so drawing never takes
+// more than about a quarter of the time and typing stays quick.
 const STEP_MS = 32;
 const COST_SHARE = 4;
 
@@ -61,7 +61,19 @@ export function useLiveText(item) {
   shown.current = cut;
   const drawn = useRef(0);
   const began = performance.now();
-  useLayoutEffect(() => { drawn.current = performance.now() - began; }, [cut]);
+  // What a step costs is React's part, then the browser laying it out and
+  // painting it, which is over by the first task after the frame.
+  useLayoutEffect(() => {
+    if (!streaming) return undefined;
+    const react = performance.now() - began;
+    const frame = requestAnimationFrame(() => {
+      const from = performance.now();
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => { drawn.current = react + performance.now() - from; port1.close(); };
+      port2.postMessage(0);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [cut, streaming]);
 
   useEffect(() => {
     if (!streaming) return undefined;

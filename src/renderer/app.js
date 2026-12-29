@@ -261,6 +261,9 @@ function applyZoom(next) {
   save({ appearance: { zoom } });
 }
 
+// Before the shell is drawn: a zoom set after it lays the whole window out twice.
+drawZoom(prefs.appearance.zoom || 1);
+
 export const zoomLevel = () => shown;
 // The person's own step, for the menu's percentage.
 export const userZoom = () => zoom;
@@ -870,6 +873,8 @@ window.conn.agent.onActivity(({ reveal, project, tab, actor }) => {
 
 // One place the app menu, the native menu and the keyboard all go through.
 export function runCommand(name, arg) {
+  // In the editor (conn-ide) some of these are the editor's to do.
+  if (window.connIde?.command?.(name, arg)) return undefined;
   switch (name) {
     case 'preview':
       if (arg === true) return openPreview();
@@ -1027,9 +1032,9 @@ window.addEventListener('keydown', (e) => {
 
 export async function boot() {
   for (const fn of wiring) fn();
-  drawZoom(prefs.appearance.zoom || 1);
 
   await loadBridge();
-  applyZoom(zoom);
+  // A step the file does not name exactly is written down as the one drawn.
+  if (zoom !== prefs.appearance.zoom) save({ appearance: { zoom } });
   syncRight();
 }

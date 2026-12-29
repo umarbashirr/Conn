@@ -396,7 +396,7 @@ export function UsageDialog({ providers }) {
   );
 }
 
-function UsageBody({ providers }) {
+export function UsageBody({ providers }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [tab, pickTab] = useState(() => askedTab || 'overall');

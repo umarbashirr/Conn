@@ -525,6 +525,9 @@ export async function refreshRail() {
   changed();
 }
 
+// A list shown as it was at the last launch turned out to have moved.
+window.conn.agent.onHistory?.(refreshRail);
+
 /* When the last refresh says a saved session was written, and whether an agent
    is running on it in main, for a chat open here that may have been carried
    on elsewhere (useAgent's focus check). */

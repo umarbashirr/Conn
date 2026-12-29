@@ -21,13 +21,24 @@ if (process.argv.includes('--conn-round')) {
   ipcRenderer.invoke('win:state').then(square).catch(() => {});
 }
 
+/* The settings as main last had them. Asking stops the page until main answers,
+   which is long while the app starts, so it is asked once and again only after
+   a change: this page's own (below), or any main says it made. */
+let kept = null;
+const settingsNow = () => (kept ??= ipcRenderer.sendSync('settings:sync'));
+const changing = async (call) => {
+  kept = null;
+  try { return await call; } finally { kept = null; }
+};
+for (const channel of ['settings:changed', 'settings:stale']) ipcRenderer.on(channel, () => { kept = null; });
+
 /* The theme on <html> before the first paint, so the boot splash in
    index.html is drawn in it while the bundle still loads. app.js sets the
    same attribute again once it runs, and owns it from then on. */
 {
   let theme = 'dark';
   try {
-    const pref = ipcRenderer.sendSync('settings:sync')?.appearance?.theme;
+    const pref = settingsNow()?.appearance?.theme;
     theme = pref === 'light' || pref === 'dark' ? pref : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   } catch {}
   const mark = () => { if (!document.documentElement.dataset.theme) document.documentElement.dataset.theme = theme; };
@@ -315,6 +326,7 @@ contextBridge.exposeInMainWorld('conn', {
     onPlans: on('usage:plans'),
     active: (chat, session) => ipcRenderer.send('agent:active', { chat, session }),
     history: () => ipcRenderer.invoke('agent:history'),
+    onHistory: on('agent:historyChanged'),
     search: (query) => ipcRenderer.invoke('agent:search', { query }),
     transcript: (id, project, { limit, end, provider, whole } = {}) => ipcRenderer.invoke('agent:transcript', { id, project, limit, end, provider, whole }),
     // The sessions a chat that changed agent is made of, oldest first.
@@ -649,10 +661,10 @@ contextBridge.exposeInMainWorld('conn', {
     remove: () => ipcRenderer.invoke('openrouter:remove'),
   },
   settings: {
-    snapshot: () => ipcRenderer.sendSync('settings:sync'),
+    snapshot: settingsNow,
     get: () => ipcRenderer.invoke('settings:get'),
-    set: (partial) => ipcRenderer.invoke('settings:set', partial),
-    reset: () => ipcRenderer.invoke('settings:reset'),
+    set: (partial) => changing(ipcRenderer.invoke('settings:set', partial)),
+    reset: () => changing(ipcRenderer.invoke('settings:reset')),
     paths: () => ipcRenderer.invoke('settings:paths'),
     reveal: () => ipcRenderer.invoke('settings:reveal'),
     onChanged: on('settings:changed'),

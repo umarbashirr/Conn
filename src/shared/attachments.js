@@ -7,6 +7,7 @@ const HEAD_KIND = {
   'preview area': 'element',
   'attached image': 'element',
   'attached file': 'element',
+  'attached code': 'code',
   'conn canvas selection': 'frames',
   'conn browser': 'context',
   'conn canvas': 'context',
@@ -40,6 +41,23 @@ function imageHead(name) {
   return `[attached image] ${name}`;
 }
 
+const linesOf = ({ from, to }) => (from === to ? `${from}` : `${from}-${to}`);
+
+/* Lines picked in the editor. The code goes along, for the file on the disk may
+   not have it as it is on the screen. It is set in further than the details, so
+   that none of it can pass for one. */
+function codeBlock({ name, path, from, to, code, unsaved }, note) {
+  return [
+    `[attached code] ${name} ${linesOf({ from, to })}`,
+    path ? `  path: ${path}` : null,
+    unsaved ? '  The file has changes that are not saved. This is how the lines are now.' : null,
+    note || null,
+    ...(code === undefined
+      ? ['  Too long to put here. Read those lines before answering.']
+      : ['  code:', ...code.split(/\r?\n/).map((line) => `    ${line}`)]),
+  ].filter((line) => line !== null).join('\n');
+}
+
 function plainText(input) {
   let rest = String(input ?? '');
   const heads = [];
@@ -58,10 +76,10 @@ function attachedPaths(input) {
   const out = [];
   for (let m; (m = ATTACHED.exec(rest));) {
     rest = rest.slice(m[0].length);
-    const at = /^attached (image|file)$/.test(m[1]) && /\n {2}(?:file|path): ([^\n]+)/.exec(m[3]);
+    const at = /^attached (image|file|code)$/.test(m[1]) && /\n {2}(?:file|path): ([^\n]+)/.exec(m[3]);
     if (at) out.push(at[1]);
   }
   return out;
 }
 
-module.exports = { ATTACHED, HEAD_KIND, attachedLabel, attachedPaths, basename, imageHead, plainText };
+module.exports = { ATTACHED, HEAD_KIND, attachedLabel, attachedPaths, basename, codeBlock, imageHead, linesOf, plainText };

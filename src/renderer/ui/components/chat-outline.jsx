@@ -55,8 +55,13 @@ function useGutter(anchor) {
   return fit;
 }
 
+// While a reply grows, its size changes with every few words. The rows above it
+// stay where they are, so where they all sit is read again this often at most.
+const MEASURE_MS = 250;
+
 // Which turn is being read, and where each drawn turn sits on the scroll track
-// as a fraction of it. Read on scroll and on resize, one frame at a time.
+// as a fraction of it. The rows are measured when a size changes, the turn is
+// read off those on scroll, one frame at a time.
 function usePlaces(turns) {
   const { scrollRef, contentRef } = useStickToBottomContext();
   const [state, setState] = useState({ current: null, marks: [] });
@@ -67,32 +72,39 @@ function usePlaces(turns) {
     const content = contentRef.current;
     if (!el || !content) return undefined;
     let frame = 0;
-    const read = () => {
-      frame = 0;
+    let timer = 0;
+    let height = 0;
+    let marks = [];
+    let tops = [];
+    const wanted = new Set(ids ? ids.split(' ') : []);
+    const measure = () => {
+      timer = 0;
+      height = el.clientHeight;
       // The pin's breathing room is padding below the content, not transcript.
       const natural = el.scrollHeight - (parseFloat(el.style.paddingBottom) || 0);
-      const line = el.scrollTop + el.clientHeight * READ_LINE;
-      let current = null;
-      const marks = [];
-      for (const id of ids ? ids.split(' ') : []) {
-        const row = rowOf(content, id);
-        if (!row) continue;
-        const top = topOf(content, row);
-        // The last turn to start above the line, or the first drawn if none has.
-        if (top <= line || current === null) current = id;
-        marks.push({ id, at: natural > 0 ? top / natural : 0 });
-      }
-      setState((prev) => (prev.current === current && JSON.stringify(prev.marks) === JSON.stringify(marks) ? prev : { current, marks }));
+      const rows = wanted.size ? [...content.querySelectorAll('[data-turn]')].filter((row) => wanted.has(row.dataset.turn)) : [];
+      tops = rows.map((row) => topOf(content, row));
+      marks = rows.map((row, i) => ({ id: row.dataset.turn, at: natural > 0 ? tops[i] / natural : 0 }));
+      read();
     };
-    const soon = () => { if (!frame) frame = requestAnimationFrame(read); };
-    read();
-    el.addEventListener('scroll', soon, { passive: true });
-    const watch = new ResizeObserver(soon);
+    const read = () => {
+      frame = 0;
+      const line = el.scrollTop + height * READ_LINE;
+      // The last turn to start above the line, or the first drawn if none has.
+      const current = marks[Math.max(0, tops.findLastIndex((top) => top <= line))]?.id ?? null;
+      setState((prev) => (prev.current === current && (prev.marks === marks || JSON.stringify(prev.marks) === JSON.stringify(marks)) ? prev : { current, marks }));
+    };
+    const scrolled = () => { if (!frame) frame = requestAnimationFrame(read); };
+    const resized = () => { timer ||= setTimeout(measure, MEASURE_MS); };
+    measure();
+    el.addEventListener('scroll', scrolled, { passive: true });
+    const watch = new ResizeObserver(resized);
     watch.observe(el);
     watch.observe(content);
     return () => {
-      el.removeEventListener('scroll', soon);
+      el.removeEventListener('scroll', scrolled);
       watch.disconnect();
+      clearTimeout(timer);
       if (frame) cancelAnimationFrame(frame);
     };
   }, [scrollRef, contentRef, ids]);

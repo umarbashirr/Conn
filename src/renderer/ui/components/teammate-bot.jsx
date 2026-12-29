@@ -11,7 +11,7 @@
 
    `lively` faces (the Profile, an empty chat, Home's cards, the editor,
    onboarding) live a little: every few seconds, while the window is in
-   front, they pick a move (blink, glance, look both ways, hop, drift off a
+   front and someone is using it, they pick a move (blink, glance, look both ways, hop, drift off a
    step and back, wiggle, twirl) and hop when pointed at. Small faces (the
    list, the chat's header, chat rows) hold still at rest, so a column of
    them never fidgets. What it is doing sets its pose at every size: while it
@@ -76,7 +76,12 @@ const POOLS = {
 };
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const awake = () => document.visibilityState === 'visible' && document.hasFocus();
+// Someone is there: the window is in front and was touched lately. Each move
+// draws the window again, all day in one left open on an empty desk.
+const REST_AFTER_MS = 30_000;
+let touched = 0;
+for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'focus']) window.addEventListener(type, () => { touched = performance.now(); }, { capture: true, passive: true });
+const awake = () => document.visibilityState === 'visible' && document.hasFocus() && performance.now() - touched < REST_AFTER_MS;
 
 /**
  * `mark` picks the body and `hex` fills it. `props` is what it wears. `size`

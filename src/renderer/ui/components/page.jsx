@@ -50,9 +50,9 @@ export function Group({ label, note, action, children, className, cardClassName 
 }
 
 // The left column of Settings and Customize, on the list's colour.
-export function PageNav({ title, children }) {
+export function PageNav({ title, children, className }) {
   return (
-    <nav className="flex w-[232px] shrink-0 flex-col overflow-y-auto border-line border-r bg-list px-2.5 pb-3">
+    <nav className={cn('flex w-[232px] shrink-0 flex-col overflow-y-auto border-line border-r bg-list px-2.5 pb-3', className)}>
       <div className="h-4 flex-none" />
       <h2 className="px-2.5 pt-1 pb-2 font-semibold text-[15px]">{title}</h2>
       {children}
@@ -61,13 +61,14 @@ export function PageNav({ title, children }) {
 }
 
 export const NavLabel = ({ children }) => (
-  <div className="px-2.5 pt-3.5 pb-1.5 font-medium text-[12px] text-fg-3">{children}</div>
+  <div data-slot="nav-label" className="px-2.5 pt-3.5 pb-1.5 font-medium text-[12px] text-fg-3">{children}</div>
 );
 
 export function NavItem({ on, icon: Icon, label, note, onClick }) {
   return (
     <button
       type="button"
+      title={label}
       aria-current={on ? 'page' : undefined}
       onClick={onClick}
       className={cn(

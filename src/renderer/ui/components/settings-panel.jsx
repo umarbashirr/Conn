@@ -136,7 +136,7 @@ const Mono = ({ children, title }) => (
   <span className="truncate font-mono text-[13px] text-muted-foreground" title={title || children}>{children}</span>
 );
 
-function Appearance({ settings, set }) {
+function Appearance({ settings, set, inEditor }) {
   const a = settings.appearance;
   // Orange has a light and a dark shade; the swatch shows the one on screen.
   const { resolved } = useTheme();
@@ -144,11 +144,11 @@ function Appearance({ settings, set }) {
 
   return (
     <Section title="Look">
-      <Row label="Theme" hint="System follows the desktop while the window is open.">
-        <Segmented
+      <Row label="Theme" hint={inEditor ? 'Conn has the theme the editor has.' : 'System follows the desktop while the window is open.'}>
+        {inEditor ? <Button variant="outline" onClick={() => runCommand('editorTheme')}>Change theme</Button> : <Segmented
           value={a.theme}
           options={THEMES}
-          onChange={(theme) => set({ appearance: { theme } })} />
+          onChange={(theme) => set({ appearance: { theme } })} />}
       </Row>
       <Row label="Accent" hint="Primary buttons, links and focus rings.">
         <div role="radiogroup" aria-label="Accent" className="flex items-center gap-2">
@@ -348,10 +348,10 @@ const copy = (text) => {
 
 const shellQuote = (v) => (/^[\w@%+=:,./-]+$/.test(v) ? v : `'${String(v).replace(/'/g, `'\\''`)}'`);
 
-function Agent({ settings, set, agent }) {
+function Agent({ settings, set, agent, inEditor }) {
   const provider = PROVIDERS[agent.provider] ? agent.provider : 'claude';
   return (
-    <Section title="Starts on" note="What a chat starts on. Changing it here changes the chats already open too. Models, sign-in and updates for each CLI are under Agent CLIs.">
+    <Section title="Starts on" note={`What a chat starts on. Changing it here changes the chats already open too. Models, sign-in and updates for each CLI are under ${inEditor ? 'Agents and models' : 'Agent CLIs'}.`}>
       <Row
         label="Agent"
         hint="Which CLI the panel drives. Chats already open keep the one they started on; the next message starts a new one.">
@@ -622,7 +622,7 @@ function ModelList({ provider, settings, set, agent, installed }) {
     <Section
       title="Models"
       note={`Which of ${label}'s models the picker shows. ${shownCount} of ${rows.length} shown. ${vis.note}`}>
-      <div className="flex items-center gap-2 py-4">
+      <div className="flex flex-wrap items-center gap-2 py-4">
         <Input
           value={query}
           placeholder={provider === 'opencode' ? 'Filter, e.g. free or openrouter' : 'Filter, e.g. claude or gpt'}

@@ -278,7 +278,6 @@ let traces = null;
 const traceStore = () => (traces ||= createTraceStore(app.getPath('userData')));
 let history = null;
 const usageHistory = () => (history ||= createUsageHistory(app.getPath('userData')));
-let driverReady = null;
 let fileWatcher = null;
 let lastBounds = null; // the renderer measures before the pane exists
 // The shell hangs a photograph over the pane while a menu is open above it,
@@ -346,6 +345,8 @@ const restyleOverlays = () => {
   if (popout && !popout.isDestroyed()) popout.setBackgroundColor(bg);
 };
 settings.on('changed', restyleOverlays);
+// The page keeps a copy (src/preload/index.js). Not every change is sent to it whole.
+settings.on('changed', () => { if (win && !win.isDestroyed()) win.webContents.send('settings:stale'); });
 app.whenReady().then(() => {
   restyleOverlays();
   nativeTheme.on('updated', restyleOverlays);
@@ -465,7 +466,13 @@ const railTitles = new Map();
 const sessionAt = new Map();
 const ownerOf = (id) => rowOf(owners.get(id) || provider)?.history;
 
-const sessionLists = createSessionLists();
+let windowUp; // the window has drawn, and has had a moment to itself
+const afterWindow = new Promise((resolve) => { windowUp = resolve; });
+const sessionLists = createSessionLists({
+  file: path.join(app.getPath('userData'), 'session-lists.json'),
+  idle: afterWindow,
+  changed: () => send('agent:historyChanged'),
+});
 async function sessionsIn(dir) {
   const lists = await Promise.all((registry?.all() || []).filter((row) => row.hasHistory && row.has()).map(async (row) => {
     const rows = await Promise.resolve()
@@ -1433,6 +1440,8 @@ async function applyBinaries() {
    runs out. */
 let recheckInflight = null;
 function recheckAgents({ force = false } = {}) {
+  // Every one of them is about to be asked (askAgents).
+  if (!force && !agentsAsked) return Promise.resolve(null);
   if (!recheckInflight) {
     recheckInflight = (async () => {
       await shellEnv.reask();
@@ -1454,6 +1463,47 @@ function recheckAgents({ force = false } = {}) {
     })().finally(() => { recheckInflight = null; });
   }
   return recheckInflight;
+}
+
+/* Every agent CLI, asked at launch what it offers. Each one starts in full to
+   answer, and six at once took the computer from the window that was opening.
+   So they are asked once that is up. First those there is no answer from, or
+   whose binary has come or gone, the agent in use before the others and two at
+   a time, since one can take long to say anything. One that has answered before
+   is shown as it was then, and is asked again after them, on its own. One that
+   was ready is left alone until its answer is stale, as when it is running. */
+let agentsAsked = false;
+async function askAgents() {
+  await shellEnv.ready();
+  const ask = async (row) => {
+    await row.driver.refresh().catch(() => null);
+    if (row.id === 'opencode') noteOpencodeSeen();
+    pushAgents();
+  };
+  const known = (row) => {
+    const { checkedAt, binaryPath, status, models } = row.driver.current({ refresh: false });
+    // Ready with no models is a list from another endpoint (driver.js).
+    return !!checkedAt && (row.binary() || null) === (binaryPath || null) && (status !== 'ready' || models.length > 0);
+  };
+  const settled = (row) => row.driver.current({ refresh: false }).status === 'ready' && !row.driver.stale;
+  const rows = [...registry.all()].sort((a, b) => (b.id === provider) - (a.id === provider));
+  const later = rows.filter((row) => known(row) && !settled(row));
+  const first = rows.filter((row) => !known(row)).values();
+  const askFirst = async () => { for (const row of first) await ask(row); };
+  try {
+    await afterWindow;
+    await Promise.all([askFirst(), askFirst()]);
+    for (const row of later) await ask(row);
+  } finally {
+    agentsAsked = true;
+  }
+}
+
+function pushAgents() {
+  send('agent:driver', {
+    ...activeDriver().current({ refresh: false }),
+    provider, providers: providerStates(), models: allModels(), current: settleModel(),
+  });
 }
 
 /* One driver listed again on purpose, such as OpenCode once an OpenRouter
@@ -3112,12 +3162,6 @@ async function createWindow() {
   });
   if (isDev) win.webContents.openDevTools({ mode: 'detach' });
 
-  // The probe usually lands before the window does, and that push has nowhere
-  // to go. Repeat it once there is something to receive it.
-  driverReady?.then((d) => {
-    if (d) send('agent:driver', { ...d, provider, providers: providerStates(), models: allModels(), current: settleModel() });
-  });
-
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
     win.on(ev, () => send('win:state', windowState()));
   }
@@ -4225,7 +4269,7 @@ function modelsForPhone() {
   const agents = [];
   const starts = {};
   for (const row of registry?.all() || []) {
-    const d = row.driver.current();
+    const d = row.driver.current({ refresh: agentsAsked });
     // One that is not signed in could not answer.
     if (!d.installed || (d.status === 'error' && row.id !== provider)) continue;
     agents.push(row.id);
@@ -4913,10 +4957,8 @@ function registerIpc() {
     // Both drivers, so the picker can offer both. current() refreshes a stale
     // snapshot behind the caller; the idle one costs a spawn every hour
     // and nothing at all when its CLI is not installed.
-    activeDriver().current();
-    for (const row of registry?.all() || []) {
-      if (row.id !== provider) row.driver.current();
-    }
+    // At launch they are asked in turn (askAgents).
+    if (agentsAsked) for (const row of registry?.all() || []) row.driver.current();
     const d = { ...activeDriver().current({ refresh: false }), models: allModels() };
     const runs = chat ? chatPrefs.providerOf(chat, isProviderId(hint) ? hint : provider) : provider;
     const fallback = runs === 'claude' ? modelFor(runs) : modelFor(runs) || anySession()?.model || '';
@@ -5090,7 +5132,10 @@ function registerIpc() {
     const mate = typeof chat === 'string' ? teammateOfChat(chat, sessions.get(chat)?.sessionId || null) : null;
     usageLedger().record(chat, on || chatPrefs.providerOf(chat, provider), models, { teammate: mate?.id || null, source: 'chat' });
   });
-  ipcMain.handle('usage:plans', () => (plansNow && Date.now() - plansAt < PLANS_EVERY_MS ? plansNow : refreshPlans()));
+  ipcMain.handle('usage:plans', async () => {
+    await afterWindow; // it starts a CLI
+    return plansNow && Date.now() - plansAt < PLANS_EVERY_MS ? plansNow : refreshPlans();
+  });
   ipcMain.handle('usage:all', async () => {
     // The plans the rail's meters show (refreshPlans: every source, merged).
     const [history, plans] = await Promise.all([usageHistory().summary(), plansNow && Date.now() - plansAt < 30000 ? plansNow : refreshPlans()]);
@@ -5267,6 +5312,7 @@ function registerIpc() {
     }
     if (partial?.agent?.provider !== undefined) await applyProvider(partial.agent.provider);
     if (partial?.keybindings) refreshMenu();
+    if (partial?.startup?.checkUpdates) updates.check().catch(() => {});
     if (partial?.browser?.devtoolsDetached !== undefined) {
       for (const rec of panes.values()) rec.pane.redockDevTools(next.browser.devtoolsDetached);
     }
@@ -5282,7 +5328,7 @@ function registerIpc() {
     return next;
   });
 
-  ipcMain.handle('updates:info', () => updates.current());
+  ipcMain.handle('updates:info', () => updates.snapshot());
   ipcMain.handle('updates:check', () => updates.check());
   // Offline is not worth an error here: the dialog is asked for again on the
   // next launch, since nothing was recorded as seen.
@@ -6171,7 +6217,10 @@ function registerIpc() {
 
   // --- editors ---
   // What is installed, and handing the project folder to one of them.
-  ipcMain.handle('editors:list', (_e, { fresh } = {}) => editors.detect({ fresh: !!fresh }));
+  ipcMain.handle('editors:list', async (_e, { fresh } = {}) => {
+    await afterWindow; // it reads every application there is
+    return editors.detect({ fresh: !!fresh });
+  });
   ipcMain.handle('editors:open', (_e, { id } = {}) => editors.open(id, focusedCwd()));
 
   // --- browser panes ---
@@ -6306,8 +6355,6 @@ app.whenReady().then(async () => {
     return;
   }
   refreshMenu();
-  // Cheap: reads a cached JSON file, then runs `claude --version` in the
-  // background if that file is stale. Nothing long-lived is started.
   // One `$SHELL -lic 'env'`, so the agent, its MCP servers and the model probe
   // see the directories and the credentials the user's own shell sees.
   // Finding claude reads this, so the model probe runs after it lands rather
@@ -6315,7 +6362,6 @@ app.whenReady().then(async () => {
   registry = createRegistry({ cacheDir: app.getPath('userData'), settings, openrouterEnv: () => openrouter?.env() || {} });
   for (const row of registry.all()) chosenModels[row.id] = settings.get('agent')[row.modelKey] || null;
   if (chosenModels.claude === 'default') chosenModels.claude = null;
-  shellEnv.ready().then(() => applyBinaries()).catch(() => {});
   for (const row of registry.all()) {
     row.catalog?.on?.('changed', (dir, listing) => {
       if (row.id === provider && dir === focusedCwd()) send('agent:catalog', listing);
@@ -6323,25 +6369,7 @@ app.whenReady().then(async () => {
   }
   updates = new Updates();
   updates.on('changed', (snap) => { send('updates:changed', snap); tellUpdate(snap); });
-  // Every idle CLI, so the picker has Cursor, Grok and OpenCode the first time it opens.
-  // A missing binary is cheap: no spawn, just a write.
-  for (const row of registry.all()) {
-    if (row.id === provider) continue;
-    row.driver.refresh()
-      .then(() => { if (row.id === 'opencode') noteOpencodeSeen(); })
-      .then(() => send('agent:driver', {
-        ...activeDriver().current({ refresh: false }),
-        provider, providers: providerStates(), models: allModels(), current: settleModel(),
-      }))
-      .catch(() => {});
-  }
-  driverReady = activeDriver().refresh()
-    .then((d) => {
-      if (provider === 'opencode') noteOpencodeSeen();
-      send('agent:driver', { ...d, provider, providers: providerStates(), models: allModels(), current: settleModel() });
-      return d;
-    })
-    .catch(() => null);
+  const agentsAnswered = askAgents().catch(() => {});
   if (open.get(focused)?.chosen) projects.remember(focused);
   projects.setOpenProjects(openDirs());
   const bridgeDev = !app.isPackaged;
@@ -6449,6 +6477,7 @@ app.whenReady().then(async () => {
   phoneTeam.onPush(() => { mobileGate.pushTeam(); desktop.push(); });
   registerIpc();
   await createWindow();
+  setTimeout(windowUp, 3000); // its page has loaded, and is still drawing
   desktop.start();
   nativeTheme.on('updated', () => desktop.push());
   console.log(`[conn] bridge listening on ${bridge.url}`);
@@ -6480,7 +6509,7 @@ app.whenReady().then(async () => {
   const checkIfWanted = () => {
     if (settings.get('startup').checkUpdates) updates.check().catch(() => {});
   };
-  checkIfWanted();
+  agentsAnswered.then(checkIfWanted); // it starts every CLI as well
   setInterval(checkIfWanted, UPDATE_CHECK_EVERY_MS);
   lookedForConn = Date.now();
   setInterval(lookForConn, CONN_CHECK_EVERY_MS);

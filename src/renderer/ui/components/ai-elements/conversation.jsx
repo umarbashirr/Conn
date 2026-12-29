@@ -39,10 +39,16 @@ export function useTurnPin(id) {
   anchorId.current = id;
   const opened = useRef(false);
 
+  const row = useRef(null);
+
   const measure = useCallback(() => {
     const el = scrollRef.current;
     const content = contentRef.current;
-    const anchor = anchorId.current && content?.querySelector(`[data-turn="${CSS.escape(anchorId.current)}"]`);
+    // Kept, since this runs with every few words and a long chat is long to search.
+    if (row.current?.dataset.turn !== anchorId.current || !content?.contains(row.current)) {
+      row.current = (anchorId.current && content?.querySelector(`[data-turn="${CSS.escape(anchorId.current)}"]`)) || null;
+    }
+    const anchor = row.current;
     // The scroller is gone while a page (Settings, say) stands in for the
     // transcript, and an observer can still fire on the way out.
     if (!anchor || !el) return null;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 const conn = () => window.conn;
 
@@ -6,29 +6,46 @@ const conn = () => window.conn;
 // both; everything here is a mirror that main corrects. Every setter goes
 // through main rather than changing local state first, so the file and the
 // window can never disagree about what was saved.
+//
+// One copy for the page. The first read blocks until main answers, so it is
+// done once and not by everything that shows a setting.
+let settings;
+const settingsListeners = new Set();
+function keep(next) {
+  if (!next || JSON.stringify(next) === JSON.stringify(settings)) return;
+  settings = next;
+  settingsListeners.forEach((listener) => listener());
+}
+function getSettings() {
+  if (settings === undefined) {
+    try { settings = conn().settings.snapshot(); } catch { settings = null; }
+  }
+  return settings;
+}
+let listening = false;
+function subscribeSettings(listener) {
+  if (!listening) {
+    listening = true;
+    conn().settings.onChanged(keep);
+  }
+  settingsListeners.add(listener);
+  // Main can save one without saying so.
+  conn().settings.get().then(keep).catch(() => {});
+  return () => settingsListeners.delete(listener);
+}
+async function set(partial) {
+  const next = await conn().settings.set(partial);
+  keep(next);
+  return next;
+}
+async function reset() {
+  const next = await conn().settings.reset();
+  keep(next);
+  return next;
+}
+
 export function useSettings() {
-  const [data, setData] = useState(() => {
-    try { return conn().settings.snapshot(); } catch { return null; }
-  });
-
-  useEffect(() => {
-    conn().settings.get().then(setData).catch(() => {});
-    return conn().settings.onChanged((next) => { if (next) setData(next); });
-  }, []);
-
-  const set = useCallback(async (partial) => {
-    const next = await conn().settings.set(partial);
-    if (next) setData(next);
-    return next;
-  }, []);
-
-  const reset = useCallback(async () => {
-    const next = await conn().settings.reset();
-    if (next) setData(next);
-    return next;
-  }, []);
-
-  return { settings: data, set, reset };
+  return { settings: useSyncExternalStore(subscribeSettings, getSettings, getSettings), set, reset };
 }
 
 const NO_UPDATES = {

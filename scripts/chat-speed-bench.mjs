@@ -2,8 +2,10 @@
    the time from a key press to the letter on screen, and how many frames a
    second it draws while a reply streams in and while it scrolls. Hidden runs
    draw in software, so compare two builds on one machine rather than reading
-   the numbers alone. Takes about a minute.
-   Run: node scripts/chat-speed-bench.mjs [turns, 12] [--root <checkout>] */
+   the numbers alone; `page busy` leaves the drawing out, so it compares best.
+   To see it as a cheap computer does, put "taskset -c <two slow cores>" in
+   front. Takes about a minute. --profile writes <folder>/<step>.cpuprofile.
+   Run: node scripts/chat-speed-bench.mjs [turns, 12] [--root <checkout>] [--profile <folder>] */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +15,8 @@ const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const at = args.indexOf('--root');
 const root = at >= 0 ? path.resolve(args.splice(at, 2)[1]) : HERE;
+const pr = args.indexOf('--profile');
+const PROFILES = pr >= 0 ? path.resolve(args.splice(pr, 2)[1]) : '';
 const TURNS = Number(args[0]) || 12;
 const J = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -92,14 +96,22 @@ try {
     for (let i = 0; i < 60; i++) { await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...box, deltaX: 0, deltaY: i < 30 ? -300 : 300 }); await sleep(16); }
   };
   const rows = [];
+  await page.send('Performance.enable');
+  if (PROFILES) { fs.mkdirSync(PROFILES, { recursive: true }); await page.send('Profiler.enable'); }
+  const spent = async () => Object.fromEntries((await page.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const measure = async (step, act) => {
     await quiet();
     const before = cpu();
     await page.run('__bench.go()');
+    if (PROFILES) await page.send('Profiler.start');
+    const from = await spent();
     await act();
     await sleep(60);
+    const to = await spent();
+    if (PROFILES) fs.writeFileSync(path.join(PROFILES, `${step.replaceAll(' ', '-')}.cpuprofile`), J((await page.send('Profiler.stop')).profile));
     const r = await page.run('__bench.end()');
-    rows.push({ step, 'frames a second': Math.round(r.fps), 'key to screen ms': part(r.keys, 0.5), 'worst 5% ms': part(r.keys, 0.95), 'long stalls': r.long.length, 'longest ms': Math.round(Math.max(0, ...r.long)), 'machine busy %': used(before, cpu()) });
+    const share = (name) => Math.round(100 * (to[name] - from[name]) / (to.Timestamp - from.Timestamp));
+    rows.push({ step, 'frames a second': Math.round(r.fps), 'key to screen ms': part(r.keys, 0.5), 'worst 5% ms': part(r.keys, 0.95), 'long stalls': r.long.length, 'longest ms': Math.round(Math.max(0, ...r.long)), 'page busy %': share('TaskDuration'), 'script %': share('ScriptDuration'), 'style %': share('RecalcStyleDuration') + share('LayoutDuration'), 'machine busy %': used(before, cpu()) });
   };
   await measure('typing', typing); await clear();
   await send('Now write a long explanation');
@@ -107,7 +119,7 @@ try {
   await measure('typing while streaming', () => Promise.all([stream(2500), typing()])); await clear();
   await emit([RESULT]);
   await measure('scrolling', wheel);
-  console.log(`${TURNS} turns, ${root}`);
+  console.log(`${TURNS} turns, ${root}, ${Math.round((await spent()).JSHeapUsedSize / 1e6)} MB of page memory`);
   console.table(rows);
 } finally {
   await stop(s);

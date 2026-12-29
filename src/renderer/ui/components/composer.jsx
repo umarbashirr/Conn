@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  ArrowUpIcon, CameraIcon, CheckIcon, ChevronDownIcon, CornerDownLeftIcon, CrosshairIcon, EyeIcon, FileIcon,
+  ArrowUpIcon, CameraIcon, CheckIcon, ChevronDownIcon, CornerDownLeftIcon, CrosshairIcon, EyeIcon, FileCodeIcon, FileIcon,
   FolderIcon, GitBranchIcon, GitForkIcon, HandIcon, LoaderCircleIcon, MessageSquareIcon, MicIcon, MicOffIcon, PaletteIcon, PanelTopCloseIcon,
   PanelTopOpenIcon, PaperclipIcon, PencilIcon,
   PlugZapIcon, PlusIcon, RepeatIcon, SearchIcon, ShieldOffIcon, SquareIcon, XIcon, ZapIcon,
@@ -36,6 +36,7 @@ import { styleSize } from '@/lib/zoom';
 import { isEveryday } from '@/lib/use-for';
 import { branchNameError } from '../../../shared/branch-name';
 import { useProject, shortPath } from '../useProject';
+import { linesOf } from '../../../shared/attachments.js';
 import { fromBlob, fromPaths, sizeLabel, toAttachments } from '@/lib/attachments';
 import { runCommand } from '../../app.js';
 import { providerLabel, teammateById } from '../shell/teammates-store.js';
@@ -932,6 +933,23 @@ function Attachment({ item, onOpen, onRemove }) {
             <span className="text-muted-foreground">{sizeLabel(item.size)}</span>
           </>,
           item.note ? `${item.path} — ${item.note}` : `${item.path} · click for the details`,
+        )}
+        {remove}
+      </Badge>
+    );
+  }
+
+  if (item.kind === 'code') {
+    return (
+      <Badge variant="secondary" data-code-chip className="gap-1 font-normal">
+        {open(
+          '',
+          <>
+            <FileCodeIcon className="size-3 opacity-70" />
+            <span className="max-w-[22ch] truncate">{item.name}</span>
+            <span className="text-muted-foreground">{linesOf(item)}</span>
+          </>,
+          `${item.path || item.name}${item.note ? ` — ${item.note}` : ' · click to see the lines'}`,
         )}
         {remove}
       </Badge>

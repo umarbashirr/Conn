@@ -42,6 +42,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import App from '../App';
+import { SettingsTab } from '@/components/settings-tab';
 import { TeammateEditor } from '@/components/teammate-editor';
 import { TeammateAvatar, tintStyle } from '@/components/teammate-avatar';
 import { getTeammatesVersion, subscribeTeammates, teammateById, teammatesState } from './teammates-store.js';
@@ -636,6 +637,50 @@ export default function Shell() {
 
       {/* Top right, under the window buttons. The component owns the corner,
           so a toast cannot be asked for somewhere else. */}
+      <Toaster />
+    </>
+  );
+}
+
+/* Only the chat, for the editor (conn-ide), which shows this page beside the
+   code and loads it with ?chat. The lists, the side column's views and the
+   window's own buttons are the agent window's. What opens in the column has its
+   tab here all the same: the editor reads it, and shows the thing itself. */
+export function ChatShell() {
+  const { rightOpen } = useLayout();
+  return (
+    <>
+      <div id="shell" className="flex min-h-0 flex-1">
+        <div id="sheet" data-right={rightOpen || undefined}>
+          <section id="agent">
+            <AgentRoot><App /></AgentRoot>
+            <Welcome />
+          </section>
+          <section id="right" className="hidden!">
+            {rightOpen && <TabStrip />}
+            <div id="paneslot" />
+            <Terminals />
+          </section>
+          <Onboarding />
+        </div>
+      </div>
+      <TeammateEditor />
+      <Toaster />
+    </>
+  );
+}
+
+/* Only Settings, for a tab of the editor's (?settings). */
+export function SettingsShell() {
+  return (
+    <>
+      <div id="shell" className="flex min-h-0 flex-1">
+        <div id="sheet"><SettingsTab /></div>
+        <section id="right" className="hidden!">
+          <div id="paneslot" />
+          <Terminals />
+        </section>
+      </div>
       <Toaster />
     </>
   );

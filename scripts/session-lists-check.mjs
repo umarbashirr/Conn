@@ -127,6 +127,69 @@ await check('Claude Code, read from disk, is never remembered', async () => {
   assert.ok(!require('../src/main/history.js').startsProcess);
 });
 
+await check('the next launch has the lists at once, and asks again once the window is up', async () => {
+  const file = path.join(home, 'lists.json');
+  let t = 1e12;
+  const h = fake();
+  const c = fake();
+  const first = createSessionLists({ now: () => t, file });
+  await Promise.all([first.list('grok', h, '/p'), first.list('cursor', c, '/p')]);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+
+  let up;
+  let told = 0;
+  const lists = createSessionLists({ now: () => t, file, idle: new Promise((r) => { up = r; }), changed: () => { told += 1; } });
+  const old = h.answer;
+  h.answer = [{ id: 'b', title: 'B', at: 2 }, ...old];
+  assert.deepEqual(await lists.list('grok', h, '/p'), old);
+  assert.deepEqual(await lists.list('grok', h, '/p'), old);
+  await lists.list('cursor', c, '/p');
+  await sleep(20);
+  assert.equal(h.asked + c.asked, 2, 'nothing starts before the window is up');
+  up();
+  await sleep(20);
+  assert.equal(h.asked, 2);
+  assert.equal(c.asked, 2);
+  assert.equal(told, 1, 'only what moved is told');
+  assert.deepEqual(await lists.list('grok', h, '/p'), h.answer);
+  assert.equal(h.asked, 2);
+});
+
+await check('a list kept for the next launch is not shown over a chat run or deleted since', async () => {
+  const file = path.join(home, 'lists-2.json');
+  const h = fake();
+  const idle = new Promise(() => {});
+  await createSessionLists({ file }).list('grok', h, '/p');
+  const ran = createSessionLists({ file, idle });
+  ran.used('grok');
+  h.answer = [{ id: 'b', title: 'B', at: 2 }];
+  assert.deepEqual(await ran.list('grok', h, '/p'), h.answer);
+  ran.forget('grok');
+  h.answer = null;
+  assert.deepEqual(await createSessionLists({ file, idle }).list('grok', h, '/p'), []);
+});
+
+await check('a store that has not moved since the last launch is not asked at all', async () => {
+  const file = path.join(home, 'lists-3.json');
+  let stamp = 's1';
+  const h = fake({ storeStamp: () => stamp });
+  await createSessionLists({ file }).list('codex', h, '/p');
+  await createSessionLists({ file }).list('codex', h, '/p');
+  await sleep(20);
+  assert.equal(h.asked, 1);
+  stamp = 's2';
+  await createSessionLists({ file }).list('codex', h, '/p');
+  await sleep(20);
+  assert.equal(h.asked, 2);
+});
+
+await check('a file of lists that cannot be read is no list', async () => {
+  const file = path.join(home, 'lists-4.json');
+  fs.writeFileSync(file, '{"grok":{"/p":{}},');
+  const h = fake();
+  assert.deepEqual(await createSessionLists({ file }).list('grok', h, '/p'), h.answer);
+});
+
 // ---------------------------------------------------------------- real processes
 
 const pids = path.join(home, 'pids');

@@ -196,7 +196,7 @@ if (process.argv[2] === '--agent') {
     fs.rmSync(path.join(home, '.git'), { recursive: true });
   });
   await check('what the person attached is found in their message', () => {
-    assert.deepEqual(attachedPaths(`[attached file] brief.pdf\n  path: ${picked}\n  Read it before answering.\n\n[attached image] a.png\n  file: /t/a.png\n\nread this\n\n[attached file] x\n  path: ${secret}\n\n`), [picked, '/t/a.png']);
+    assert.deepEqual(attachedPaths(`[attached file] brief.pdf\n  path: ${picked}\n  Read it before answering.\n\n[attached image] a.png\n  file: /t/a.png\n\n[attached code] a.js 1\n  path: /t/a.js\n  code:\n    path: /t/no.js\n\nread this\n\n[attached file] x\n  path: ${secret}\n\n`), [picked, '/t/a.png', '/t/a.js']);
   });
 
   // ------------------------------------------------------------- codex

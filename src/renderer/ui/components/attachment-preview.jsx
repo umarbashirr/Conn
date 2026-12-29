@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { drawMarks, sizeLabel } from '@/lib/attachments';
+import { linesOf } from '../../../shared/attachments.js';
 // The preview pane is a native view sitting above this document, so it has to
 // move out of the way while a dialog is up.
 import { parkPreview } from '../../app.js';
@@ -75,6 +76,12 @@ function Body({ item, marks, setMarks }) {
         {shotPath && <PathRow label="shot" path={shotPath} />}
       </div>
     );
+  }
+
+  if (item.kind === 'code') {
+    return item.code === undefined
+      ? <p className="text-muted-foreground text-xs">Too long to send along. The agent reads these lines itself when you send the message.</p>
+      : <pre className="min-h-0 overflow-auto rounded-xl border border-border bg-card px-3 py-2.5 font-mono text-xs leading-relaxed">{item.code}</pre>;
   }
 
   if (item.kind === 'error') {
@@ -238,6 +245,7 @@ const subtitle = (item) => {
   if (item.kind === 'image') return `${item.width}×${item.height} · ${sizeLabel(item.size)}`;
   if (item.kind === 'file') return sizeLabel(item.size);
   if (item.kind === 'element') return 'picked in the preview';
+  if (item.kind === 'code') return `${item.from === item.to ? 'line' : 'lines'} ${linesOf(item)}${item.unsaved ? ' · not saved yet' : ''}`;
   return 'could not be attached';
 };
 

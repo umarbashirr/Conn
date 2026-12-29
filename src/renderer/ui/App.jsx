@@ -85,7 +85,7 @@ import { canvasState, onSelection, select, setBoard } from './shell/canvas-store
 import { nextSlot, selectionBrief } from './shell/canvas-schema.js';
 import { MENTIONS, mentionBlocks } from './lib/conn-mentions.js';
 import { mentionsIn } from './lib/tokens.js';
-import { imageHead, plainText } from '../../shared/attachments.js';
+import { codeBlock, imageHead, linesOf, plainText } from '../../shared/attachments.js';
 import { shortTitle } from '../../shared/chat-title';
 import { markUp } from '@/lib/attachments';
 import { withAnswers } from '../../shared/ask-answers.js';
@@ -198,6 +198,8 @@ function attachmentText(list, body, names, { provider, canvas }) {
         noteLine(a),
         '  Read it before answering.',
       ].filter(Boolean).join('\n'));
+    } else if (a.kind === 'code') {
+      lines.push(codeBlock(a, noteLine(a)));
     } else if (a.kind === 'frames') {
       lines.push(selectionBrief(a.frames, canvas));
     }
@@ -322,6 +324,10 @@ function TurnClock({ since, className }) {
     </span>
   );
 }
+
+// They read all they show from stores: one element, so nothing the chat does
+// draws them again.
+const QUIET_DIALOGS = <><PipelineDialog /><RoutineDialog /><KeptChat /><PipelinesDialog /><TrustDialog /><ScheduleDialog /></>;
 
 // The first launch on a new version, once. The version is recorded as seen
 // only when this is closed, so a launch that quits before anyone reads it asks
@@ -608,8 +614,24 @@ export default function App() {
         ...a,
         { id: `el${Date.now()}`, kind: 'element', hit, shotPath, note: hit.note || '' },
       ]);
+    // Lines picked in the editor (conn-ide). The same ones again are the same
+    // chip, with the code as it is now.
+    const addCode = (picked) => {
+      showChat();
+      setAttachments((list) => {
+        const next = [...list];
+        for (const code of picked) {
+          const id = `code:${code.path || code.name}:${linesOf(code)}`;
+          const at = next.findIndex((a) => a.id === id);
+          if (at < 0) next.push({ ...code, id, kind: 'code' });
+          else next[at] = { ...next[at], ...code };
+        }
+        return next;
+      });
+    };
     window.sendToAgent = (t, opts) => agent.send(t, [], opts);
     window.connChat = {
+      addCode,
       open: (chat) => { showChat(); return agent.open(chat); },
       // The spaces rail's Chats: back from whichever page is up.
       home: showChat,
@@ -645,10 +667,11 @@ export default function App() {
           .catch((e) => ({ error: e.message }));
       },
       settings: (at) => {
+        if (window.connIde?.settings) return window.connIde.settings(at);
         if (typeof at === 'string') return settingsModal.open(at);
         return settingsModal.get() === null ? settingsModal.open('appearance') : settingsModal.close();
       },
-      customize: (at) => marketplaceModal.open(typeof at === 'string' ? at : 'templates'),
+      customize: (at) => (window.connIde?.settings ? window.connIde.settings(at || 'apps') : marketplaceModal.open(typeof at === 'string' ? at : 'templates')),
       // Conn skills (phase 6): Marketplace › Skills at the Conn tab, the editor
       // on a new skill, or the oldest suggestion waiting for the person.
       skills: ({ create = false, review = false } = {}) => {
@@ -657,7 +680,7 @@ export default function App() {
       },
       // Usage, a modal over whatever is up, on one CLI's tab when a plan
       // meter in the rail asks for it.
-      usage: (id) => openUsage(typeof id === 'string' ? id : null),
+      usage: (id) => (window.connIde?.settings ? window.connIde.settings('usage') : openUsage(typeof id === 'string' ? id : null)),
       // What a pipeline run needs from the chats: start one off screen, send to
       // it, read it back.
       spawn: agent.spawn,
@@ -791,10 +814,6 @@ export default function App() {
   // own update is the card's (shell/UpdateCard.jsx).
   const AGENTS = ['claude', 'codex', 'cursor', 'grok', 'opencode', 'copilot'];
   useEffect(() => {
-    if (settings?.startup.checkUpdates) updates.check();
-  }, [settings?.startup.checkUpdates, updates.check]);
-
-  useEffect(() => {
     if (!settings?.startup.checkUpdates) return;
     const told = settings.notices || {};
 
@@ -926,15 +945,10 @@ export default function App() {
   const dialogs = useMemo(() => (
     <>
       <WhatsNewDialog release={whatsNew} onDismiss={dismissWhatsNew} />
-      <PipelineDialog />
-      <RoutineDialog />
-      <KeptChat />
+      {QUIET_DIALOGS}
       <UsageDialog providers={agent.providers} />
       <MarketplaceDialog catalog={catalog} provider={agent.provider} />
       <SettingsDialog settings={settings} set={set} reset={reset} agent={agent} updates={updates} />
-      <PipelinesDialog />
-      <TrustDialog />
-      <ScheduleDialog />
     </>
   ), [updates, whatsNew, dismissWhatsNew, agent, catalog, settings, set, reset]);
   const details = useMemo(() => (empty ? null : <SessionPanel agent={agent} dock top={14} />), [empty, agent]);

@@ -10,7 +10,6 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { cn } from '@/lib/utils';
 import { focusDialog } from '../shell/modal-store';
 import { keepRestricted, trustFolder, trustModal, useTrust } from '../shell/trust-store';
-import { settingsModal } from './settings-page';
 
 const nameOf = (dir) => String(dir).split(/[/\\]/).filter(Boolean).pop() || dir;
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -141,7 +140,7 @@ export function TrustDialog() {
         <Exactly groups={notice.exactly} />
         <p className="text-[12.5px] text-fg-3">
           You can change this any time:{' '}
-          <button type="button" className="cursor-pointer text-fg-2 underline underline-offset-2 hover:text-fg" onClick={() => { keepRestricted(); settingsModal.open('permissions'); }}>trusted folders</button>
+          <button type="button" className="cursor-pointer text-fg-2 underline underline-offset-2 hover:text-fg" onClick={() => { keepRestricted(); window.connChat?.settings('permissions'); }}>trusted folders</button>
           {' '}are in Settings.
         </p>
       </DialogContent>
