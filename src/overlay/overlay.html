@@ -13,6 +13,7 @@
     --strong: #ededed;
     --on-strong: #141415;
     --brand: #ff5a1f;
+    --on-brand: #fff;
     --float: 0 12px 32px rgb(0 0 0 / .45);
     --float-tight: 0 2px 6px rgb(0 0 0 / .28);
     color-scheme: dark;
@@ -88,7 +89,7 @@
   button:hover { color: var(--strong); }
   button[aria-pressed="true"] { cursor: default; }
   #give[aria-pressed="true"] { background: var(--strong); color: var(--on-strong); }
-  #take[aria-pressed="true"] { background: var(--brand); color: #fff; }
+  #take[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
   button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   svg { width: 14px; height: 14px; flex: none; }
   .nudge { animation: nudge 360ms ease-out; }

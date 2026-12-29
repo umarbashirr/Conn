@@ -1466,12 +1466,14 @@ export function Composer({
         <DropdownMenuItem onSelect={() => window.pickElement?.()}>
           <CrosshairIcon className="size-4 text-muted-foreground" />
           Point at an element
-          <span className="ml-auto font-mono text-muted-foreground text-xs">^⇧E</span>
+          <span className="ml-auto font-mono text-muted-foreground text-xs">{window.connIde?.chat ? '^⇧C' : '^⇧E'}</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => window.conn.browser.action('screenshot', { fullPage: true })}>
-          <CameraIcon className="size-4 text-muted-foreground" />
-          Screenshot the page
-        </DropdownMenuItem>
+        {!window.connIde?.chat && (
+          <DropdownMenuItem onSelect={() => window.conn.browser.action('screenshot', { fullPage: true })}>
+            <CameraIcon className="size-4 text-muted-foreground" />
+            Screenshot the page
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={agent.folderless} onSelect={() => window.connChat?.design()}>
           <PaletteIcon className="size-4 text-muted-foreground" />

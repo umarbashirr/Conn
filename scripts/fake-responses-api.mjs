@@ -11,7 +11,8 @@
    conn_thread_read the way a codex model in code mode does: one `exec` call
    whose JavaScript awaits tools.mcp__conn__conn_thread_read(<json>) and
    returns what it got. The next request carries that output back, and the
-   turn ends `codex read: <the tool's answer>`.
+   turn ends `codex read: <the tool's answer>`. `codex-call <name> <json>`
+   calls any other of Conn's tools the same way.
 
    Each POST's log line also has `seen`: the handoffs its input holds as
    injected items and whether one was pasted into the user turn (handoffsIn). */
@@ -84,11 +85,11 @@ const server = http.createServer((req, res) => {
     const outputs = input.filter((m) => m?.type === 'custom_tool_call_output' || m?.type === 'function_call_output');
     const lastUser = input.map((m, i) => (m?.role === 'user' ? i : -1)).filter((i) => i >= 0).at(-1) ?? -1;
     const answered = input.some((m, i) => i > lastUser && (m?.type === 'custom_tool_call_output' || m?.type === 'function_call_output'));
-    const ask = /^codex-read (\{.*\})$/.exec(said);
+    const ask = /^codex-(?:read|call (\w+)) (\{.*\})$/.exec(said);
     if (ask && !answered) {
       const id = `resp_${++n}`;
       const callId = `call_${n}`;
-      const js = `const r = await tools.mcp__conn__conn_thread_read(${ask[1]});\ntext(typeof r === 'string' ? r : (r && r.content ? r.content.map((c) => c.text || '').join('\\n') : JSON.stringify(r)));`;
+      const js = `const r = await tools.mcp__conn__${ask[1] || 'conn_thread_read'}(${ask[2]});\ntext(typeof r === 'string' ? r : (r && r.content ? r.content.map((c) => c.text || '').join('\\n') : JSON.stringify(r)));`;
       const item = { type: 'custom_tool_call', id: `ctc_${n}`, call_id: callId, name: 'exec', input: js, status: 'completed' };
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       const ev = (type, data) => res.write(`event: ${type}\ndata: ${J({ type, ...data })}\n\n`);

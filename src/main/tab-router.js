@@ -18,7 +18,7 @@
  * @typedef {{
  *   has(tab: string): boolean,
  *   ofChat(chat: string): string[],
- *   defaultTab(cwd: string, chat: string, by: string): string,
+ *   defaultTab(cwd: string, chat: string, by: string, tool: string): string,
  *   newTab(cwd: string, chat: string, opts: { activate: boolean, mate?: boolean, by: string }): string,
  *   mateTab?(chat: string): string | null,
  *   isMateTab?(tab: string): boolean,
@@ -61,7 +61,7 @@ function createTabRouter(panes) {
     if (actor.mate && !panes.ofChat(actor.chat).length) return pin(actor, panes.newTab(cwd, actor.chat, { activate: false, mate: true, by }));
     const tab = actor.background && tool === 'navigate'
       ? panes.newTab(cwd, actor.chat, { activate: false, by })
-      : panes.defaultTab(cwd, actor.chat, by);
+      : panes.defaultTab(cwd, actor.chat, by, tool);
     return pageChange ? pin(actor, tab) : tab;
   }
 

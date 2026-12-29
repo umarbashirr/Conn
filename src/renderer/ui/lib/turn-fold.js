@@ -13,6 +13,7 @@
 
    No JSX, so plain node checks the same rules the transcript is drawn by:
    scripts/turn-fold-check.mjs. */
+import { withoutAppDirectives } from '../../../shared/assistant-output.js';
 import { bucketOf, toolLabel, toolSummary, toolTitle } from './tools.js';
 import { browserSentence } from './browser-steps.js';
 import { teamTool } from '../../../shared/team-message.js';
@@ -193,7 +194,7 @@ export function lastReplyAt(items) {
 
 // Markdown down to the words, enough for a one-line preview.
 export function plain(text) {
-  return String(text || '')
+  return String(withoutAppDirectives(text) || '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')

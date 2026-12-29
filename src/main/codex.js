@@ -301,7 +301,7 @@ class CodexSession extends EventEmitter {
       ...(this.model ? { model: this.model } : {}),
     };
     const res = resume
-      ? await rpc.request('thread/resume', { ...params, threadId: resume })
+      ? await rpc.request('thread/resume', { ...params, threadId: resume, excludeTurns: true }) // Conn reads the chat itself
       : await rpc.request('thread/start', params);
 
     this.applied = { sandbox, approvalPolicy };

@@ -14,4 +14,14 @@ function isInternalAnswerArtifact(text) {
   return references.length >= 2 && references.every((reference) => FILE_REFERENCE.test(reference));
 }
 
-module.exports = { isInternalAnswerArtifact };
+// Codex ends a turn in a browser with a line for its own app, such as
+// ::browser-complete{title="…"}. It says nothing to a reader. While it is still
+// being typed it has no closing brace yet.
+const APP_DIRECTIVE = /^[ \t]*::browser-complete\{[^\n]*(?:\n|$)/gm;
+
+function withoutAppDirectives(text) {
+  if (typeof text !== 'string' || !text.includes('::browser-complete{')) return text;
+  return text.replace(APP_DIRECTIVE, '').trimEnd();
+}
+
+module.exports = { isInternalAnswerArtifact, withoutAppDirectives };

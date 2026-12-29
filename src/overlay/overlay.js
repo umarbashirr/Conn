@@ -19,11 +19,11 @@ const human = () => document.body.dataset.mode === 'human';
 take.addEventListener('click', () => { if (!human()) window.connOverlay.take(); });
 give.addEventListener('click', () => { if (human()) window.connOverlay.handBack(); });
 
-window.connOverlay.onState(({ caption, mode, theme, brand }) => {
+window.connOverlay.onState(({ caption, mode, theme, brand, colors }) => {
   const root = document.documentElement;
   root.dataset.theme = theme === 'light' ? 'light' : 'dark';
-  if (brand) root.style.setProperty('--brand', brand);
-  else root.style.removeProperty('--brand');
+  root.style.cssText = '';
+  for (const [name, color] of Object.entries({ '--brand': brand, ...colors })) if (color) root.style.setProperty(name, color);
   const yours = mode === 'human';
   document.body.dataset.mode = yours ? 'human' : 'agent';
   // Yours, the filled Take control says it, and the pill stays narrow.

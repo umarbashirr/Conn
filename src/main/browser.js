@@ -125,6 +125,7 @@ function askPage(frame, { method, args, seed, prefix }) {
   });
 }
 
+const PAGE_GONE = 'the page crashed';
 const RING = 300;
 // In-flight requests only. A page that polls (an HMR socket, a dashboard) would
 // otherwise leave one entry here per request for as long as the window is open.
@@ -178,8 +179,13 @@ const KEY_ALIASES = {
 };
 
 class BrowserPane extends EventEmitter {
-  constructor(win, homeUrl, { project, searchEngine, cookieMode, inUse } = {}) {
+  /* `editorTab` is a tab of the editor's own browser, for a chat beside the
+     code (conn-ide's connTabs.ts). The page and its place on screen are the
+     editor's, which the person uses like any other tab there. What is here
+     only drives it: it makes no page, gives none back and moves none. */
+  constructor(win, homeUrl, { project, searchEngine, cookieMode, inUse, editorTab } = {}) {
     super();
+    this.editorTab = editorTab || null;
     this.win = win;
     this.searchEngine = searchEngine || (() => undefined);
     this.inUse = inUse || (() => false); // whether an agent mid-turn is on this tab
@@ -230,7 +236,7 @@ class BrowserPane extends EventEmitter {
       // A hidden view draws again when it is shown, even for the length of one
       // call, which is too short to reach the screen. One in the box already
       // draws, and hiding it to nudge it stops the frames.
-      nudge: () => { if (!this.visible) { this.view.setVisible(true); this.view.setVisible(false); } },
+      nudge: () => { if (!this.visible && !this.editorTab) { this.view.setVisible(true); this.view.setVisible(false); } },
       ended: (result) => this.emit('recorded', result),
       changed: () => { this.#touch(); if (!this.wc.isDestroyed()) { this.#retune(); this.emit('state', this.state()); } },
     });
@@ -251,6 +257,23 @@ class BrowserPane extends EventEmitter {
      comes back. Everything a page needs from Conn is set up here, so the two
      cannot drift apart. */
   #makeView() {
+    if (this.editorTab) {
+      this.view = this.editorTab;
+      this.wc = this.view.webContents;
+      const placed = () => {
+        this.win = this.editorTab.window;
+        this.setBounds(this.editorTab.getBounds());
+        this.setVisible(this.editorTab.visible);
+        this.emit('placed');
+      };
+      placed();
+      this.editorTab.onPlaced(placed);
+      this.wc.once('destroyed', () => this.emit('gone'));
+      this.#wireEvents();
+      this.#attachDebugger();
+      this.#retune();
+      return;
+    }
     this.view = new WebContentsView({
       webPreferences: { ...PANE_PREFS, partition: this.partition, ...(this.keptStore && { additionalArguments: ['--conn-kept-store'] }) },
     });
@@ -299,7 +322,7 @@ class BrowserPane extends EventEmitter {
        (byPerson) keeps that focus, as in any browser; any other load hands
        the keyboard back to whatever had it. */
     wc.on('did-start-navigation', (_e, _url, inPlace, isMainFrame) => {
-      if (!isMainFrame || inPlace) return;
+      if (!isMainFrame || inPlace || this.editorTab) return;
       const person = this.byPerson;
       this.byPerson = false;
       this.focusGuard = person || wc.isFocused() ? null : { prior: webContents.getFocusedWebContents() };
@@ -355,6 +378,15 @@ class BrowserPane extends EventEmitter {
     wc.on('console-message', ({ level, message, lineNumber, sourceId }) => {
       this.emit('console', this.#log(this.console, { level: String(level), message, source: `${sourceId}:${lineNumber}` }));
     });
+    // The editor asks about certificates, windows and downloads in its tabs.
+    if (this.editorTab) {
+      wc.ipc.on('conn:gesture', () => this.#pressed());
+      const saving = (_e, item, from) => { if (from === wc) { this.downloadStarted({ url: item.getURL(), file: item.getSavePath() || item.getFilename() }); item.once('done', () => this.downloadEnded()); } };
+      const { session } = wc;
+      session.on('will-download', saving);
+      wc.once('destroyed', () => session.off('will-download', saving));
+      return;
+    }
     // Refused unless it is a loopback https the person let through.
     wc.on('certificate-error', (e, url, error, _cert, callback) => {
       if (paneSession.certificateAllowed(wc.session, url)) {
@@ -431,7 +463,8 @@ class BrowserPane extends EventEmitter {
 
   async #attachDebugger() {
     try {
-      this.wc.debugger.attach('1.3');
+      if (this.editorTab) this.editorTab.attachDebugger();
+      else this.wc.debugger.attach('1.3');
       this.debuggerAttached = true;
       await this.wc.debugger.sendCommand('Network.enable');
       if (this.viewport) await this.#emulate();
@@ -519,13 +552,24 @@ class BrowserPane extends EventEmitter {
     if (!wc.getURL() || wc.isLoadingMainFrame()) await new Promise((r) => wc.once('did-stop-loading', r));
   }
 
+  /* A page whose process is gone answers nothing, and says nothing of it
+     either, so whoever asked it would wait for ever. */
+  #orGone(asked) {
+    const { wc } = this;
+    let gone;
+    return Promise.race([asked, new Promise((_r, reject) => {
+      gone = () => reject(new Error(PAGE_GONE));
+      if (wc.isCrashed()) gone();
+      else wc.once('render-process-gone', gone);
+    })]).finally(() => wc.off('render-process-gone', gone));
+  }
+
   // The helper starts on its first call in a document, numbering its refs on
   // from refBase, and watches the page for settle() from then.
   #inject() { return this.#js('refs').catch(() => {}); } // the page may be gone
 
   async #js(method, ...args) {
-    await this.#loaded();
-    const r = await askPage(this.wc.mainFrame, { method, args, seed: this.refBase, prefix: '' });
+    const r = await this.#orGone(this.#loaded().then(() => askPage(this.wc.mainFrame, { method, args, seed: this.refBase, prefix: '' })));
     if (r.c > this.refBase) this.refBase = r.c;
     if (r.e) throw new Error(r.e);
     return r.v;
@@ -680,7 +724,7 @@ class BrowserPane extends EventEmitter {
       x: Math.round(b.x), y: Math.round(b.y),
       width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)),
     };
-    if (this.borrowed || this.discarded) return;
+    if (this.borrowed || this.discarded || this.editorTab) return;
     this.view.setBounds(this.box);
     this.cover?.setBounds(this.box);
     if (this.viewport) this.#emulate().catch(() => {});
@@ -692,7 +736,7 @@ class BrowserPane extends EventEmitter {
      the view changing size makes a new one, and the page, whose own size is
      the emulated one, never hears of it. */
   #refit() {
-    if (!this.viewport || !this.visible || this.borrowed || this.discarded) return;
+    if (!this.viewport || !this.visible || this.borrowed || this.discarded || this.editorTab) return;
     this.view.setBounds({ ...this.box, width: Math.max(0, this.box.width - 1) });
     this.view.setBounds(this.box);
   }
@@ -722,7 +766,7 @@ class BrowserPane extends EventEmitter {
     const moved = v !== this.visible;
     this.visible = v;
     if (v && this.discarded) this.revive().catch(() => {});
-    if (!this.borrowed && !this.discarded) this.view.setVisible(v);
+    if (!this.borrowed && !this.discarded && !this.editorTab) this.view.setVisible(v);
     this.cover?.setVisible(v);
     if (v) this.#refit();
     this.#retune();
@@ -739,6 +783,8 @@ class BrowserPane extends EventEmitter {
      last call ends rather than dropping between two steps of one task. */
   hold() {
     this.holds += 1;
+    // The editor lets go of it when its own tools are closed.
+    if (this.editorTab && !this.debuggerAttached) this.#attachDebugger();
     this.#retune();
     this.#touch();
   }
@@ -820,7 +866,7 @@ class BrowserPane extends EventEmitter {
   // Anything in doubt keeps the page: a page let go by mistake loses its
   // form and its live state, and one kept costs a process.
   #discardable() {
-    if (this.disposed || this.discarded || this.reviving || this.wc.isDestroyed()) return false;
+    if (this.editorTab || this.disposed || this.discarded || this.reviving || this.wc.isDestroyed()) return false;
     if (this.visible || this.borrowed || this.holds > 0 || this.heldUntil > Date.now()) return false;
     if (this.occupied || this.posted || this.inUse()) return false;
     try {
@@ -873,7 +919,7 @@ class BrowserPane extends EventEmitter {
      new one, at the url it was on, the way a discarded tab comes back. */
   rehome(mode) {
     const partition = partitionFor(this.project, mode);
-    if (partition === this.partition || this.disposed) return Promise.resolve();
+    if (partition === this.partition || this.disposed || this.editorTab) return Promise.resolve();
     if (this.discarded) { this.partition = partition; this.keptStore = null; return Promise.resolve(); }
     const busy = this.reviving || Promise.resolve();
     return busy.then(() => {
@@ -917,6 +963,7 @@ class BrowserPane extends EventEmitter {
     clearTimeout(this.retuneTimer);
     clearTimeout(this.pushTimer);
     this.pushTimer = null;
+    if (this.editorTab) { this.editorTab.close(); return; }
     try { if (this.debuggerAttached) this.wc.debugger.detach(); } catch {}
     this.debuggerAttached = false;
     try { this.win.contentView.removeChildView(this.view); } catch {}
@@ -973,7 +1020,7 @@ class BrowserPane extends EventEmitter {
      stands in front of it until it is drawn right again. Only a web view is
      ever drawn above another one, so the picture is a page of its own. */
   async #covered(fn) {
-    const picture = this.visible && this.viewport && !this.cover ? await this.#picture() : null;
+    const picture = this.visible && this.viewport && !this.cover && !this.editorTab ? await this.#picture() : null;
     if (!picture) return fn();
     const parent = this.win.contentView;
     const cover = new WebContentsView({
@@ -1058,7 +1105,21 @@ class BrowserPane extends EventEmitter {
      answers once the page can be used rather than once its last picture is
      in. Neither applies to a page this machine or network serves: that is the
      person's own app, which the agent knows, and whose load is short. */
-  async navigate(url, { timeout = 30000, outline = 0, reader = null } = {}) {
+  // Once more when the page's process dies on the way, which is seldom the page's doing.
+  async navigate(url, opts) {
+    for (const last of [false, true]) {
+      const { wc } = this;
+      let gone;
+      const crashed = new Promise((resolve) => wc.once('render-process-gone', gone = () => resolve(PAGE_GONE)));
+      const out = await Promise.race([this.#load(url, opts), crashed]).finally(() => wc.off('render-process-gone', gone));
+      if (out !== PAGE_GONE) return out;
+      if (last) break;
+    }
+    this.emit('state', { ...this.state(), error: PAGE_GONE, failedUrl: String(url) });
+    return { ...this.state(), requested: String(url), error: PAGE_GONE };
+  }
+
+  async #load(url, { timeout = 30000, outline = 0, reader = null } = {}) {
     let target;
     try {
       target = normalizeUrl(url, { engine: this.searchEngine() });
@@ -1489,7 +1550,8 @@ class BrowserPane extends EventEmitter {
 
   async pick() {
     this.wc.focus(); // the human is about to move the mouse over the pane
-    return this.#js('pick');
+    this.picking = true;
+    try { return await this.#js('pick'); } finally { this.picking = false; }
   }
 
   async cancelPick() {
@@ -1497,13 +1559,13 @@ class BrowserPane extends EventEmitter {
   }
 
   async evaluate(code) {
-    await this.#loaded();
+    await this.#orGone(this.#loaded());
     // The vault may have filled the page while this waited.
     const why = this.guard.refuses('evaluate');
     if (why) throw new Error(why);
     this.scripted = this.docs;
     for (const w of this.popups) this.scriptedPopups.add(w);
-    const value = await this.wc.executeJavaScript(wrapEvaluate(code), true);
+    const value = await this.#orGone(this.wc.executeJavaScript(wrapEvaluate(code), true));
     return value === undefined ? null : value;
   }
 
@@ -1550,8 +1612,12 @@ class BrowserPane extends EventEmitter {
     const { width, height } = this.viewport || this.box;
     this.borrowed = true;
     const { width: right, height: bottom } = this.win.getContentBounds();
-    this.view.setBounds({ ...this.box, x: right - 1, y: bottom - 1 });
-    this.view.setVisible(true);
+    const corner = { ...this.box, x: right - 1, y: bottom - 1 };
+    if (this.editorTab) this.editorTab.borrow(corner);
+    else {
+      this.view.setBounds(corner);
+      this.view.setVisible(true);
+    }
     try {
       await this.wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height,
         deviceScaleFactor: this.emulation?.deviceScaleFactor || 0, mobile: !!this.emulation?.mobile });
@@ -1559,8 +1625,11 @@ class BrowserPane extends EventEmitter {
     } finally {
       await this.#ownSize();
       this.borrowed = false;
-      this.view.setBounds(this.box);
-      this.view.setVisible(this.visible);
+      if (this.editorTab) this.editorTab.putBack();
+      else {
+        this.view.setBounds(this.box);
+        this.view.setVisible(this.visible);
+      }
     }
   }
 
@@ -1708,6 +1777,11 @@ class BrowserPane extends EventEmitter {
      comes out cropped and a phone size leaves a gutter. */
   async #emulate() {
     const { width, height } = this.viewport;
+    // The editor draws the frame, and scales the page to it.
+    if (this.editorTab) {
+      const { deviceScaleFactor, mobile, userAgent } = this.emulation || {};
+      return this.editorTab.emulate({ width, height, mobile: !!mobile, ...(deviceScaleFactor && { deviceScaleFactor }), ...(userAgent && { userAgent }) });
+    }
     const scale = this.#scale();
     await this.wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
       width, height, deviceScaleFactor: this.emulation?.deviceScaleFactor || 0, mobile: !!this.emulation?.mobile, scale,
@@ -1732,7 +1806,7 @@ class BrowserPane extends EventEmitter {
     try {
       await this.#emulate();
       await this.#applyEmulation();
-      this.wc.setUserAgent(next.userAgent || app.userAgentFallback);
+      if (!this.editorTab) this.wc.setUserAgent(next.userAgent || app.userAgentFallback);
     } catch (error) {
       this.emulation = previous;
       this.viewport = previousViewport;
@@ -1751,10 +1825,11 @@ class BrowserPane extends EventEmitter {
     this.viewport = null;
     this.emulation = null;
     this.emulationResetPending = true;
-    this.wc.setUserAgent(app.userAgentFallback);
+    if (this.editorTab) await this.editorTab.emulate(undefined);
+    else this.wc.setUserAgent(app.userAgentFallback);
     this.emit('state', this.state());
     if (!this.debuggerAttached) return { ok: true };
-    await this.wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
+    if (!this.editorTab) await this.wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
     await this.#applyEmulation();
     return { ok: true };
   }

@@ -77,6 +77,8 @@ function codexNotice(method, params = {}) {
   const said = String(params.message || params.summary || '').trim();
   // A machine where bubblewrap can never work hears this at every start.
   if (!said || /bubblewrap|user namespaces/i.test(said)) return null;
+  // How Conn asks codex for a chat, which is nothing for the person to act on.
+  if (/thread\/(?:turns|items)\/list|excludeTurns/.test(said)) return null;
   // The question tool is on because Conn turned it on. Any other feature named
   // here is the person's own doing, so that warning still shows.
   if (/^Under-development features enabled: default_mode_request_user_input\./.test(said)) return null;

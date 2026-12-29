@@ -89,7 +89,7 @@ import { codeBlock, imageHead, linesOf, plainText } from '../../shared/attachmen
 import { shortTitle } from '../../shared/chat-title';
 import { markUp } from '@/lib/attachments';
 import { withAnswers } from '../../shared/ask-answers.js';
-import { isInternalAnswerArtifact } from '../../shared/assistant-output.js';
+import { isInternalAnswerArtifact, withoutAppDirectives } from '../../shared/assistant-output.js';
 import { splitInstructions, takesInstructions } from '../../shared/teammate.js';
 import { activityLine, blockedIn, daySeparators, deniedIn, doingNow, failedIn, turnFolds } from '@/lib/turn-fold';
 import { cn } from '@/lib/utils';
@@ -529,7 +529,7 @@ export default function App() {
       !it.parent && it.kind === 'assistant' && it.text && !it.streaming && !isInternalAnswerArtifact(it.text));
     if (!reply) return toast('Nothing to copy yet', 'The assistant has not replied.');
     try {
-      await navigator.clipboard.writeText(reply.text);
+      await navigator.clipboard.writeText(withoutAppDirectives(reply.text));
     } catch (e) {
       return toast('Could not copy the reply', e.message);
     }
@@ -546,6 +546,8 @@ export default function App() {
   const activeChat = agent.chats.find((c) => c.key === key);
   const storageKey = activeChat ? ownedStorageKey(agent.chats, activeChat) : null;
   const draft = drafts[key] || restoredDraft(storageKey);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const text = draft.text;
   const attachments = draft.attachments;
   useEffect(() => writeDraft(storageKey, text), [storageKey, text]);
@@ -658,6 +660,24 @@ export default function App() {
         if (chat.key) setDrafts(({ [chat.key]: _gone, ...rest }) => rest);
         if (!res?.error) dropDraft(stored);
         return res;
+      },
+      /* The editor (conn-ide) has the chats in tabs. Closing one puts the chat
+         away: its agent stops, and it is in the history like any other. */
+      close: (key) => {
+        const chat = chatsRef.current.find((c) => c.key === key);
+        if (!chat) return undefined;
+        if (!chat.session) dropDraft(storageKeyOfRow(chatsRef.current, chat));
+        setDrafts(({ [key]: _gone, ...rest }) => rest);
+        return agent.removeChat({ key });
+      },
+      // Opened from there, it takes the place of a new chat nobody has used.
+      openTab: async (chat) => {
+        const at = chatsRef.current.find((c) => c.key === activeKeyRef.current);
+        const spare = at && !at.session && !at.items.length && !draftRef.current.text.trim() && !draftRef.current.attachments.length;
+        showChat();
+        const opened = await agent.open(chat);
+        if (spare && opened && opened !== at.key) window.connChat?.close(at.key);
+        return opened;
       },
       rename: (chat, title) => {
         if (chat?.key) return agent.renameChat(chat.key, title);
@@ -1429,9 +1449,10 @@ const sameMessage = (a, b) => a.item === b.item && a.who === b.who
 
 const BotMessage = memo(function BotMessage({ item, steps, who }) {
   const [hot, bind] = useMountOnHover();
-  if (isInternalAnswerArtifact(item.text)) return null;
+  const text = withoutAppDirectives(item.text);
+  if (isInternalAnswerArtifact(text) || (item.text && !text)) return null;
   const did = (steps || []).some((it) => it.kind === 'tool' || it.kind === 'agent' || it.kind === 'reasoning' || it.kind === 'perm');
-  const bubble = !WIDE_MARKDOWN.test(item.text || '');
+  const bubble = !WIDE_MARKDOWN.test(text || '');
   return (
     <div data-bot-message={item.id} className="conn-pop-bot relative flex flex-col gap-1" {...bind}>
       {who && <TurnHead who={who} at={item.at} />}
@@ -1439,7 +1460,7 @@ const BotMessage = memo(function BotMessage({ item, steps, who }) {
         <MessageContent
           data-bot-bubble={bubble || undefined}
           className={cn('text-[15px] leading-prose', bubble ? 'conn-bot-bubble max-w-[85%] rounded-[22px] px-[12px] py-[8px]' : 'w-full max-w-full')}>
-          <MessageResponse>{item.text}</MessageResponse>
+          <MessageResponse>{text}</MessageResponse>
         </MessageContent>
       </Message>
       {/* Held open at its height, so the next message never jumps when the
@@ -1447,7 +1468,7 @@ const BotMessage = memo(function BotMessage({ item, steps, who }) {
       <div className="-ml-2 flex h-6 items-center gap-0.5">
         {hot && (
           <span className="flex items-center gap-0.5 animate-in fade-in-0 duration-(--dur-fast)">
-            <CopyButton text={item.text} label="Copy" />
+            <CopyButton text={text} label="Copy" />
             {did && (
               <Button
                 variant="ghost"
@@ -2560,8 +2581,8 @@ function TurnErrorRow({ item, agent }) {
 
 function AssistantRow({ item }) {
   const [hot, bind] = useMountOnHover();
-  const text = useLiveText(item);
-  if (isInternalAnswerArtifact(text)) return null;
+  const text = withoutAppDirectives(useLiveText(item));
+  if (isInternalAnswerArtifact(text) || (item.text && !text)) return null;
   return (
     <Message from="assistant" aria-busy={item.streaming || undefined} className="conn-pop-bot relative w-full max-w-full" {...bind}>
       {/* No bubble: a long answer with code in it reads better at the full
@@ -2578,7 +2599,7 @@ function AssistantRow({ item }) {
       </MessageContent>
       {hot && !item.streaming && item.text && (
         <span className="absolute -top-1 right-0 rounded-md bg-sheet animate-in fade-in-0">
-          <CopyButton text={item.text} label="Copy" />
+          <CopyButton text={withoutAppDirectives(item.text)} label="Copy" />
         </span>
       )}
     </Message>

@@ -554,7 +554,9 @@ window.connRail = {
   // The whole set of open chats, sent by the chat pane whenever it changes. It
   // owns which chats exist, which folder each belongs to, which one is on
   // screen and which are mid-turn; this only draws them next to what is on disk.
-  sync: ({ chats, active, activeProject } = {}) => {
+  sync: (now = {}) => {
+    const { chats, active, activeProject } = now;
+    window.connRail.last = now; // for the editor's tabs (conn-ide), which come later
     state.live = chats || [];
     state.activeKey = active || null;
     state.activeProject = activeProject || null;

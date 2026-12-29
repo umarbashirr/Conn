@@ -21,10 +21,13 @@ export function ChatLink({ href, children, className, node: _node, ...rest }) {
         {children}
       </a>
       {href && (
-        <CopyButton
-          text={href}
-          label="Copy link"
-          className="ml-0.5 size-5 align-text-bottom opacity-0 group-hover/link:opacity-100 focus-visible:opacity-100 data-[copied]:opacity-100" />
+        // Over what comes after, or every link would have a gap behind it.
+        <span className="relative inline-block h-5 w-0 align-text-bottom">
+          <CopyButton
+            text={href}
+            label="Copy link"
+            className="pointer-events-none absolute top-0 left-0 z-10 size-5 bg-popover opacity-0 focus-visible:opacity-100 group-hover/link:pointer-events-auto group-hover/link:opacity-100 data-[copied]:opacity-100" />
+        </span>
       )}
     </span>
   );

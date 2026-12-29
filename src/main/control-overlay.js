@@ -11,7 +11,8 @@ const { WebContentsView, webContents } = require('electron');
 const DIR = path.join(__dirname, '..', 'overlay');
 
 class ControlOverlay {
-  constructor() {
+  constructor({ overEditor = false } = {}) {
+    this.overEditor = overEditor;
     this.view = null;
     this.host = null;
     this.tab = null;
@@ -33,7 +34,9 @@ class ControlOverlay {
     // no use for it, so whatever the person was typing in gets it back.
     let prior = webContents.getFocusedWebContents();
     wc.on('focus', () => {
-      const to = prior;
+      // An editor's window has the shortcuts for all that is in it, so there
+      // the keyboard is never this one's.
+      const to = prior || (this.overEditor && this.host?.webContents);
       if (to) setTimeout(() => { if (!to.isDestroyed() && !wc.isDestroyed() && wc.isFocused()) to.focus(); }, 0);
     });
     wc.on('did-finish-load', () => {
@@ -52,8 +55,10 @@ class ControlOverlay {
   }
 
   // The app's resolved theme and brand colour, so the pill matches the window.
+  // An editor's theme has colours of its own for it, by their names in
+  // overlay.html.
   setLook(look) {
-    if (look.theme === this.look.theme && look.brand === this.look.brand) return;
+    if (JSON.stringify(look) === JSON.stringify(this.look)) return;
     this.look = look;
     this.#tell();
   }
@@ -102,7 +107,7 @@ class ControlOverlay {
   dispose() {
     if (!this.view) return;
     try { this.host?.contentView.removeChildView(this.view); } catch { /* window already gone */ }
-    if (!this.view.webContents.isDestroyed()) this.view.webContents.close();
+    if (this.view.webContents?.isDestroyed() === false) this.view.webContents.close();
     this.view = null;
     this.host = null;
     this.tab = null;
