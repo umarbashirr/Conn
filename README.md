@@ -1,21 +1,29 @@
 # Conn
 
-**A team of AI agents that works on your machine.**
+**The code editor for the AI subscription you already have.**
 
-Conn turns the agent CLIs you already use into teammates: agents with a name, a role and a memory, that work in your folders, run routines on a schedule, message each other, and use a browser you can watch and take over. Everything runs on your own computer. Conn is also the workbench it started as: your coding agent next to your shell and a live browser, in one window.
+Conn is a full code editor, built on VS Code, with your agents beside the code. It is also an agent window, where they work on their own next to a terminal and a live browser. `Ctrl+E` goes from one to the other.
+
+Conn turns the agent CLIs you already use into teammates: agents with a name, a role and a memory, that work in your folders, run routines on a schedule, message each other, and use a browser you can watch and take over. Everything runs on your own computer.
 
 [![Release](https://img.shields.io/github/v/release/umarbashirr/Conn?filter=v*&label=release)](https://github.com/umarbashirr/Conn/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)](#install)
 [![Stars](https://img.shields.io/github/stars/umarbashirr/Conn?style=social)](https://github.com/umarbashirr/Conn/stargazers)
 
-![The agent applies a coupon on a cart page, then checks the new total in Conn's browser](docs/media/demo.gif)
+![Conn's editor: a file open, with an agent's change marked in it, and the chat on the right](docs/media/editor.webp)
 
 ## Bring the agent you already use
 
 Conn runs the agent CLI you already have, with its own login. No API key and no new plan. If `claude --version` works in your terminal, it works in Conn.
 
 **Claude Code** · **Codex** · **Cursor** · **Grok** · **OpenCode** · **GitHub Copilot**
+
+## The editor
+
+- **The chat is beside your files.** Select code and press `Ctrl+L` to talk about those lines, or `Ctrl+K` to have them rewritten in place.
+- **Keep or undo.** What an agent changes is marked in the file, and you settle each change or all of them at once.
+- **It is VS Code underneath.** Files, search, git, debugging, themes and the keys you know are where you expect them. Extensions come from Open VSX.
 
 ## Teammates
 
@@ -26,7 +34,9 @@ Conn runs the agent CLI you already have, with its own login. No API key and no 
 - **Sign-ins they never see.** When a teammate needs a login, a card or a code, a card in the chat asks you for it. It goes into Conn's encrypted Vault, and Conn fills the page.
 - **Apps.** Connect GitHub and Gmail from the Marketplace, with secrets kept in Conn's Vault, and choose which teammates may use them.
 
-## The workbench
+## The agent window
+
+![The agent applies a coupon on a cart page, then checks the new total in Conn's browser](docs/media/demo.gif)
 
 - **A browser the agent can drive.** It loads your app, reads the page, clicks, fills forms, waits, reads the console and network, and takes screenshots it can actually see. Several steps go in one call, which keeps usage close to the agent on its own.
 - **Point instead of describe.** Press `Ctrl+Shift+E`, click any element, and it lands in your message with its selector, size and a screenshot.

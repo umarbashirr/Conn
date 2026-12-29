@@ -13,6 +13,12 @@
 #   - with a tag: builds that tag and publishes it, for a release whose first
 #     run failed.
 #
+# The app is Conn inside its editor, a fork of VS Code in a repo of its own.
+# .github/editor-commit names the commit of github.com/umarbashirr/conn-ide a
+# release is built from, so a tag here says what is in it. Each installer is then
+# put on a clean machine over the release before it, and used, before anything
+# is published.
+#
 # The phone app has its own workflow, android-release.yml.
 
 name: Release
@@ -46,47 +52,53 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          # 22.04 rather than latest, so the AppImage and the rebuilt node-pty
+          # 22.04 rather than latest, so the AppImage and the native modules
           # run on older glibc too.
           - name: Linux
             os: ubuntu-22.04
-            build: npx electron-builder --linux AppImage deb --publish never
+            editor: vscode-linux-x64-min
             files: |
-              dist/conn-*.AppImage
-              dist/conn-*.deb
-          # A real Windows runner. The wine cross-build (dist:win:docker) dies
-          # on GitHub's Linux runners with "wine: socket : Function not
-          # implemented". npmRebuild is off for the same reason as in
-          # scripts/build-win.sh: node-pty ships a win32-x64 N-API prebuild.
+              conn-ide/.build/conn-app/installers/conn-*.AppImage
+              conn-ide/.build/conn-app/installers/conn-*.deb
           - name: Windows
-            os: windows-latest
-            build: npx electron-builder --win nsis --publish never -c.npmRebuild=false
+            os: windows-2022
+            editor: vscode-win32-x64-min
             files: |
-              dist/conn-*-x64.exe
-              dist/conn-setup.exe
+              conn-ide/.build/conn-app/installers/conn-*-x64.exe
+              conn-ide/.build/conn-app/installers/conn-setup.exe
           # Not signed or notarized: no Apple certificate is configured.
           - name: macOS
             os: macos-latest
-            build: npx electron-builder --mac dmg --publish never
-            files: dist/conn-*.dmg
+            editor: vscode-darwin-arm64-min
+            files: conn-ide/.build/conn-app/installers/conn-*.dmg
+    env:
+      # What Conn leaves out of VS Code, as in conn/dev-env.sh there.
+      VSCODE_SKIP_BUILTIN_EXTENSIONS: GitHub.copilot-chat,vscode.vscode-api-tests,vscode.vscode-colorize-tests,vscode.vscode-colorize-perf-tests,vscode.vscode-test-resolver
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      GYP_DEFINES: kerberos_use_rtld=false
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Long paths
+        if: matrix.name == 'Windows'
+        run: git config --global core.longpaths true
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.RELEASE_TAG || github.sha }}
+          path: conn
           persist-credentials: false
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: npm
 
       - name: The tag matches package.json
         if: env.RELEASE_TAG != ''
-        shell: bash
+        working-directory: conn
         run: |
           version=$(node -p "require('./package.json').version")
           if [ "v$version" != "$RELEASE_TAG" ]; then
@@ -94,30 +106,93 @@ jobs:
             exit 1
           fi
 
-      - name: Install
+      - name: Which editor
+        id: editor
+        run: echo "commit=$(tr -d '[:space:]' < conn/.github/editor-commit)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: umarbashirr/conn-ide
+          ref: ${{ steps.editor.outputs.commit }}
+          path: conn-ide
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: conn/package-lock.json
+
+      - name: Install Conn
+        working-directory: conn
+        # Its installer-maker needs no Electron, but its own packager does.
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: ''
         run: npm ci
 
       - name: Build the renderer
+        working-directory: conn
         run: npm run build:renderer
 
-      - name: Build the installer
-        # bash on every runner: PowerShell splits -c.npmRebuild=false in two.
-        shell: bash
-        run: ${{ matrix.build }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: conn-ide/.nvmrc
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: conn-ide/package.json
+
+      - name: Headers for the editor's native modules
+        if: matrix.name == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev
+
+      - name: setuptools for node-gyp
+        if: matrix.name == 'macOS'
+        run: python3 -m pip install --break-system-packages setuptools
+
+      # signtool is on the machine and not on the PATH.
+      - name: Windows SDK
+        if: matrix.name == 'Windows'
+        run: |
+          tool=$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/signtool.exe | sort -V | tail -1)
+          cygpath -w "$(dirname "$tool")" >> "$GITHUB_PATH"
+
+      - name: Install the editor's dependencies
+        working-directory: conn-ide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3; do
+            pnpm install --frozen-lockfile && exit 0
+            echo "failed, trying again"; sleep 5
+          done
+          exit 1
+
+      - name: Build the editor
+        working-directory: conn-ide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm run gulp ${{ matrix.editor }}
+
+      - name: Put Conn in, and make the installers
+        working-directory: conn-ide
+        run: node conn/package.mjs
 
       # The small window people download first. It fetches the installer above.
       - name: Build the installer window
         if: matrix.name == 'Windows'
-        shell: bash
-        run: bash scripts/build-setup.sh
+        working-directory: conn
+        run: bash scripts/build-setup.sh ../conn-ide/.build/conn-app/installers
 
       # A Windows installer without these starts and then has no terminal,
       # no image handling or no local search, so stop before it is published.
       - name: The Windows build carries its native modules
         if: matrix.name == 'Windows'
-        shell: bash
         run: |
-          cd dist/win-unpacked/resources/app.asar.unpacked/node_modules
+          cd conn-ide/.build/conn-app/app/resources/conn/app.asar.unpacked/node_modules
           missing=0
           for f in \
             node-pty/prebuilds/win32-x64/pty.node \
@@ -134,13 +209,112 @@ jobs:
         with:
           name: installer-${{ matrix.name }}
           path: ${{ matrix.files }}
+          # They are under .build.
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
 
+  # Over the release before it, on a machine that never had Conn: what a person
+  # who updates gets.
+  check:
+    name: Use it on ${{ matrix.name }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-24.04, before: '*.deb' }
+          - { name: Windows, os: windows-latest, before: 'conn-*-x64.exe' }
+          - { name: macOS, os: macos-latest, before: '*.dmg' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.RELEASE_TAG || github.sha }}
+          path: conn
+          persist-credentials: false
+
+      - name: Which editor
+        id: editor
+        run: echo "commit=$(tr -d '[:space:]' < conn/.github/editor-commit)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: umarbashirr/conn-ide
+          ref: ${{ steps.editor.outputs.commit }}
+          path: conn-ide
+          sparse-checkout: conn
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installer-${{ matrix.name }}
+          path: new
+
+      - name: The release before it, Claude Code, and what drives the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '${{ matrix.before }}' --dir old
+          npm install --no-save --no-audit --no-fund playwright-core@1.60.0
+          npm install --global --no-audit --no-fund @anthropic-ai/claude-code
+          claude --version
+
+      - name: Linux
+        if: matrix.name == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb ffmpeg ./old/*.deb
+          screen() { xvfb-run -a -s "-screen 0 1600x1000x24" "$@"; }
+          screen node conn-ide/conn/check-app.mjs old /opt/conn/conn shots
+          sudo apt-get install -yq ./new/*.deb
+          screen node conn-ide/conn/check-app.mjs new /opt/conn/conn shots
+
+      - name: Windows
+        if: matrix.name == 'Windows'
+        shell: pwsh
+        run: |
+          $conn = "$env:LOCALAPPDATA\Programs\conn\conn.exe"
+          Start-Process (Get-Item old\*.exe).FullName /S -Wait
+          node conn-ide/conn/check-app.mjs old $conn shots
+          if ($LASTEXITCODE) { exit 1 }
+          Start-Process (Get-Item new\conn-*-x64.exe).FullName /S -Wait
+          node conn-ide/conn/check-app.mjs new $conn shots
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: macOS
+        if: matrix.name == 'macOS'
+        run: |
+          put() {
+            hdiutil attach -nobrowse -quiet -mountpoint /tmp/conn-dmg "$1"
+            rm -rf /Applications/conn.app
+            cp -R /tmp/conn-dmg/conn.app /Applications/
+            hdiutil detach -quiet /tmp/conn-dmg
+          }
+          put old/*.dmg
+          node conn-ide/conn/check-app.mjs old /Applications/conn.app/Contents/MacOS/conn shots
+          put new/*.dmg
+          node conn-ide/conn/check-app.mjs new /Applications/conn.app/Contents/MacOS/Conn shots
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: check-${{ matrix.name }}
+          path: shots
+          retention-days: 3
+
   publish:
     name: Publish
-    needs: build
+    needs: [build, check]
     if: github.event_name == 'push' || inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
