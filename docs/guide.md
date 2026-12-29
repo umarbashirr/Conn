@@ -224,7 +224,17 @@ lines and nothing goes in the chat. `Ctrl+I` does the same.
 status bar says how many files are waiting. **Conn: Keep All Agent Changes** and **Conn: Undo All Agent
 Changes** in the command palette settle every file at once.
 
-**A page beside the code.** A `localhost` link in the chat opens in a tab next to your files.
+**Several chats at once.** Each chat is a tab at the top of the chat panel. **+** starts another and
+leaves the one you were in running. `Ctrl+PageDown` and `Ctrl+PageUp` go from one to the next, and
+`Ctrl+W` closes the tab you are in. A closed chat is still in the history, and Conn asks first if its
+agent is working.
+
+**A page beside the code.** A `localhost` link in the chat opens in a tab next to your files. Your agent
+can use that page: open it, click, type and read what it says. While it does, the page is outlined and
+says what the agent is doing. **Take control** gives you the page, and **Watching** hands it back.
+
+**Point at something on a page.** Press the pointer button in the page's toolbar, or `Ctrl+Shift+C`,
+and click an element. It goes in the chat box, so you can say what to change about it.
 
 **Settings.** Agents, models, permissions and teammates are under **Conn Settings** in the gear menu,
 or `Ctrl+Shift+J`. The editor's own settings stay where VS Code has them.
