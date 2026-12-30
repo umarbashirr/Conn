@@ -246,7 +246,7 @@ const hasXvfb = () => (process.env.PATH || '').split(path.delimiter).some((d) =>
 
 // Hidden unless asked for: a test that opens its window on the person's screen
 // takes the screen and the keyboard from what they are doing.
-export async function boot({ root = ROOT, xvfb = true, claude = false, onboarding = false, noAgents = false, tours = false } = {}) {
+export async function boot({ root = ROOT, xvfb = true, claude = false, onboarding = false, noAgents = false } = {}) {
   if (!fs.existsSync(path.join(root, 'build', 'renderer', 'index.html'))) throw new Error('no renderer build: run `npx vite build` first');
   if (xvfb && !hasXvfb()) throw new Error('xvfb-run is not installed, and a run is hidden by default: install xvfb, or boot with --screen to use the real screen');
   const began = Date.now();
@@ -264,10 +264,8 @@ export async function boot({ root = ROOT, xvfb = true, claude = false, onboardin
   fs.writeFileSync(path.join(s.home, '.zshrc'), '');
   // A fresh HOME is a new install, and a new install opens on first-run setup.
   // Runs that are not about setup start past it; --onboarding leaves it on.
-  // Guided tours stay off so they do not cover what a run looks at; --tours
-  // leaves them on.
   if (!onboarding) {
-    fs.writeFileSync(path.join(s.home, '.conn', 'settings.json'), J({ onboarding: { done: true, step: 0, version: 1 }, ...(!tours && { tours: { off: true } }) }));
+    fs.writeFileSync(path.join(s.home, '.conn', 'settings.json'), J({ onboarding: { done: true, step: 0, version: 1 } }));
   }
 
   const electron = createRequire(path.join(root, 'package.json'))('electron');
@@ -314,11 +312,11 @@ export async function boot({ root = ROOT, xvfb = true, claude = false, onboardin
     // The boot splash stays up at least 3 s and takes every click until it
     // starts to fade (src/renderer/ui/main.jsx). The app under it is ready, so
     // only a run that is about what follows the splash waits it out.
-    if (!onboarding && !tours) await page(s, (c) => c.run(`document.querySelector('#boot')?.remove()`));
+    if (!onboarding) await page(s, (c) => c.run(`document.querySelector('#boot')?.remove()`));
     const unveiled = await until(() => page(s, (c) => c.run(`!document.querySelector('#boot:not(.bs-out)')`)).catch(() => false), 15000);
     if (!unveiled) throw new Error('the boot splash never went away');
     await evaluate(s, standIn(claude), { main: true });
-    // The app's window, not a desktop overlay (src/main/overlays.js).
+    // The app's window, not a page of the browser's.
     await evaluate(s, 'electron.BrowserWindow.getAllWindows().find((w) => /index\\.html/.test(w.webContents.getURL())).setContentSize(1440, 900)', { main: true });
     // Laid out at that size, and still for a moment after.
     await until(() => page(s, (c) => c.run('Math.abs(outerWidth - 1440) < 3')).catch(() => false), 1000, 50);
@@ -812,7 +810,7 @@ const stdin = async () => { let t = ''; for await (const c of process.stdin) t +
 
 // --xvfb is what a hidden run was asked for with before it was the default.
 const bootFlags = (flags) => ({
-  xvfb: !flags.screen, claude: !!flags.claude, onboarding: !!flags.onboarding, noAgents: !!flags['no-agents'], tours: !!flags.tours,
+  xvfb: !flags.screen, claude: !!flags.claude, onboarding: !!flags.onboarding, noAgents: !!flags['no-agents'],
   ...(flags.root && { root: path.resolve(flags.root) }),
 });
 

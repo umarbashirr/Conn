@@ -222,7 +222,6 @@ function TeammateRow({ teammate, current, onDelete, pinFull }) {
             isActive={current}
             title={teammate.name}
             data-teammate={teammate.id}
-            data-tour="teammate-row"
             data-activity={state}
             className="h-auto gap-3 overflow-visible rounded-lg px-2.5 py-[9px] font-normal data-[active=true]:bg-hover data-[active=true]:font-normal"
             onClick={() => openTeammate(teammate)}>
@@ -328,7 +327,7 @@ function Teammates({ list, onDelete, only }) {
             <ChevronRightIcon className="ml-1 !size-3 transition-transform group-data-[state=open]/team:rotate-90" />
           </CollapsibleTrigger>
         </SidebarGroupLabel>
-        <SidebarGroupAction className={SECTION_ACTION} title="New teammate" aria-label="New teammate" data-tour="new-teammate" onClick={() => openEditor()}>
+        <SidebarGroupAction className={SECTION_ACTION} title="New teammate" aria-label="New teammate" onClick={() => openEditor()}>
           <PlusIcon />
         </SidebarGroupAction>
         <CollapsibleContent asChild>
@@ -1228,7 +1227,7 @@ export default function Rail() {
   // The handle beside this pane is the seam. A border here too sits against
   // it, and the line reads twice as thick.
   return (
-    <Sidebar collapsible="none" className="h-full w-full" data-tour="chat-list">
+    <Sidebar collapsible="none" className="h-full w-full">
       <SidebarHeader className="gap-0 p-0">
         {/* Search and the one "+", the way a messenger heads its list. */}
         <div data-slot="rail-actions" data-drag className="flex h-[52px] shrink-0 items-center gap-1.5 pt-2.5 pr-2.5 pb-1.5 pl-3">

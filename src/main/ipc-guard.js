@@ -1,8 +1,7 @@
 'use strict';
 /* Who may ask main for something. index.js registers its handlers through
-   here, so a new one is covered without remembering to check. The desktop
-   overlays and the encoder register their own channels and know their own
-   windows (overlays.js, encoder-window.js). */
+   here, so a new one is covered without remembering to check. The encoder
+   registers its own channels and knows its own window (encoder-window.js). */
 
 /**
  * `allows(event, channel)` says whether a message may be answered. One that

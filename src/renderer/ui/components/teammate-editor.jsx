@@ -231,12 +231,11 @@ function EditorDialog({ editing, template }) {
           The dialog wears the colour being picked: the selected mark, the
           switches, focus rings and Save are the teammate's, as in its chat. */}
       <DialogContent
-        data-tour="teammate-editor"
         style={tintStyle({ id: editing?.id, color: form.color })}
         className="flex max-h-[calc(100vh-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[660px]">
         {picking ? (
           // As tall as the window allows, so it stays put while a search narrows.
-          <div data-slot="teammate-gallery" data-tour="teammate-gallery" className="flex h-[1000px] min-h-0 flex-col">
+          <div data-slot="teammate-gallery" className="flex h-[1000px] min-h-0 flex-col">
             <DialogHeader className="flex-none px-6 pt-5 pb-4">
               <DialogTitle>New teammate</DialogTitle>
               <DialogDescription>Start from a role, or from nothing. You can change everything before adding it.</DialogDescription>
@@ -268,7 +267,7 @@ function EditorDialog({ editing, template }) {
               </div>
 
               <div className="flex min-w-0 flex-col gap-3.5">
-                <div data-tour="teammate-who" className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   <Field data-invalid={!!errors.name || undefined} className="gap-1.5">
                     <FieldLabel htmlFor="teammate-name">Name</FieldLabel>
                     <Input
@@ -478,7 +477,6 @@ function EditorDialog({ editing, template }) {
                 <ToggleRow
                   id="teammate-full-setup"
                   slot="teammate-full-setup-switch"
-                  tour="teammate-full-setup"
                   label="Full Claude setup"
                   checked={!!form.fullSetup}
                   onChange={set('fullSetup')}
@@ -536,7 +534,7 @@ function EditorDialog({ editing, template }) {
             </div>
           </div>
 
-          <DialogFooter data-slot="teammate-editor-footer" data-tour="teammate-editor-footer" className="flex-none items-center border-line border-t px-6 py-3">
+          <DialogFooter data-slot="teammate-editor-footer" className="flex-none items-center border-line border-t px-6 py-3">
             {editing && (
               <Button
                 type="button"
@@ -667,9 +665,9 @@ function SkillsRow({ editing }) {
    as Settings and the Profile have it. `more` is the long version, behind an
    (i) beside the label, so the form stays one line a row. The switch stays a
    direct child of the row: scripts read its row's text through it. */
-function ToggleRow({ id, slot, tour, label, line, more, after, aside, checked, disabled, dim = disabled, onChange }) {
+function ToggleRow({ id, slot, label, line, more, after, aside, checked, disabled, dim = disabled, onChange }) {
   return (
-    <Field orientation="horizontal" data-disabled={dim || undefined} data-tour={tour} className="items-center gap-4 py-2.5">
+    <Field orientation="horizontal" data-disabled={dim || undefined} className="items-center gap-4 py-2.5">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-center gap-1.5">
           <FieldLabel htmlFor={id}>{label}</FieldLabel>

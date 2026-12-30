@@ -81,7 +81,7 @@ Every release, with checksums, is on the [releases page](https://github.com/umar
 
 ## Quick start
 
-1. Open Conn. First-run setup picks your agent CLI, your folders and a first teammate.
+1. Open Conn. Setup is two screens: your agent, and what you'll use Conn for.
 2. Start your dev server in Conn's terminal (`` Ctrl+` ``). When it prints a local URL, open it in the browser pane.
 3. Ask the agent for a change and to check it in the browser, for example: *"Make the signup button the same height as the email field, and check it in the browser."*
 

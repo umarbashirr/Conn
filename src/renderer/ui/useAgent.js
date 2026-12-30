@@ -1206,6 +1206,7 @@ export function useAgent() {
       setDriver({
         installed: d.installed, version: d.version, message: d.message,
         endpoint: d.endpoint, binaryPath: d.binaryPath || null,
+        checkedAt: d.checkedAt || null,
       });
       if (d.providers?.length) setProviders(d.providers);
       // Another window can pick what chats start on (conn-ide has several). A

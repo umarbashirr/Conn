@@ -1488,9 +1488,10 @@ export function Composer({
     <>
       <ModeMenu agent={agent} meta={!float} />
 
-      {agent.models.length === 0 && agent.driver?.message && (
+      {agent.models.length === 0 && agent.driver?.message && agent.driver.checkedAt && (
         // Not installed is the one worth clicking: the Agent tab names
         // what to run, and there is no chat at all until it is there.
+        // Nothing is said before the first answer: it would name every CLI.
         <button
           type="button"
           className="px-1 text-muted-foreground text-xs underline-offset-2 hover:underline"
@@ -1517,7 +1518,6 @@ export function Composer({
       id="composer"
       ref={seat}
       data-stacked={stacked || undefined}
-      data-tour={float ? undefined : 'composer'}
       style={tintStyle(teammateById(agent.teammate))}
       className={float ? 'w-full' : 'mx-auto w-full max-w-[792px] flex-none px-4 pb-4'}>
       {/* Finding it by id rather than holding the object means removing an

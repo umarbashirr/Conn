@@ -282,10 +282,9 @@ export CONN_APP=~/Apps/conn-0.7.1-x86_64.AppImage
 ## Teammates
 
 A teammate is an agent you keep by name: a role, a face, a folder it works in, instructions, and the
-agent CLI and model it runs on. First-run setup makes your first one from a template (Builder,
-Tester, Researcher, Writer, Chief of staff, or Blank). Add more with the `+` beside **Teammates** in
-the conversation list, or **New → New teammate**: it lists every template by the kind of work, with a
-search.
+agent CLI and model it runs on. Add one with the `+` beside **Teammates** in the conversation list, or
+**New → New teammate**: it lists every template (Builder, Tester, Researcher, Writer, Chief of staff
+and more) by the kind of work, with a search.
 
 - **Chat.** A teammate's chat reads like a messenger. Its tool steps fold into one line, and the
   Steps sheet shows them in full. When it needs a decision it asks with a card ("Bram asks"), and
@@ -502,8 +501,7 @@ the rail, or **Run pipeline** in the palette (`Ctrl+K`), lists the ones you have
 
 Until you have run one, the Pipelines page shows a short intro instead of an empty list.
 **Try a starter pipeline** saves `~/.conn/pipelines/first-pipeline.yml`, two read-only stages
-(Look around, which stops at a gate, then Suggest), and opens it ready to start. **Show me how**
-walks you through the same run, and the tour stays in **Take a tour** after that.
+(Look around, which stops at a gate, then Suggest), and opens it ready to start.
 
 ![A pipeline waiting at its gate, its plan in Needs you](media/pipeline-gate.png)
 

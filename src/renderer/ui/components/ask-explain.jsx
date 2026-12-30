@@ -1,7 +1,7 @@
 /* What a request will do, in plain words, on every card that asks for a yes
    (shared/explain-ask.js). Conn's own lines come first, the serious ones
    marked; then the agent's words, as the agent's; then why the mode stopped
-   it. One drawing, so the chat, Home and the Conn bar say it alike. */
+   it. One drawing, so the chat and Home say it alike. */
 import { useState } from 'react';
 import { CircleHelpIcon, TriangleAlertIcon } from 'lucide-react';
 

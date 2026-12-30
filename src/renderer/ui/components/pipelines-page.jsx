@@ -9,11 +9,10 @@
 
    Until the person has run a pipeline once (main's ranOnce: the runs folder
    exists), the empty page is an intro instead: a small loop of work passing
-   between bots, a starter pipeline to run in one click, and the Pipelines
-   tour, which also starts on its own the first time. After a first run the
-   plain empty page is back for good, and the tour stays in Take a tour. */
+   between bots, and a starter pipeline to run in one click. After a first run
+   the plain empty page is back for good. */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { CheckIcon, CircleIcon, LoaderCircleIcon, PauseIcon, PlayIcon, SparklesIcon, WorkflowIcon, XIcon } from 'lucide-react';
+import { CheckIcon, CircleIcon, LoaderCircleIcon, PauseIcon, PlayIcon, WorkflowIcon, XIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -24,7 +23,6 @@ import { TeammateBot } from '@/components/teammate-bot';
 import { cn } from '@/lib/utils';
 import { relative } from '../shell/rail-store';
 import { focusDialog, modalStore } from '../shell/modal-store';
-import { startTour, tourArea } from '../tours/tour-store';
 import { toast } from '../shell/toast';
 import { STARTER_ID } from './pipeline-dialog';
 import { continueRun, getRunsVersion, isGoing, loadRuns, nameOf, openRunDialog, openStage, removeRun, retryRun, runsState, stopRun, subscribeRuns } from '../shell/pipeline-store';
@@ -53,7 +51,6 @@ function RunCard({ run }) {
   return (
     <div
       data-slot="pipeline-run"
-      data-tour="pipeline-run"
       data-status={run.status}
       aria-label={`${nameOf(run)} run`}
       className={cn('flex min-w-0 flex-col gap-4 rounded-[14px] border border-line bg-sheet px-[18px] py-4', run.status === 'waiting' && 'border-needs/50')}>
@@ -131,7 +128,7 @@ function PipelineFlow() {
   // then at the last bot.
   const at = phase === 0 ? 0 : phase === 1 ? 1 : 2;
   return (
-    <div data-slot="pipeline-flow" data-tour="pipelines-intro" data-phase={phase} aria-hidden className="relative mx-auto w-[380px] px-2 pt-2 pb-1">
+    <div data-slot="pipeline-flow" data-phase={phase} aria-hidden className="relative mx-auto w-[380px] px-2 pt-2 pb-1">
       <div className="absolute top-[38px] right-[58px] left-[58px] h-px bg-line-2" />
       <span
         data-slot="pipeline-flow-note"
@@ -181,10 +178,6 @@ function Intro({ onStarter }) {
         <Button size="sm" className="rounded-full" data-slot="pipelines-starter" onClick={onStarter}>
           <PlayIcon />
           Try a starter pipeline
-        </Button>
-        <Button size="sm" variant="ghost" className="rounded-full text-fg-2" data-slot="pipelines-show-me" onClick={() => startTour('pipelines')}>
-          <SparklesIcon />
-          Show me how
         </Button>
       </EmptyContent>
     </Empty>
@@ -236,7 +229,6 @@ function PipelinesPage() {
     window.conn.pipelines.list().then((res) => {
       setUserDir(res?.userDir || '');
       setRan(!!res?.ran);
-      if (!res?.ran) tourArea('pipelines');
     }).catch(() => {});
   }, [runs.length]);
 
@@ -253,7 +245,7 @@ function PipelinesPage() {
           className="px-7 pt-5 pr-14"
           title="Pipelines"
           description="Agents in stages, each in its own chat, stopping between them for you when the pipeline says so.">
-          <Button size="sm" className="rounded-full" title="Start a saved pipeline" data-tour="pipelines-run" onClick={() => openRunDialog()}>
+          <Button size="sm" className="rounded-full" title="Start a saved pipeline" onClick={() => openRunDialog()}>
             <PlayIcon />
             Run pipeline
           </Button>

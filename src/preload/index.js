@@ -78,7 +78,7 @@ contextBridge.exposeInMainWorld('conn', {
     hold: (dirs) => ipcRenderer.invoke('pipelines:hold', { dirs }),
   },
 
-  // First-run setup (specs/08-onboarding.md).
+  // First-run setup, and a new teammate's own folder.
   onboarding: {
     recentRepos: () => ipcRenderer.invoke('onboarding:recentRepos'),
     ownFolder: (name) => ipcRenderer.invoke('onboarding:ownFolder', { name }),
@@ -110,11 +110,6 @@ contextBridge.exposeInMainWorld('conn', {
     remove: (project, rule) => ipcRenderer.invoke('rules:remove', { project, ...rule }),
   },
 
-  // The Conn bar and the teammate rail: whether they can open here, and why not.
-  desktop: {
-    status: () => ipcRenderer.invoke('desktop:status'),
-    restart: () => ipcRenderer.invoke('desktop:restart'),
-  },
   phone: {
     card: () => ipcRenderer.invoke('phone:card'),
     renew: () => ipcRenderer.invoke('phone:renew'),
@@ -313,6 +308,7 @@ contextBridge.exposeInMainWorld('conn', {
     // button); left off, only a driver whose binary moved or went missing is
     // re-probed (opening a CLI's page, the window regaining focus).
     recheck: (force) => ipcRenderer.invoke('agent:recheck', { force: !!force }),
+    found: (again) => ipcRenderer.invoke('agent:found', { again: !!again }),
     reset: (chat, opts = {}) => ipcRenderer.invoke('agent:reset', { chat, idleOnly: !!opts.idleOnly }),
     usage: (chat) => ipcRenderer.invoke('agent:usage', { chat }),
     // One turn's run trace, by the id its result carried (spec 16).
@@ -429,8 +425,6 @@ contextBridge.exposeInMainWorld('conn', {
     pickFolder: (dir) => ipcRenderer.invoke('teammates:pickFolder', { dir }),
     tag: (session, teammate, reply, dir, at) => ipcRenderer.invoke('teammates:tag', { session, teammate, reply, dir, at }),
     onChange: on('teammates:changed'),
-    // A desktop overlay asked for the bot designer (a new teammate).
-    onDesign: on('teammates:design'),
   },
 
   // Teammates messaging each other (main/team-messages.js). Main hands a

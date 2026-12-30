@@ -141,7 +141,6 @@ import { openWork, openWorkLine } from './shell/team-jump.js';
 import { updateCard, updatePhase } from './shell/UpdateCard';
 import { actionTool, idOf as actionIdOf, isRefusal as actionRefused, problems as actionProblems, splitAnswer } from '../../shared/action-tool.js';
 import { splitReport, splitTask, workTool } from '../../shared/work-tool.js';
-import { tourSignal } from './tours/tour-store.js';
 import { RunTraceButton } from '@/components/run-trace';
 
 // Everything clipped to a message becomes a preamble above what was typed. An
@@ -877,7 +876,6 @@ export default function App() {
     const images = attachments.filter((a) => a.kind === 'image');
     if (agent.busy) agent.enqueue(full, images);
     else agent.send(full, images);
-    tourSignal('sent');
     // The part the message is about goes on screen, so the person watches the work land.
     for (const name of names) runCommand(MENTIONS[name].pane, true);
     setText('');
@@ -1869,7 +1867,7 @@ function ChatPill({ teammate, agent, where, presence = null }) {
   // itself; a teammate's stays a pill, since it is a face you can click.
   if (!teammate) {
     return (
-      <div data-chat-pill data-tour="chat-pill" className={cn('ml-1 flex h-7 min-w-0 shrink items-center gap-1.5 text-[14px]', agent.busy && 'mr-2')}>
+      <div data-chat-pill className={cn('ml-1 flex h-7 min-w-0 shrink items-center gap-1.5 text-[14px]', agent.busy && 'mr-2')}>
         {where && (
           <>
             <span data-slot="chat-folder" className="flex max-w-[16ch] shrink-0 items-center gap-1.5 text-fg-3">
@@ -1888,7 +1886,6 @@ function ChatPill({ teammate, agent, where, presence = null }) {
     <button
       type="button"
       data-chat-pill
-      data-tour="chat-pill"
       data-teammate-pill={teammate.id}
       title={`Edit ${teammate.name}`}
       onClick={() => openEditor(teammate)}

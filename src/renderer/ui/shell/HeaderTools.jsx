@@ -509,7 +509,7 @@ export function PanelToggle() {
       title={title}
       aria-label={title}
       aria-pressed={rightOpen}
-      data-tour="side-panel-toggle"
+      data-tour="side-panel"
       onClick={() => runCommand('sidePanel')}>
       <PanelRightIcon />
     </Button>

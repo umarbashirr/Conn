@@ -127,7 +127,6 @@ const { MCP_GALLERY } = require('../shared/mcp-gallery');
 const completed = require('./completed');
 const { phoneChat, phoneFolders } = require('./phone-folders');
 const { createPhoneTeam } = require('./phone-team');
-const { createOverlays } = require('./overlays');
 const { chatTitle } = require('../shared/chat-title');
 const prState = require('./pr-state');
 const pinned = require('./pinned');
@@ -236,11 +235,9 @@ function reachPhone() {
   const { origin, key, away } = connServer.current();
   mobileGate.reach(away && origin ? { origin, key } : null);
 }
-// Electron 38+ picks native Wayland on a Wayland session. CONN_X11=1, or
-// Settings > Desktop's XWayland switch (for the Conn bar and the rail, which
-// native Wayland cannot place or keep on top), keeps the XWayland path. Read
-// here, before the app is ready, so a change takes a restart.
-if (process.platform === 'linux' && (process.env.CONN_X11 === '1' || settings.get('desktop').x11)) app.commandLine.appendSwitch('ozone-platform', 'x11');
+// Electron 38+ picks native Wayland on a Wayland session. CONN_X11=1 keeps
+// the XWayland path.
+if (process.platform === 'linux' && process.env.CONN_X11 === '1') app.commandLine.appendSwitch('ozone-platform', 'x11');
 let updates = null;
 const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 // Conn's own release is asked for on its own, and more often.
@@ -857,16 +854,15 @@ function stopChat(chat) {
   return true;
 }
 
-// The chat open on the phone and the one in the teammate rail's floating
-// chat, by session or by key. The phone does not say when it leaves one, so
-// its last counts for as long as it is on the link.
-const reading = { phone: null, rail: null };
+// The chat open on the phone, by session or by key. The phone does not say
+// when it leaves one, so its last counts for as long as it is on the link.
+const reading = { phone: null };
 function readElsewhere(chat) {
-  const open = [mobileGate.linked() && reading.phone, reading.rail].filter(Boolean);
-  if (!open.length) return false;
+  const open = mobileGate.linked() && reading.phone;
+  if (!open) return false;
   const session = sessions.get(chat)?.sessionId;
   const head = recordOf(chatSegments.all(), session)?.head;
-  return open.some((id) => id === chat || id === session || id === head);
+  return open === chat || open === session || open === head;
 }
 
 // A chat turned idle while the person was elsewhere (idle-sessions.js).
@@ -3254,7 +3250,6 @@ async function createWindow() {
 
   win.on('closed', () => {
     // Nothing keeps Conn running once its window is gone for good.
-    desktop.stop();
     overlays.box.dispose();
     composerFloat.dispose();
     for (const t of terms.values()) t.kill();
@@ -3340,20 +3335,15 @@ const teamMessages = createTeamMessages({
    scheduler. Shown, as before, only while the window is not focused (a
    hidden window never is), and always written to the log as
    `[conn] notify: <title>`, so a run under Xvfb can see what was said. A
-   click shows the window and goes to the chat, or to the Schedule page.
-   While the Conn bar is up it says the same thing (needs, replies) where it
-   can be answered, and a desktop's notification banner drops over the very
-   spot it sits in, so only the taskbar flashes then. */
+   click shows the window and goes to the chat, or to the Schedule page. */
 const heldNotes = new Set();
 // Answers whether a notification went up.
 function notifyMain(title, body, { chat = null, page = null, filter = null } = {}) {
   const shown = settings.get('notifications').enabled && !!win && !win.isDestroyed() && !win.isFocused();
-  // The bar says nothing of a new Conn.
-  const onBar = shown && page !== 'update' && desktop.barUp();
-  console.log(`[conn] notify: ${String(title)}${!shown ? ' (not shown: the window is focused or notifications are off)' : onBar ? ' (not shown: the Conn bar shows it)' : ''}`);
+  console.log(`[conn] notify: ${String(title)}${!shown ? ' (not shown: the window is focused or notifications are off)' : ''}`);
   if (!shown) return false;
   if (win.isVisible()) win.flashFrame(true);
-  if (onBar || !Notification.isSupported()) return false;
+  if (!Notification.isSupported()) return false;
   const note = new Notification({ title: String(title), body: String(body || ''), icon: iconPath(), silent: settings.get('notifications').sound === false });
   heldNotes.add(note);
   note.on('close', () => heldNotes.delete(note));
@@ -3573,62 +3563,6 @@ phoneTeam = createPhoneTeam({
     waiting: live.filter((c) => c.project === dir && c.state === 'waiting').length,
   })),
 });
-
-/* The Conn bar and the teammate rail (overlays.js): they draw the phone's
-   team view and act through the phone's own handlers. */
-const desktop = createOverlays({
-  team: () => phoneTeam.snapshot(),
-  prefs: () => settings.get('desktop'),
-  look: () => overlayLook(),
-  ozone: app.commandLine.getSwitchValue('ozone-platform'),
-  handlers: {
-    answer: (p) => answerForPhone({ ...p, by: 'desktop' }),
-    decide: (d) => (deliverDecision({ ...d, from: 'desktop' }) ? {} : { already: true }),
-    send: async (p) => {
-      const project = p.project ? path.resolve(p.project) : null;
-      if (!p.teammate && !known(project)) return { error: 'That folder is not open in Conn.' };
-      const res = await phoneTurn({ ...p, project, images: [], provider: p.teammate ? null : 'claude' });
-      return res?.error ? res : { ...res, chat: p.chat };
-    },
-    stop: ({ chat }) => interruptChat(windowChatOf(chat)),
-    run: ({ routine }) => {
-      const res = routines.runNow(routine);
-      return res.error ? res : { run: res.run };
-    },
-    dismiss: ({ id }) => phoneTeam.dismiss(id),
-    open: ({ chat, designer }) => {
-      showWindow();
-      // Only the window hears this one; the phone has no designer.
-      if (designer && win && !win.isDestroyed()) win.webContents.send('teammates:design');
-      else if (chat) send('agent:reveal', { chat: windowChatOf(chat) });
-      return {};
-    },
-    // The rail's floating chat reads a conversation the way the phone does.
-    history: async ({ teammate, session }) => {
-      const list = await conversationsForPhone(teammate);
-      if (list.error) return list;
-      const c = (session && list.chats.find((x) => x.id === session)) || list.chats[0];
-      // The card's thread switcher lists every chat; those with no session yet cannot be read by id.
-      const chats = list.chats.filter((x) => x.id).map(({ id, title, at }) => ({ id, title, at }));
-      if (!c) return { chat: null, session: null, state: 'idle', messages: [], chats };
-      reading.rail = c.id || null;
-      const read = c.id ? await transcriptForPhone(c.project, c.id, c.provider, teammate) : null;
-      return { chat: c.chat, session: c.id || null, state: c.state, messages: read?.messages || [], chats };
-    },
-    closeChat: () => { reading.rail = null; return {}; },
-    hideTeammate: ({ teammate }) => {
-      const hidden = settings.get('desktop').railHidden || [];
-      // The window's copy of the settings hears it too (Settings > Desktop).
-      if (!hidden.includes(teammate)) send('settings:changed', settings.patch({ desktop: { railHidden: [...hidden, teammate] } }));
-      return {};
-    },
-    railY: ({ y }) => {
-      send('settings:changed', settings.patch({ desktop: { railY: Math.round(y * 1000) / 1000 } }));
-      return {};
-    },
-  },
-});
-settings.on('changed', () => { desktop.sync(); desktop.push(); });
 
 /* A card answered from the phone. actions.js takes the decision once under
    its lock; a card answered elsewhere first comes back as `already`. */
@@ -4664,9 +4598,6 @@ function registerIpc() {
     root: ROOT,
   }));
   ipcMain.handle('phone:card', () => mobileGate.card());
-  ipcMain.handle('desktop:status', () => ({ ...desktop.status(), x11: app.commandLine.getSwitchValue('ozone-platform') === 'x11', x11ByEnv: process.env.CONN_X11 === '1' }));
-  // Settings > Desktop's XWayland switch takes effect on the next start.
-  ipcMain.handle('desktop:restart', () => restartApp());
   ipcMain.handle('server:status', () => connServer.status());
   ipcMain.handle('phone:renew', () => { const card = mobileGate.renew(); send('phone:card', card); return card; });
 
@@ -5065,6 +4996,7 @@ function registerIpc() {
       installed: d.installed,
       version: d.version,
       message: d.message,
+      checkedAt: d.checkedAt,
       endpoint: d.endpoint,
       binaryPath: d.binaryPath || null,
     };
@@ -5074,6 +5006,13 @@ function registerIpc() {
   // Resolves with what it sent on 'agent:driver', so the button's spinner has
   // something to await.
   ipcMain.handle('agent:recheck', (_e, { force } = {}) => recheckAgents({ force: !!force }));
+  // Setup's first screen: which CLIs are here and who they are signed in as.
+  // Read from the disk, so it does not wait for any of them to start. `again`
+  // asks the shell for its PATH once more, for one installed since.
+  ipcMain.handle('agent:found', async (_e, { again } = {}) => {
+    await (again ? shellEnv.reask() : shellEnv.ready());
+    return (registry?.all() || []).map((row) => ({ id: row.id, path: row.binary() || null, account: accountFor(row.id) })).filter((a) => a.path);
+  });
   ipcMain.handle('agent:defaultModelNotice', () => defaultModelNotice());
   ipcMain.handle('agent:resolveDefaultModel', (_e, { keep } = {}) => {
     const notice = defaultModelNotice();
@@ -5249,7 +5188,7 @@ function registerIpc() {
   vault.sealDetails();
   vaultAsk = createVaultAsk({
     vault,
-    // This goes to the phone and the overlays as well as the window, so it
+    // This goes to the phone as well as the window, so it
     // says what is wanted and never what the person has. The window reads the
     // rest with vault:card.
     show: ({ id, chat, kind, host, reason }) => {
@@ -6564,12 +6503,10 @@ app.whenReady().then(async () => {
     store: pairingFile(path.join(projects.DIR, 'phone-link.json')),
   });
   reachPhone();
-  phoneTeam.onPush(() => { mobileGate.pushTeam(); desktop.push(); });
+  phoneTeam.onPush(() => mobileGate.pushTeam());
   registerIpc();
   await createWindow();
   setTimeout(windowUp, 3000); // its page has loaded, and is still drawing
-  desktop.start();
-  nativeTheme.on('updated', () => desktop.push());
   console.log(`[conn] bridge listening on ${bridge.url}`);
   // The scheduler, once there is a window to hand runs to. A sleep is
   // recorded so runs it swallowed are said to be missed for that reason, and
@@ -6630,7 +6567,6 @@ app.on('before-quit', () => {
   mcpRegistry.stopSignIns();
   bridge?.stop();
   mobileGate.stop();
-  desktop.stop();
   AppServer.closeAll();
   AcpRpc.closeAll();
   for (const row of registry?.all() || []) row.history?.close?.();

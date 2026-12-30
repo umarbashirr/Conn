@@ -1,5 +1,8 @@
 # 08 — First-run onboarding
 
+> Replaced in 0.36.0. Setup is now two screens (the agent, and what Conn is for), and tours no longer
+> start on their own. This page is kept as the record of the first design.
+
 Status: settled 2026-12-06. PR 1 (frame and the setup steps) merged (PR #125); PR 2 (first teammate, what it can do, template gallery) merged (PR #126); PR 3 (keep it running, a first thing to do) merged. PR 4 (interactive pass: a guide that talks, Say hello, steps 6 to 8 folded into it) in review. Covers audit items 13 (first-run onboarding) and 14 (teammate
 templates) from `docs/plans/ui-pass/audit.md`, PR 4 of that plan.
 

@@ -54,7 +54,7 @@ function createVaultAsk({ vault, show, settled, waitMs = WAIT_MS }) {
 
   /* What the card draws, read by the window alone. `offers` are items the
      person has that this teammate may not use yet: what `show` sends goes to
-     the phone and the overlays too, so they are not in it, and the agent
+     the phone too, so they are not in it, and the agent
      hears of none of them. */
   function card(id) {
     const spec = typeof id === 'string' ? open.get(id)?.spec : null;

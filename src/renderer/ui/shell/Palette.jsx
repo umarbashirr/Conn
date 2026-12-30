@@ -51,7 +51,7 @@ const COMMANDS = [
   { name: 'changes', bind: 'changes', label: 'Uncommitted changes', icon: GitCompareIcon },
   { name: 'home', bind: 'home', label: 'Open home', icon: HouseIcon },
   { name: 'setup', label: 'Set up Conn', icon: SparklesIcon },
-  { name: 'tours', label: 'Take a tour', icon: SignpostIcon },
+  { name: 'tour', label: 'Take a tour', icon: SignpostIcon },
   { name: 'pipelines', label: 'Pipelines', icon: WorkflowIcon },
   { name: 'runPipeline', label: 'Run pipeline', icon: WorkflowIcon },
   { name: 'schedule', bind: 'schedule', label: 'Open schedule', icon: CalendarClockIcon },

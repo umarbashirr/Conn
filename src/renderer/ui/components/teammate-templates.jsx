@@ -1,9 +1,6 @@
-/* The template gallery (audit item 14, specs/08-onboarding.md step 5): one
-   tile per template, each with its bot, its role and a line on what it does,
-   and Blank last. First-run setup opens on it, with the starters only;
-   New teammate has them all (TemplatePicker), and so has the Marketplace.
-   `compact` folds it to one row of small chips once a pick has filled the
-   form below, so the form and the face above it stay in view. */
+/* The template gallery: one tile per template, each with its bot, its role and
+   a line on what it does, and Blank last. New teammate has them all
+   (TemplatePicker), and so has the Marketplace. */
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { ArrowRightIcon, BanIcon, CheckIcon, ChevronDownIcon, MailIcon, MessageSquareIcon, PlusIcon, RepeatIcon, SparklesIcon, UsersRoundIcon } from 'lucide-react';
 
@@ -19,42 +16,6 @@ import { useSettings } from '../useSettings';
 import { CATEGORIES, EVERYDAY_STARTERS, STARTERS, TEMPLATES, freeName } from '../../../shared/teammate-templates.js';
 import { normalizeSchedule, sentence } from '../../../shared/routine.js';
 import { hexOf } from '../../../shared/teammate.js';
-
-export function TemplateGallery({ picked = null, onPick, compact = false, className }) {
-  const { settings } = useSettings();
-  const starters = isEveryday(settings) ? EVERYDAY_STARTERS : STARTERS;
-  if (compact) {
-    return (
-      <div role="radiogroup" aria-label="Start from" data-slot="template-gallery" data-compact="" className={cn('flex flex-wrap gap-1.5', className)}>
-        {starters.map((t) => {
-          const on = picked === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              data-template={t.id}
-              onClick={() => onPick(t)}
-              className={cn(
-                'flex h-8 items-center gap-1.5 rounded-full border pr-3 pl-1.5 text-[13px] transition-colors',
-                'hover:bg-hover/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-                on ? 'border-brand bg-brand/6 text-fg' : 'border-line bg-sheet text-fg-2',
-              )}>
-              {t.mark ? (
-                <TeammateBot mark={t.mark} hex={hexOf(t.color)} props={t.props} size={22} lively={false} />
-              ) : (
-                <span className="grid size-[22px] place-items-center text-fg-3"><PlusIcon className="size-3.5" /></span>
-              )}
-              {t.role || 'Blank'}
-            </button>
-          );
-        })}
-      </div>
-    );
-  }
-  return <Tiles list={starters} picked={picked} onPick={onPick} aria-label="Start from" data-slot="template-gallery" className={className} />;
-}
 
 function Tiles({ list, picked = null, onPick, className, ...rest }) {
   return (

@@ -60,7 +60,7 @@ import Palette from './Palette';
 import Rail, { RemoveTeammate } from './Rail';
 import Welcome from './Welcome';
 import Onboarding from '@/components/onboarding/onboarding';
-import TourLayer from '../tours/TourLayer';
+import Tour from './Tour';
 import { previewOf, subscribeBrowser, getBrowserVersion } from './browser-store';
 import { getVersion, layout, relayoutNow, setLayout, subscribe } from './layout-store';
 import { syncPaneCover, watchPaneOverlays } from './pane-cover';
@@ -333,7 +333,6 @@ function TabStrip() {
         variant="card"
         data-drag
         data-head-right
-        data-tour="side-panel-tabs"
         className="h-[38px]! w-full justify-start! gap-1 overflow-hidden rounded-none px-1.5 py-0">
         {/* Whose this column is, when the chat on screen is a teammate's: the
             tabs are what it is looking at and working in. No taller than a
@@ -631,9 +630,7 @@ export default function Shell() {
       <TeammateEditor />
       <RemoveTeammate />
 
-      {/* Guided tours: the spotlight and the guide's bubble, portalled above
-          every dialog, and the tour picker. */}
-      <TourLayer />
+      <Tour />
 
       {/* Top right, under the window buttons. The component owns the corner,
           so a toast cannot be asked for somewhere else. */}

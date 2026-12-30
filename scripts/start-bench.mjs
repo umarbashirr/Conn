@@ -29,7 +29,7 @@ function profile() {
   for (const a of [['init', '-q', '-b', 'main'], ['add', '-A'], ['commit', '-qm', 'start']]) execFileSync('git', ['-c', 'user.name=b', '-c', 'user.email=b@conn.invalid', ...a], { cwd: project });
   fs.writeFileSync(path.join(home, '.zshrc'), '');
   fs.writeFileSync(path.join(home, '.conn/open-projects.json'), JSON.stringify([project]));
-  fs.writeFileSync(path.join(home, '.conn/settings.json'), JSON.stringify({ onboarding: { done: true, step: 0, version: 1 }, tours: { off: true } }));
+  fs.writeFileSync(path.join(home, '.conn/settings.json'), JSON.stringify({ onboarding: { done: true, step: 0, version: 1 } }));
   return { dir, home, project, data: path.join(dir, 'data') };
 }
 

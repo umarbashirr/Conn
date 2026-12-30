@@ -1,286 +1,281 @@
-/* First-run setup (docs/plans/teammates/specs/08-onboarding.md): a full
-   screen over the whole window, one step per screen, with Conn's own bot
-   showing the way. It shows on a new install (settings.onboarding.done is
-   false; main marks a settings file from before setup existed as done), and
-   again on demand from Settings and the palette.
+/* First-run setup: two screens over the whole window. Which agent, and what
+   Conn is for. Everything else has a default and a place in Settings. It shows
+   on a new install (settings.onboarding.done is false; main marks a settings
+   file from before setup existed as done), and again on demand from Settings
+   and the palette.
 
-   Each step writes what it sets when you continue, and the step on screen is
-   kept in settings, so quitting half way resumes there with nothing lost.
-   Enter continues, Alt+Left goes back; Esc does nothing, so setup is never
-   dropped by a stray key. Skip setup asks once.
-
-   The bot at the top talks: each step gives it a line, and it answers what
-   you pick (`guide({ say })`) in a bubble drawn like a tour's. A small copy
-   of it walks the progress dots, and it throws confetti when there is
-   something to celebrate (`guide({ party })`). Finishing hands over to the
-   Welcome tour, which starts once this screen is gone. */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeftIcon } from 'lucide-react';
+   Each screen writes what it sets when you continue, and the one on screen is
+   kept in settings, so quitting half way resumes there. Enter continues; Esc
+   does nothing, so setup is never dropped by a stray key. The top strip is left
+   empty: the window's buttons are there, and the editor's switch beside them. */
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { CheckIcon, CodeXmlIcon, CoffeeIcon, ExternalLinkIcon, FolderIcon, FolderPlusIcon, LogInIcon, PlusIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Spinner } from '@/components/ui/spinner';
+import { ProviderLogo } from '@/components/provider-logo';
 import { TeammateBot } from '@/components/teammate-bot';
-import { TeammateAvatar } from '@/components/teammate-avatar';
+import { startIn } from '@/lib/use-for';
 import { cn } from '@/lib/utils';
 import { useSettings } from '../../useSettings.js';
-import { getTeammatesVersion, subscribeTeammates } from '../../shell/teammates-store.js';
-import { startIn } from '@/lib/use-for';
-import { AgentStep, FoldersStep, LookStep, ReadyStep, TYPING, UseStep, WelcomeStep } from './onboarding-steps';
-import { TeammateStep, setupTeammate } from './onboarding-teammate';
-import { HelloStep } from './onboarding-hello';
-import { useSetupScale } from './setup-scale';
+import { AGENT_SETUP, loginLine, setupOf } from '../../../../shared/agent-setup.js';
+import { onProject, openFolder, project, shortPath } from '../../../project.js';
+import { LoginTerminal } from './login-terminal';
 
-const FooterCtx = createContext(null);
-
-/* The step's own footer: Back, an optional Skip, and Continue, which runs the
-   step's save first. Continue is also what Enter presses. */
-function Footer({
-  continueLabel = 'Continue', canContinue = true, onContinue, skippable = false, skipLabel = 'Skip', first = false, last = false,
-  done, other,
-}) {
-  const { step, go, finish, cont } = useContext(FooterCtx);
-  // A step's save can refuse (a name already taken): it says why and stays.
-  const next = async () => {
-    if (!canContinue) return;
-    if ((await onContinue?.()) === false) return;
-    go(step + 1);
-  };
-  cont.current = last ? () => finish(done.run) : next;
-  return (
-    <div className="mt-9 flex items-center gap-2">
-      {!first && (
-        <Button variant="ghost" data-slot="onboarding-back" className="text-fg-2" onClick={() => go(step - 1)}>
-          <ArrowLeftIcon />Back
-        </Button>
-      )}
-      <span className="flex-1" />
-      {last ? (
-        <>
-          <Button variant="ghost" data-slot="onboarding-home" className="text-fg-2" onClick={() => finish(other.run)}>{other.label}</Button>
-          <Button data-slot="onboarding-continue" onClick={() => finish(done.run)}>{done.label}</Button>
-        </>
-      ) : (
-        <>
-          {skippable && <Button variant="ghost" data-slot="onboarding-skip-step" className="text-fg-3" onClick={() => go(step + 1)}>{skipLabel}</Button>}
-          <Button data-slot="onboarding-continue" disabled={!canContinue} onClick={next}>{continueLabel}</Button>
-        </>
-      )}
-    </div>
-  );
-}
-
-// One dot and its gap, in px: where the walking guide stands.
-const DOT_STEP = 12;
-
-/* What the bot at the top is saying, in a bubble beside it drawn like a
-   tour's, its tail pointing at the bot. A new line pops in. TYPING shows
-   three dots, for a teammate thinking of its answer. */
-function Say({ text }) {
-  if (!text) return null;
-  return (
-    <div key={text} data-slot="onboarding-say" role="status" className="onb-say relative min-w-0 max-w-[340px] rounded-2xl border border-line bg-sheet px-4 py-3 text-[15px] text-fg leading-prose shadow-lg">
-      <span aria-hidden className="absolute top-1/2 -left-[7px] size-3 -translate-y-1/2 rotate-45 border-line border-b border-l bg-sheet" />
-      {text === TYPING ? (
-        <span aria-label="Typing" className="onb-dots flex h-[23px] items-center gap-1"><span /><span /><span /></span>
-      ) : text}
-    </div>
-  );
-}
-
-// A burst round the bot when something is done. CSS (index.css,
-// .onb-confetti); none with reduced motion.
-const BITS = Array.from({ length: 18 }, (_, i) => ({
-  a: `${Math.round((360 / 18) * i + (i % 3) * 7)}deg`,
-  d: `${86 + (i % 4) * 18}px`,
-  c: ['hsl(var(--brand))', '#f5b83d', '#4cc38a', '#e86ba8', '#5aa9f0'][i % 5],
-}));
-function Confetti() {
-  return (
-    <span aria-hidden data-slot="onboarding-confetti" className="onb-confetti pointer-events-none absolute inset-0">
-      {BITS.map((b) => <span key={b.a} style={{ '--a': b.a, '--d': b.d, background: b.c }} />)}
-    </span>
-  );
-}
-
-const STEPS = [
-  { id: 'welcome', label: 'Welcome', View: WelcomeStep },
-  { id: 'use', label: 'Use', View: UseStep },
-  { id: 'agent', label: 'Agent', View: AgentStep },
-  { id: 'look', label: 'Look', View: LookStep },
-  { id: 'folders', label: 'Folders', View: FoldersStep },
-  { id: 'teammate', label: 'Teammate', View: TeammateStep },
-  // Only with a teammate from this run: skipped when the person had a team.
-  { id: 'hello', label: 'Say hi', View: HelloStep, needsTeammate: true },
-  { id: 'ready', label: 'Ready', View: ReadyStep },
-];
-const TEAMMATE_STEP = STEPS.findIndex((s) => s.id === 'teammate');
+const LAST = 1;
 
 export default function Onboarding() {
   const { settings, set } = useSettings();
   const [again, setAgain] = useState(false);
   const [at, setAt] = useState(null);
-  const [dir, setDir] = useState(1);
-  const [guide, setGuideState] = useState({ state: 'idle', cue: 'hop:start', say: '', party: 0 });
-  const [skipping, setSkipping] = useState(false);
-  const scale = useSetupScale();
-  const cont = useRef(null);
-  useSyncExternalStore(subscribeTeammates, getTeammatesVersion, getTeammatesVersion);
+  const next = useRef(null);
+  const root = useRef(null);
 
   const ob = settings?.onboarding;
   const showing = !!ob && (again || !ob.done);
-  const step = Math.min(Math.max(at ?? (again ? 0 : ob?.step || 0), 0), STEPS.length - 1);
+  const step = Math.min(at ?? (again ? 0 : ob?.step || 0), LAST);
 
   useEffect(() => {
-    // A rerun meets a new teammate, or skips; the last run's is left alone.
-    window.connOnboarding = {
-      open: () => {
-        window.conn.settings.set({ onboarding: { teammate: '' } });
-        setAt(0);
-        setAgain(true);
-      },
-    };
+    window.connOnboarding = { open: () => { setAt(0); setAgain(true); } };
     return () => { delete window.connOnboarding; };
   }, []);
 
   const go = useCallback((n) => {
-    let next = Math.min(Math.max(n, 0), STEPS.length - 1);
-    const way = next >= step ? 1 : -1;
-    // Read fresh: the teammate step may have just made one.
-    const mate = setupTeammate(window.conn.settings.snapshot());
-    while (STEPS[next]?.needsTeammate && !mate) next += way;
-    setDir(next >= step ? 1 : -1);
-    setAt(next);
-    // A new step: the guide hops, and lets go of whatever the last one asked.
-    // Set here rather than in an effect, which would run after the new step's
-    // own effects and undo what they asked of it.
-    setGuideState((was) => ({ state: 'idle', cue: `hop:${next}`, face: null, say: '', party: was.party }));
-    if (!ob?.done) set({ onboarding: { step: next } });
-  }, [step, ob?.done, set]);
+    setAt(n);
+    if (!ob?.done) set({ onboarding: { step: n } });
+  }, [ob?.done, set]);
 
-  const finish = useCallback(async (then) => {
-    await set({ onboarding: { done: true, step: 0 } });
+  const finish = useCallback(async (use) => {
+    await set({ onboarding: { done: true, step: 0 }, startup: { use } });
     setAgain(false);
     setAt(null);
-    then?.();
+    startIn(use);
   }, [set]);
+
+  // The keyboard comes along, or Enter would press what is behind.
+  useEffect(() => { if (showing) root.current?.focus(); }, [showing, step]);
 
   useEffect(() => {
     if (!showing) return undefined;
     const onKey = (e) => {
-      // A dialog over setup (the sign-in terminal, Skip) keeps its own keys.
-      if (document.querySelector('[role="dialog"]:not([data-slot="onboarding"])')) return;
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-        const t = e.target;
-        if (t?.closest?.('button, [role="radio"], [role="combobox"], a, input, textarea')) return;
-        e.preventDefault();
-        cont.current?.();
-      } else if (e.key === 'ArrowLeft' && e.altKey) {
-        e.preventDefault();
-        go(step - 1);
-      }
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      // The sign-in terminal keeps its own keys, and a button its own Enter.
+      if (document.querySelector('[role="dialog"]:not([data-slot="onboarding"])') || e.target?.closest?.('button, a')) return;
+      e.preventDefault();
+      next.current?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showing, step, go]);
-
-  const setGuide = useCallback((g) => setGuideState((was) => ({ ...was, ...g })), []);
-  /* From the teammate step on, the big bot is the new teammate's: the face
-     being built while it is, then the saved one. */
-  const made = setupTeammate(settings);
-  const face = step >= TEAMMATE_STEP ? (guide.face || made) : null;
+  }, [showing]);
 
   if (!showing) return null;
-  const { View, id } = STEPS[step];
-
+  const Step = step === 0 ? AgentStep : UseStep;
   return (
     <div
+      ref={root}
+      tabIndex={-1}
       data-slot="onboarding"
-      data-step={id}
+      data-step={step === 0 ? 'agent' : 'use'}
       role="dialog"
       aria-modal="true"
       aria-label="Set up Conn"
-      className="fixed inset-0 z-[19] flex flex-col bg-background text-foreground">
-      {/* Level with the window buttons, which sit in #sheet below its 8px
-          margin and 1px border and stay on top of this screen. */}
-      <div className="relative mt-[9px] flex h-[38px] flex-none items-center justify-center" style={{ WebkitAppRegion: 'drag' }}>
-        <div
-          role="progressbar"
-          aria-valuemin={1}
-          aria-valuemax={STEPS.length}
-          aria-valuenow={step + 1}
-          aria-valuetext={`${STEPS[step].label}, step ${step + 1} of ${STEPS.length}`}
-          aria-label="Setup progress"
-          className="relative flex items-center gap-1.5">
-          {/* The guide walks the dots: it stands over the step you are on. */}
-          <span
-            aria-hidden
-            data-slot="onboarding-walker"
-            className="pointer-events-none absolute -top-[12px] transition-[left] duration-500 ease-out motion-reduce:transition-none"
-            style={{ left: step * DOT_STEP + 3 }}>
-            <TeammateBot mark="guide" hex="hsl(var(--brand))" size={18} cue={`hop:walk:${step}`} />
-          </span>
-          {STEPS.map((s, i) => (
-            <button
-              key={s.id}
-              type="button"
-              data-progress={s.id}
-              aria-label={`Back to ${s.label}`}
-              title={i < step ? s.label : undefined}
-              disabled={i >= step}
-              onClick={() => go(i)}
-              style={{ WebkitAppRegion: 'no-drag' }}
-              className={cn(
-                'h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none',
-                i === step ? 'w-6 bg-brand' : i < step ? 'w-1.5 cursor-pointer bg-fg-3 hover:bg-fg-2' : 'w-1.5 bg-fg-3/30',
-              )} />
-          ))}
-          <span data-slot="onboarding-stop" className="ml-2 text-[12px] text-fg-3 tabular-nums">{STEPS[step].label} · {step + 1} of {STEPS.length}</span>
+      className="fixed inset-0 z-[19] flex flex-col bg-background text-foreground outline-none">
+      <div className="h-[47px] flex-none" style={{ WebkitAppRegion: 'drag' }} />
+      <div className="flex min-h-0 flex-1 overflow-y-auto px-6 pb-12">
+        <div key={step} className="onb-step m-auto w-full max-w-[520px]">
+          <div className="mb-7 flex flex-col items-center gap-2 text-center">
+            <TeammateBot mark="guide" hex="hsl(var(--brand))" size={64} />
+            <span className="mt-2 text-[13px] text-fg-3">Step {step + 1} of {LAST + 1}</span>
+          </div>
+          <Step settings={settings} set={set} go={go} finish={finish} next={next} />
         </div>
-        {step < STEPS.length - 1 && (
-          <Button
-            variant="ghost"
-            size="xs"
-            data-slot="onboarding-skip"
-            className="absolute right-[156px] text-fg-3"
-            style={{ WebkitAppRegion: 'no-drag' }}
-            onClick={() => setSkipping(true)}>
-            Skip setup
-          </Button>
+      </div>
+    </div>
+  );
+}
+
+function Head({ title, children }) {
+  return (
+    <div className="mb-6 flex flex-col items-center gap-2 text-center">
+      <h1 data-slot="onboarding-title" className="font-semibold text-[28px] leading-tight tracking-tight">{title}</h1>
+      <p className="text-[15px] leading-prose text-fg-2">{children}</p>
+    </div>
+  );
+}
+
+// `next` is what the button does, and Enter.
+function Foot({ children, label, disabled, onNext, next }) {
+  next.current = disabled ? null : onNext;
+  return (
+    <div className="mt-8 flex items-center gap-2">
+      {children}
+      <span className="flex-1" />
+      <Button data-slot="onboarding-continue" disabled={disabled} onClick={onNext}>{label}</Button>
+    </div>
+  );
+}
+
+const ROW = 'flex items-center gap-3 px-4 py-3';
+const RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60';
+
+/* ----------------------------------------------------------------- Agent */
+
+const signedIn = (p) => !!p.account;
+
+/* The agents Conn found, with the signed-in one picked. The rest are a click
+   away, or all there is when it found none. It looks again whenever the window
+   is come back to, as after installing one. */
+function AgentStep({ settings, set, go, finish, next }) {
+  const [found, setFound] = useState(null);
+  const [picked, setPicked] = useState(null);
+  const [more, setMore] = useState(false);
+  const [signing, setSigning] = useState(null);
+
+  const look = useCallback(async (again) => {
+    const here = await window.conn.agent.found(again).catch(() => []);
+    setFound(here);
+    setPicked((was) => (here.some((p) => p.id === was) ? was
+      : (here.find((p) => p.id === settings.agent.provider && signedIn(p)) || here.find(signedIn) || here[0])?.id || null));
+  }, [settings.agent.provider]);
+  useEffect(() => {
+    look(false);
+    const onFocus = () => look(true);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [look]);
+
+  const byId = new Map((found || []).map((p) => [p.id, p]));
+  const here = AGENT_SETUP.filter((a) => byId.has(a.id));
+  const others = AGENT_SETUP.filter((a) => !byId.has(a.id));
+  const signer = signing && byId.get(signing);
+
+  return (
+    <>
+      <Head title="Choose your agent">
+        {found && !here.length ? 'Conn works with the plan you already have. Install one of these and it shows up here.' : 'Conn uses the plan you already have. You can switch any time.'}
+      </Head>
+      <div data-slot="onboarding-agents" className="flex flex-col divide-y divide-line overflow-hidden rounded-[12px] border border-line bg-sheet">
+        {!found && <div className={cn(ROW, 'justify-center py-6 text-[14px] text-fg-3')}><Spinner />Looking for agents on this computer</div>}
+        {here.map((a) => {
+          const p = byId.get(a.id);
+          const on = picked === a.id;
+          return (
+            <div key={a.id} data-agent={a.id} data-agent-state={p.account ? 'ready' : 'signin'} className={cn('flex items-center transition-colors', on ? 'bg-brand/8' : 'hover:bg-hover/50')}>
+              <button type="button" aria-pressed={on} onClick={() => setPicked(a.id)} className={cn(ROW, RING, 'min-w-0 flex-1 text-left')}>
+                <ProviderLogo id={a.id} className="size-5 shrink-0" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium text-[15px]">{a.name}</span>
+                  <span className="truncate text-[13px] text-fg-3">{p.account || 'Not signed in'}</span>
+                </span>
+                {on && <CheckIcon aria-hidden className="size-4 shrink-0 text-brand" strokeWidth={3} />}
+              </button>
+              {!p.account && <Button size="sm" variant="outline" data-slot="agent-sign-in" className="mr-4" onClick={() => setSigning(a.id)}><LogInIcon />Sign in</Button>}
+            </div>
+          );
+        })}
+        {found && (more || !here.length) && others.map((a) => (
+          <div key={a.id} data-agent={a.id} data-agent-state="missing" className={ROW}>
+            <ProviderLogo id={a.id} className="size-5 shrink-0 opacity-60" />
+            <span className="flex-1 text-[15px] text-fg-2">{a.name}</span>
+            <Button size="sm" variant="ghost" data-slot="agent-install-page" className="text-fg-2" onClick={() => window.conn.links.openExternal(a.page)}>Install<ExternalLinkIcon /></Button>
+          </div>
+        ))}
+        {here.length > 0 && !more && others.length > 0 && (
+          <button type="button" data-slot="onboarding-more" onClick={() => setMore(true)} className={cn(ROW, RING, 'text-[13px] text-fg-3 hover:bg-hover/50 hover:text-fg')}>
+            Other agents
+          </button>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-        <div data-slot="onboarding-column" className="mx-auto flex w-full max-w-[560px] flex-col px-6 pt-[max(5vh,60px)] pb-12" style={{ zoom: scale }}>
-          <div className="mb-7 flex items-center justify-center gap-5">
-            <div className="relative shrink-0">
-              {face ? (
-                <TeammateAvatar teammate={face} size={96} state={guide.state} cue={guide.cue} lively />
-              ) : (
-                <TeammateBot mark="guide" hex="hsl(var(--brand))" size={96} state={guide.state} cue={guide.cue} lively />
-              )}
-              {guide.party > 0 && <Confetti key={guide.party} />}
-            </div>
-            {/* A fixed slot, so a short line or the typing dots never move the bot. */}
-            <div className="flex w-[340px] min-w-0"><Say text={guide.say} /></div>
-          </div>
-          <FooterCtx.Provider value={{ step, go, finish, cont }}>
-            <div key={id} data-dir={dir > 0 ? 'next' : 'back'} className="onb-step">
-              <View settings={settings} set={set} guide={setGuide} Footer={Footer} />
-            </div>
-          </FooterCtx.Provider>
-        </div>
+      <Foot
+        next={next}
+        label="Continue"
+        disabled={!found}
+        onNext={async () => {
+          if (picked && picked !== settings.agent.provider) await set({ agent: { provider: picked } });
+          go(1);
+        }}>
+        <Button variant="ghost" data-slot="onboarding-skip" className="text-fg-3" onClick={() => finish(settings.startup.use || 'code')}>Skip setup</Button>
+      </Foot>
+      <LoginTerminal
+        open={!!signer}
+        name={signer ? setupOf(signer.id).name : ''}
+        line={signer ? loginLine(signer.id, signer.path) : ''}
+        onClose={() => { setSigning(null); look(true); }} />
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------- Use */
+
+const USES = [
+  { id: 'code', Icon: CodeXmlIcon, title: 'Coding', line: 'Opens on your projects.' },
+  { id: 'everyday', Icon: CoffeeIcon, title: 'Everyday work', line: 'Opens on Home, for research and writing.' },
+];
+
+// Teammates' own folders are left out where it is read: filtering here would
+// hand the store a new array on every read.
+const getProjects = () => project.projects;
+
+/* What comes first, not what is there: lib/use-for.js says what it moves. For
+   coding, a folder to start in too. */
+function UseStep({ settings, go, finish, next }) {
+  const [use, setUse] = useState(settings.startup.use || 'code');
+  const open = (useSyncExternalStore(onProject, getProjects, getProjects) || []).filter((p) => !p.own);
+  const [recent, setRecent] = useState([]);
+  useEffect(() => {
+    let live = true;
+    window.conn.onboarding.recentRepos().then((r) => { if (live) setRecent(r || []); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const offers = recent.filter((r) => !open.some((p) => p.dir === r.dir)).slice(0, 4);
+
+  return (
+    <>
+      <Head title="What will you use Conn for?">This only sets what you see first. Everything is there either way.</Head>
+      <div role="radiogroup" aria-label="What will you use Conn for?" className="grid grid-cols-2 gap-3">
+        {USES.map((u) => (
+          <button
+            key={u.id}
+            type="button"
+            role="radio"
+            aria-checked={use === u.id}
+            data-use-choice={u.id}
+            onClick={() => setUse(u.id)}
+            className={cn('flex flex-col gap-1 rounded-[12px] border bg-sheet p-4 text-left transition-colors hover:bg-hover/50', RING, use === u.id ? 'border-brand ring-2 ring-brand/30' : 'border-line')}>
+            <u.Icon className="mb-2 size-5 text-brand" />
+            <span className="font-medium text-[15px]">{u.title}</span>
+            <span className="text-[13px] leading-prose text-fg-3">{u.line}</span>
+          </button>
+        ))}
       </div>
-      <Dialog open={skipping} onOpenChange={setSkipping}>
-        <DialogContent className="max-w-[400px] sm:max-w-[400px]">
-          <DialogHeader>
-            <DialogTitle>Skip setup?</DialogTitle>
-            <DialogDescription>You can run it again from Settings or the command palette.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setSkipping(false)}>Keep going</Button>
-            <Button data-slot="onboarding-skip-confirm" onClick={() => { setSkipping(false); finish(() => startIn(settings.startup.use || 'everyday')); }}>Skip setup</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+      {use === 'code' && (
+        <>
+          <div data-slot="onboarding-folders" className="mt-5 flex flex-col divide-y divide-line overflow-hidden rounded-[12px] border border-line bg-sheet">
+            {open.map((p) => (
+              <div key={p.dir} data-folder={p.dir} className={cn(ROW, 'py-2.5 text-[14px]')}>
+                <FolderIcon className="size-4 shrink-0 text-fg-3" />
+                <span className="truncate">{p.name}</span>
+                <span className="min-w-0 flex-1 truncate text-right text-[12px] text-fg-3">{shortPath(p.dir)}</span>
+              </div>
+            ))}
+            <button type="button" data-slot="onboarding-add-folder" onClick={() => openFolder()} className={cn(ROW, RING, 'text-left text-[14px] text-fg-2 transition-colors hover:bg-hover/50 hover:text-fg')}>
+              <FolderPlusIcon className="size-4 shrink-0" />{open.length ? 'Open another folder' : 'Open a folder'}
+            </button>
+          </div>
+          {offers.length > 0 && (
+            <div data-slot="onboarding-suggested" className="mt-3 flex flex-wrap gap-2">
+              {offers.map((r) => (
+                <Button key={r.dir} size="sm" variant="outline" title={r.dir} data-suggested-folder={r.dir} className="rounded-full text-fg-2" onClick={() => openFolder({ dir: r.dir })}>
+                  <PlusIcon />{r.name}
+                </Button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      <Foot next={next} label="Start using Conn" onNext={() => finish(use)}>
+        <Button variant="ghost" data-slot="onboarding-back" className="text-fg-2" onClick={() => go(0)}>Back</Button>
+      </Foot>
+    </>
   );
 }

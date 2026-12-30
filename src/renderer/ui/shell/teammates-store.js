@@ -89,7 +89,6 @@ export function loadTeammates() {
   });
   ask();
   window.conn.teammates.onChange(apply);
-  window.conn.teammates.onDesign?.(() => openEditor());
   const models = (d) => {
     if (!d?.models?.length) return;
     state.models = d.models;

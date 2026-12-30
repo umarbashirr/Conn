@@ -125,7 +125,6 @@ export function PipelineDialog() {
     <Dialog open={open} onOpenChange={(next) => { if (!next) closeRunDialog(); }}>
       <DialogContent
         data-slot="pipeline-dialog"
-        data-tour="pipeline-dialog"
         className="min-w-0 sm:max-w-xl"
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); } }}>
         <DialogHeader>
@@ -165,7 +164,6 @@ export function PipelineDialog() {
                   aria-label={p.ok ? p.pipeline.name : p.name}
                   disabled={!p.ok}
                   data-slot="pipeline-option"
-                  data-tour={p.id === STARTER_ID ? 'pipeline-starter-option' : undefined}
                   onClick={() => p.ok && setChosen(p.id)}
                   className={cn(
                     'flex flex-col gap-0.5 rounded-lg border px-3 py-2 text-left',
@@ -229,7 +227,7 @@ export function PipelineDialog() {
 
         <DialogFooter>
           <Button variant="ghost" onClick={closeRunDialog}>Cancel</Button>
-          <Button disabled={!ready} data-tour="pipeline-start" onClick={start}>{starting ? 'Starting…' : asking ? 'Start anyway' : 'Start'}</Button>
+          <Button disabled={!ready} onClick={start}>{starting ? 'Starting…' : asking ? 'Start anyway' : 'Start'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

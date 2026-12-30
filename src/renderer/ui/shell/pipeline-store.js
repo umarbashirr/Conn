@@ -19,7 +19,6 @@ import { project as projectState } from '../../project.js';
 import { grouped } from './rail-store';
 import { headOf } from '../../../shared/chat-segments';
 import { toast } from './toast';
-import { tourSignal } from '../tours/tour-store.js';
 
 // `pick`: the pipeline the dialog opens on, by id, when something asked for one.
 const state = { runs: [], loaded: false, dialog: false, pick: null };
@@ -127,7 +126,6 @@ export async function startRun({ pipeline, input = '', dir }) {
     project = res.dir;
   }
   const run = put(newRun({ id, pipeline, input: String(input).trim(), base: dir, project, label: labelFor(pipeline.name, state.runs) }));
-  tourSignal('pipeline-run');
   advance(run.id);
   return { ok: true, id: run.id };
 }
@@ -293,7 +291,6 @@ export function continueRun(id) {
   const reply = c ? finalReply(c.items) : null;
   dropGateToast(id);
   put(approve(run, { output: reply || undefined }));
-  tourSignal('pipeline-continued');
   advance(id);
 }
 

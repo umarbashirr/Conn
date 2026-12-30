@@ -163,8 +163,8 @@ async function main() {
   const proj = path.join(base, 'shop');
   for (const d of [path.join(home, '.conn'), proj]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(home, '.conn', 'open-projects.json'), JSON.stringify([proj]));
-  // Past first-run setup, with tours off, so neither covers the chat.
-  fs.writeFileSync(path.join(home, '.conn', 'settings.json'), JSON.stringify({ onboarding: { done: true, step: 0, version: 1 }, tours: { off: true } }));
+  // Past first-run setup, so it does not cover the chat.
+  fs.writeFileSync(path.join(home, '.conn', 'settings.json'), JSON.stringify({ onboarding: { done: true, step: 0, version: 1 } }));
 
   const { app, inspector, cdp } = await launch(ROOT, { userData: path.join(base, 'userdata'), env: { ...process.env, HOME: home, CONN_CWD: proj } });
 
