@@ -60,6 +60,10 @@ function githubUrl(dir) {
 function branches(dir) {
   const g = gitDir(dir);
   if (!g) return [];
+  // Linked worktrees keep HEAD in their own git directory, but share refs
+  // and packed-refs with the repository's common git directory.
+  let common = g;
+  try { common = path.resolve(g, fs.readFileSync(path.join(g, 'commondir'), 'utf8').trim()); } catch {}
   const names = new Set();
   const walk = (at, prefix) => {
     let entries = [];
@@ -70,9 +74,9 @@ function branches(dir) {
       else if (ent.isFile() && branchNameOk(name)) names.add(name);
     }
   };
-  walk(path.join(g, 'refs', 'heads'), '');
+  walk(path.join(common, 'refs', 'heads'), '');
   try {
-    const text = fs.readFileSync(path.join(g, 'packed-refs'), 'utf8');
+    const text = fs.readFileSync(path.join(common, 'packed-refs'), 'utf8');
     for (const line of text.split('\n')) {
       const m = /^[0-9a-fA-F]+\s+refs\/heads\/(\S+)$/.exec(line);
       if (m && branchNameOk(m[1])) names.add(m[1]);
