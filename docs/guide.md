@@ -387,6 +387,13 @@ browser, wired in already: no MCP config, no restart, no setup step.
   this folder and for every folder, and removes any of them.
 - **Search** (`Ctrl+K`) finds text inside every past chat, not only titles. **Export chat** in the
   palette saves a chat as Markdown.
+- **Save as Playwright test** (a chat's `…` menu, or the palette) turns what the agent did in the
+  browser into a test you can keep and run in CI. Conn writes it from the steps it recorded, so it
+  costs no tokens. Untick the steps you do not want, tick the text the test should expect, then save it
+  under `tests/` or copy it. A page on localhost becomes the test's `baseURL`, which `BASE_URL`
+  overrides. A password is never written: the test reads it from a variable such as `TEST_PASSWORD`.
+  Steps that cannot be repeated, such as a script or a click on a bare point, are named in a comment.
+  Only steps taken since this version are there, and your own clicks in the page are not.
 - **Next steps** appear as chips under a finished turn, worked out from what the turn did. A chip
   fills the box and does not send, so you can edit it first. Tab in an empty box takes the first one.
   In a Claude chat the first chip can be Claude's own guess at your next message, once a chat is under

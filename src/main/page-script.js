@@ -196,6 +196,138 @@ function makeHelper({ seed, prefix }) {
     return el;
   };
 
+  /* --- locators that outlast the page ---------------------------------------
+     A ref is gone with its document, so a step saved as a Playwright test needs
+     another way to its element. These follow Playwright's own rules for roles,
+     names and text (not label() and role() above, which are worded for a
+     reader), and a locator is only given when it finds one element. */
+  const squash = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const UNREAD = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+  const heard = (el) => !el.closest('[aria-hidden="true"]') && el.checkVisibility({ visibilityProperty: true });
+
+  function contentName(node) {
+    if (node.nodeType === 3) return node.data;
+    if (node.nodeType !== 1 || UNREAD.has(node.tagName) || !heard(node)) return '';
+    const aria = squash(node.getAttribute('aria-label'));
+    if (aria) return aria;
+    if (node.tagName === 'IMG') return node.alt;
+    if (node.tagName === 'svg') return node.querySelector('title')?.textContent || '';
+    const inner = [...node.childNodes].map(contentName).join('');
+    return getComputedStyle(node).display.startsWith('inline') ? inner : ` ${inner} `;
+  }
+
+  const LABELLED = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+  const labelText = (el) => {
+    const by = squash((el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+      .map((id) => el.ownerDocument.getElementById(id)?.textContent || '').join(' '));
+    return by || squash(el.getAttribute('aria-label')) || squash([...(el.labels || [])].map((l) => l.textContent).join(' '));
+  };
+
+  const ROLE_OF_INPUT = { button: 'button', submit: 'button', reset: 'button', image: 'button', checkbox: 'checkbox', radio: 'radio', range: 'slider', number: 'spinbutton', search: 'searchbox', text: 'textbox', email: 'textbox', tel: 'textbox', url: 'textbox' };
+  const ROLED = '[role],a[href],button,select,textarea,input,img,h1,h2,h3,h4,h5,h6';
+  const NAMED_BY_CONTENT = new Set(['button', 'link', 'heading', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'checkbox', 'radio', 'switch', 'treeitem', 'cell', 'gridcell', 'row', 'tooltip']);
+  const ariaRole = (el) => {
+    const explicit = squash(el.getAttribute('role')).split(' ')[0];
+    if (explicit) return explicit;
+    switch (el.tagName) {
+      case 'A': return el.hasAttribute('href') ? 'link' : null;
+      case 'BUTTON': return 'button';
+      case 'SELECT': return el.multiple || el.size > 1 ? 'listbox' : 'combobox';
+      case 'TEXTAREA': return 'textbox';
+      case 'IMG': return 'img';
+      case 'INPUT': {
+        const r = ROLE_OF_INPUT[el.type] || null;
+        return r === 'textbox' && el.hasAttribute('list') ? 'combobox' : r;
+      }
+      default: return /^H[1-6]$/.test(el.tagName) ? 'heading' : null;
+    }
+  };
+  const ariaName = (el, r) => {
+    const own = labelText(el);
+    if (own) return own;
+    if (el.tagName === 'IMG') return squash(el.alt);
+    if (el.tagName === 'INPUT' && r === 'button') return squash(el.value);
+    if (LABELLED.has(el.tagName)) return squash(el.placeholder || el.title);
+    return NAMED_BY_CONTENT.has(r) ? squash([...el.childNodes].map(contentName).join('')) : '';
+  };
+
+  // Whether `name` finds only `el` among what `all` lists as [element, text]:
+  // as part of a text in any case, as Playwright looks by default, or exactly.
+  const only = (el, name, all) => {
+    const low = name.toLowerCase();
+    if (all.filter(([, t]) => t.toLowerCase().includes(low)).length === 1) return {};
+    const same = all.filter(([, t]) => t === name);
+    return same.length === 1 && same[0][0] === el ? { exact: true } : null;
+  };
+
+  const readable = (el) => squash([...el.childNodes].map((n) => (n.nodeType === 3 ? n.data : n.nodeType === 1 && !UNREAD.has(n.tagName) ? readable(n) : '')).join(''));
+  // The innermost elements whose text holds `text`, or is exactly it.
+  function holders(el, text, exact, out = []) {
+    const has = (t) => (exact ? squash(t).includes(text) : squash(t).toLowerCase().includes(text.toLowerCase()));
+    if (UNREAD.has(el.tagName) || !has(el.textContent)) return out;
+    const before = out.length;
+    for (const child of el.children) holders(child, text, exact, out);
+    if (out.length === before && (exact ? readable(el) === text : has(readable(el)))) out.push(el);
+    return out;
+  }
+  const byText = (doc, text, el) => {
+    for (const exact of [false, true]) {
+      const hits = holders(doc.body, text, exact);
+      if (hits.length === 1 && (!el || hits[0] === el)) return { by: 'text', text, ...(exact && { exact }) };
+    }
+    return null;
+  };
+
+  const cssPath = (el) => {
+    if (el.id) return '#' + CSS.escape(el.id);
+    const parts = [];
+    let node = el;
+    while (node && node.nodeType === 1 && parts.length < 5) {
+      let part = node.tagName.toLowerCase();
+      if (node.id) { parts.unshift('#' + CSS.escape(node.id)); break; }
+      const cls = [...node.classList].filter((c) => !/^(is|has)-|active|open|hover/.test(c)).slice(0, 2);
+      if (cls.length) part += '.' + cls.map((c) => CSS.escape(c)).join('.');
+      const sibs = node.parentElement ? [...node.parentElement.children].filter((n) => n.tagName === node.tagName) : [];
+      if (sibs.length > 1) part += `:nth-of-type(${sibs.indexOf(node) + 1})`;
+      parts.unshift(part);
+      node = node.parentElement;
+    }
+    return parts.join(' > ');
+  };
+  const byCss = (el, given) => {
+    const doc = el.ownerDocument;
+    if (given && !given.includes('data-conn-') && doc.querySelectorAll(given).length === 1) return { by: 'css', css: given };
+    const css = cssPath(el);
+    const all = [...doc.querySelectorAll(css)];
+    return { by: 'css', css, ...(all.length > 1 && { nth: all.indexOf(el) }) };
+  };
+
+  function locatorOf(el, given) {
+    const doc = el.ownerDocument;
+    const r = ariaRole(el);
+    const name = r && heard(el) ? ariaName(el, r) : '';
+    if (name && name.length <= 100) {
+      const all = [...doc.querySelectorAll(ROLED)].filter((e) => ariaRole(e) === r && heard(e)).map((e) => [e, ariaName(e, r)]);
+      const how = only(el, name, all);
+      if (how) return { by: 'role', role: r, name, ...how };
+    }
+    const labelled = LABELLED.has(el.tagName) && labelText(el);
+    if (labelled && labelled.length <= 100) {
+      const how = only(el, labelled, [...doc.querySelectorAll('input,textarea,select,[aria-label],[aria-labelledby]')].map((e) => [e, labelText(e)]));
+      if (how) return { by: 'label', text: labelled, ...how };
+    }
+    const id = el.getAttribute('data-testid');
+    if (id && doc.querySelectorAll(`[data-testid="${CSS.escape(id)}"]`).length === 1) return { by: 'testid', id };
+    const text = LABELLED.has(el.tagName) ? '' : readable(el);
+    return (text && text.length <= 80 && byText(doc, text, el)) || byCss(el, given);
+  }
+
+  // The page's lines before the agent acted on it, for fresh(). Null once they
+  // have been compared, until the next action.
+  const linesNow = () => (document.body?.innerText || '').slice(0, 50000).split(/[\n\t]+/).map(squash).filter(Boolean);
+  const UNSEEN = new Set();
+  let linesBefore = UNSEEN;
+
   const sameSite = (el, origin) => {
     if (window.origin !== origin || el.ownerDocument.defaultView?.origin !== origin) throw new Error('the page changed, so nothing was filled');
   };
@@ -590,6 +722,48 @@ function makeHelper({ seed, prefix }) {
       return { ok: true, value: el.value };
     },
 
+    // Kept from the first action after a look, so a look finds what all of them did.
+    baseline() { if (!linesBefore || linesBefore === UNSEEN) linesBefore = new Set(linesNow()); return true; },
+
+    /* How a test would find a target: { at, secret }. `at` is a locator (see
+       shared/playwright-spec.js), and `secret` says its value is not to be
+       written down. With no target, only whether the focused field is one.
+       A click on what a button or a link holds is a click on that. */
+    locate(target, clicking) {
+      if (!target) {
+        let e = document.activeElement;
+        while (e?.tagName === 'IFRAME' && e.contentDocument) e = e.contentDocument.activeElement;
+        return { secret: !!e && (secretField(e) || e.tagName === 'IFRAME') };
+      }
+      const hit = resolve(target);
+      const el = (clicking && hit.closest('button,a[href],[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=switch]')) || hit;
+      const frames = [];
+      for (let w = el.ownerDocument.defaultView; w && w !== window; w = w.parent) {
+        const f = byCss(w.frameElement);
+        frames.unshift(f.nth === undefined ? f.css : `${f.css} >> nth=${f.nth}`);
+      }
+      const given = el === hit && !/^(?:f\d+)?e\d+$/.test(target) ? target : null;
+      return { at: { ...locatorOf(el, given), ...(frames.length && { frames }) }, secret: secretField(el) };
+    },
+
+    // Text on the page that was not there when it was last looked at, as locators
+    // that find it. Empty until something is done after that. On a page
+    // that just loaded all of it is new, so only the top of it is offered.
+    fresh() {
+      if (!linesBefore) return [];
+      const was = linesBefore;
+      const max = was === UNSEEN ? 4 : 12;
+      linesBefore = null;
+      const out = [];
+      for (const line of new Set(linesNow())) {
+        if (out.length >= max) break;
+        if (line.length < 2 || line.length > 120 || was.has(line)) continue;
+        const at = byText(document, line);
+        if (at) out.push(at);
+      }
+      return out;
+    },
+
     focus(target) {
       const el = resolve(target);
       const c = center(el);
@@ -617,23 +791,6 @@ function makeHelper({ seed, prefix }) {
           }
         }, 100);
       });
-    },
-
-    cssPath(el) {
-      if (el.id) return '#' + CSS.escape(el.id);
-      const parts = [];
-      let node = el;
-      while (node && node.nodeType === 1 && parts.length < 5) {
-        let part = node.tagName.toLowerCase();
-        if (node.id) { parts.unshift('#' + CSS.escape(node.id)); break; }
-        const cls = [...node.classList].filter((c) => !/^(is|has)-|active|open|hover/.test(c)).slice(0, 2);
-        if (cls.length) part += '.' + cls.map((c) => CSS.escape(c)).join('.');
-        const sibs = node.parentElement ? [...node.parentElement.children].filter((n) => n.tagName === node.tagName) : [];
-        if (sibs.length > 1) part += `:nth-of-type(${sibs.indexOf(node) + 1})`;
-        parts.unshift(part);
-        node = node.parentElement;
-      }
-      return parts.join(' > ');
     },
 
     // Let the human point at something instead of describing it, then say what
@@ -866,7 +1023,7 @@ function makeHelper({ seed, prefix }) {
           const r = el.getBoundingClientRect();
           ask({
             ref: ref(el),
-            css: this.cssPath(el),
+            css: cssPath(el),
             role: role(el),
             name: label(el),
             tag: el.tagName.toLowerCase(),

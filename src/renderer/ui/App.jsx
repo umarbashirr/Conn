@@ -70,6 +70,7 @@ import { useProject } from './useProject';
 import { useSettings, useUpdates } from './useSettings';
 import { enterFullPage, leaveFullPage, runCommand, toast } from '../app.js';
 import { PipelinesDialog, pipelinesModal } from '@/components/pipelines-page';
+import { PlaywrightDialog, playwrightModal } from '@/components/playwright-dialog';
 import { PipelineDialog } from '@/components/pipeline-dialog';
 import { ScheduleDialog, scheduleModal } from '@/components/schedule-page';
 import { HomePage } from '@/components/home-page';
@@ -326,7 +327,7 @@ function TurnClock({ since, className }) {
 
 // They read all they show from stores: one element, so nothing the chat does
 // draws them again.
-const QUIET_DIALOGS = <><PipelineDialog /><RoutineDialog /><KeptChat /><PipelinesDialog /><TrustDialog /><ScheduleDialog /></>;
+const QUIET_DIALOGS = <><PipelineDialog /><RoutineDialog /><KeptChat /><PipelinesDialog /><TrustDialog /><ScheduleDialog /><PlaywrightDialog /></>;
 
 // The first launch on a new version, once. The version is recorded as seen
 // only when this is closed, so a launch that quits before anyone reads it asks
@@ -522,6 +523,12 @@ export default function App() {
     else if (res?.incomplete) toast('Chat exported without its last message', `The transcript on disk did not have it yet. ${res.path}`);
     else if (res?.path) toast('Chat exported', res.path);
     return undefined;
+  }, []);
+  const savePlaywright = useCallback(async () => {
+    const now = agentRef.current;
+    const steps = now.session ? await window.conn.chat.steps(now.head || now.session, now.segments).catch(() => []) : [];
+    if (!steps.length) return toast('No browser steps to save', 'Ask the agent to check something in the browser first.');
+    return playwrightModal.open({ steps, title: now.title, project: now.project });
   }, []);
   const copyLastReply = useCallback(async () => {
     const reply = agentRef.current.items.findLast((it) =>
@@ -733,6 +740,7 @@ export default function App() {
         return reviewChat({ key: chat.key, session: chat.session }, { name: mate.name });
       },
       exportChat,
+      savePlaywright,
       copyLastReply,
       dictate: dictation.toggle,
       // In the peek, the keyboard is moved into the box's view as well.
@@ -772,7 +780,7 @@ export default function App() {
       },
     };
     return () => { window.addAttachment = null; window.sendToAgent = null; window.connChat = null; };
-  }, [agent.send, agent.sendTo, agent.spawn, agent.chatOf, agent.open, agent.reset, agent.startTeammate, agent.clear, agent.removeChat, agent.renameChat, agent.stopTeamMessages, agent.decide, showChat, dictation.toggle, exportChat, copyLastReply]);
+  }, [agent.send, agent.sendTo, agent.spawn, agent.chatOf, agent.open, agent.reset, agent.startTeammate, agent.clear, agent.removeChat, agent.renameChat, agent.stopTeamMessages, agent.decide, showChat, dictation.toggle, exportChat, savePlaywright, copyLastReply]);
 
   // Escape also stops the turn when focus is nowhere or in the transcript,
   // wherever the transcript is drawn. With a page up, Escape is the page's.

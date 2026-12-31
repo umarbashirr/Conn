@@ -221,6 +221,9 @@ contextBridge.exposeInMainWorld('conn', {
   chat: {
     // `segments` is a switched chat's run of sessions, which export reads whole.
     export: (id, project, title, lastText, segments) => ipcRenderer.invoke('chat:export', { id, project, title, lastText, segments }),
+    // The browser steps its agent took, and a Playwright test made of them.
+    steps: (id, segments) => ipcRenderer.invoke('chat:steps', { id, segments }),
+    saveSpec: (project, file, text) => ipcRenderer.invoke('chat:saveSpec', { project, file, text }),
   },
 
   // The agent writes what a frame contains. The board reads frames, moves,

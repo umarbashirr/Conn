@@ -983,6 +983,7 @@ export function runCommand(name, arg) {
       return syncRight();
     case 'newChatNoFolder': return window.conn.project.info().then((i) => window.connChat?.newChat(i.chats));
     case 'exportChat': return window.connChat?.exportChat?.();
+    case 'savePlaywright': return window.connChat?.savePlaywright?.();
     case 'copyLastReply': return window.connChat?.copyLastReply?.();
     // Messaging off and every teammate message still waiting taken out.
     case 'stopTeamMessages': return window.connChat?.stopTeamMessages?.();

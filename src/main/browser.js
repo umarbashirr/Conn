@@ -1488,6 +1488,15 @@ class BrowserPane extends EventEmitter {
   }
 
   async fill(target, value) { return this.#jsAt(target, 'fill', target, value); }
+
+  // For the step log (step-log.js). A frame from another site cannot say where
+  // it sits in the page, so what is in one gets no locator.
+  async locate(target, clicking = false) {
+    await this.#js('baseline');
+    const found = await this.#jsAt(target, 'locate', target, clicking);
+    return this.#frameOf(target) ? { secret: found.secret } : found;
+  }
+  async fresh() { return this.#js('fresh'); }
   async select(target, value) { return this.#jsAt(target, 'select', target, value); }
 
   async type(text, { target, delay = 12, still = null } = {}) {

@@ -15,6 +15,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   FileDownIcon,
+  FlaskConicalIcon,
   FolderOpenIcon,
   GaugeIcon,
   MousePointer2Icon,
@@ -254,6 +255,10 @@ export function ChatMenu({ empty = false, busy = false, exporting = false, onExp
         <DropdownMenuItem disabled={empty || busy || exporting} title="Export this chat as Markdown" onSelect={onExport}>
           <FileDownIcon />
           Export chat
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={empty} title="Turn the browser steps in this chat into a test" onSelect={() => runCommand('savePlaywright')}>
+          <FlaskConicalIcon />
+          Save as Playwright test…
         </DropdownMenuItem>
         <DropdownMenuItem disabled={empty} onSelect={() => runCommand('copyLastReply')}>
           <CopyIcon />

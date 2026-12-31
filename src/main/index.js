@@ -144,6 +144,7 @@ const { repoFolders } = require('./reach');
 const { attachedPaths } = require('../shared/attachments');
 const { createUsageLedger } = require('./usage-ledger');
 const { createTracer, createTraceStore } = require('./run-trace');
+const { createStepLog, before: stepBefore, after: stepAfter } = require('./step-log');
 const { acted, nextModel, autoModel, createOutages } = require('./backup-models');
 const { createUsageHistory } = require('./usage-history');
 const { accountFor } = require('./provider-accounts');
@@ -273,6 +274,16 @@ let ledger = null;
 const usageLedger = () => (ledger ||= createUsageLedger(app.getPath('userData')));
 let traces = null;
 const traceStore = () => (traces ||= createTraceStore(app.getPath('userData')));
+let stepLogs = null;
+const stepLog = () => (stepLogs ||= createStepLog(app.getPath('userData')));
+/* A step of a chat's agent, for Save as Playwright test. A terminal's is not
+   the chat's, though it may drive the page the chat is on. */
+function recordStep(actor, tab, pane, step) {
+  const agent = sessions.get(actor.chat);
+  const session = agent?.sessionId || agent?.resume;
+  if (!step || !session || actor.id === 'bridge') return;
+  stepLog().append(session, redact(pane.guard.scrub({ t: Date.now(), tab, ...step })));
+}
 let history = null;
 const usageHistory = () => (history ||= createUsageHistory(app.getPath('userData')));
 let fileWatcher = null;
@@ -2552,6 +2563,8 @@ async function driveTool(tool, args, { cwd, actor, report = false, reads = repor
     // tool finds the page it left rather than a blank one.
     await panes.get(tab)?.pane.revive();
     await panes.get(tab)?.pane.vet(tool, args);
+    const acted = panes.get(tab)?.pane;
+    const step = acted && actor.id !== 'bridge' ? await stepBefore(acted, tool, args).catch(() => null) : null;
     // Who reads is said here and never by the caller.
     const ran = tool === 'snapshot' || tool === 'navigate'
       ? { ...args, reader: reads && actor.id !== 'bridge' ? `${actor.chat}/${actor.id}` : null }
@@ -2568,6 +2581,7 @@ async function driveTool(tool, args, { cwd, actor, report = false, reads = repor
       showPreview: (show) => showPreview(show, cwd, actor.chat, tab),
     });
     const pane = panes.get(tab)?.pane;
+    if (step && pane && !result?.error) recordStep(actor, tab, pane, await stepAfter(pane, step));
     if (pane && tool === 'setViewport') pane.viewportBy = { id: actor.id, chat: actor.chat };
     if (pane && tool === 'clearViewport') pane.viewportBy = null;
     // Whatever the vault put in this tab is taken out of what it answers.
@@ -2763,7 +2777,13 @@ async function onVaultPage(chat, cwd, work) {
       if (!at) throw new Error(`The form ${ref} is in has no site of its own, so nothing is filled into it.`);
       return { ...info, site: at };
     };
-    return await work({ pane, tab, site, where });
+    // The step without its value, and a click without a ref that will not last.
+    const noting = async (tool, target, run) => {
+      const step = await stepBefore(pane, tool, { target }).catch(() => null);
+      await run();
+      if (step) recordStep(actor, tab, pane, tool === 'fill' ? { ...step, args: { target }, secret: true } : step);
+    };
+    return await work({ pane, tab, site, where, noting });
   } finally {
     pane?.release();
     lease.done('fill', actor);
@@ -2793,12 +2813,12 @@ async function vaultRequest(chat, args, { cwd } = {}) {
     const answer = await vaultAsk.ask({ ...spec, field });
     if (!answer) return NOT_GIVEN;
     if (answer.code) {
-      await onVaultPage(chat, cwd, async ({ pane, tab, site, where }) => {
+      await onVaultPage(chat, cwd, async ({ pane, tab, site, where, noting }) => {
         const now = tab === page.tab && site() === page.site ? await where(field).catch(() => null) : null;
         if (now?.site !== page.at) throw new Error('The page changed while the person was typing, so the code was not entered. Ask again on the page as it is now.');
-        if (now.single) await pane.typeSecret(field, answer.code, { label: 'one-time code', field: 'code', origin: now.site });
-        else await pane.fillSecret(field, answer.code, { label: 'one-time code', field: 'code', origin: now.site });
-        if (typeof args.submit === 'string' && args.submit) await pane.click(args.submit);
+        const spot = { label: 'one-time code', field: 'code', origin: now.site };
+        await noting('fill', field, () => (now.single ? pane.typeSecret(field, answer.code, spot) : pane.fillSecret(field, answer.code, spot)));
+        if (typeof args.submit === 'string' && args.submit) await noting('click', args.submit, () => pane.click(args.submit));
       });
     }
     return `The code was typed in${args.submit ? ' and submitted' : ''}. It is not shown to you; take a snapshot to see the page.`;
@@ -2836,7 +2856,7 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
   if (wrong.length) throw new Error(`A ${item.kind} has no ${wrong.join(', ')}. Its fields are ${allowed.join(', ')}.`);
   if (fields.some(([, ref]) => typeof ref !== 'string' || !ref)) throw new Error('Pass each field\'s element ref from a snapshot.');
 
-  return onVaultPage(chat, cwd, async ({ pane, site, where }) => {
+  return onVaultPage(chat, cwd, async ({ pane, site, where, noting }) => {
     const page = site();
     const places = new Map();
     for (const [name, ref] of fields) {
@@ -2875,13 +2895,13 @@ async function vaultFill(chat, args, { cwd, signal } = {}) {
       if (site() !== page || (await where(ref)).site !== places.get(name)) {
         throw new Error(`The page changed, so ${filled.length ? 'the rest was not' : 'nothing was'} filled.`);
       }
-      await pane.fillSecret(ref, value, { label: `${item.name} ${name}`, field: name, origin: places.get(name) });
+      await noting('fill', ref, () => pane.fillSecret(ref, value, { label: `${item.name} ${name}`, field: name, origin: places.get(name) }));
       filled.push(name);
     }
     if (!filled.length) throw new Error(`${item.name} has none of those fields saved.`);
     let submitted = false;
     if (args.submit) {
-      await pane.click(args.submit);
+      await noting('click', args.submit, () => pane.click(args.submit));
       submitted = true;
     }
     return `Filled ${filled.join(', ')} from ${item.name} on ${host}${submitted ? ', then clicked submit' : ''}. The values are not shown to you; take a snapshot to see the page.`;
@@ -4890,7 +4910,10 @@ function registerIpc() {
         : null;
       stopChat(chat);
       await gone;
-      if (res.sessionId) owners.set(res.sessionId, 'claude');
+      if (res.sessionId) {
+        owners.set(res.sessionId, 'claude');
+        stepLog().copy(session, res.sessionId);
+      }
       return res;
     } catch (e) {
       return { error: e.message };
@@ -5733,6 +5756,7 @@ function registerIpc() {
       pinned.forget(session);
       chatTitles.forget(session);
       canvasIds.forget(session);
+      stepLog().forget(session);
       chatTeammates.forget(session);
       // Phase 6c: its cards can no longer be answered, its work not continued.
       chatDelegations.forget(session);
@@ -6195,6 +6219,25 @@ function registerIpc() {
       });
     } catch (e) {
       return { error: e.message };
+    }
+  });
+  // Save as Playwright test: the steps the chat's sessions took, and the spec
+  // the window made of them, written into the chat's folder. It never replaces
+  // a file.
+  ipcMain.handle('chat:steps', (_e, { id, segments } = {}) => {
+    const segs = persistable(segments);
+    return stepLog().read(segs ? segs.map((s) => s.session) : [String(id)]);
+  });
+  ipcMain.handle('chat:saveSpec', async (_e, { project, file, text } = {}) => {
+    if (!project || !known(project)) return { error: 'this chat has no folder to save it in' };
+    const abs = files.within(project, file);
+    if (!abs || !/\.(?:spec|test)\.[cm]?[jt]s$/.test(abs)) return { error: 'name a .spec.ts file inside the project folder' };
+    try {
+      await fs.promises.mkdir(path.dirname(abs), { recursive: true });
+      await fs.promises.writeFile(abs, String(text ?? ''), { flag: 'wx' });
+      return { path: abs };
+    } catch (e) {
+      return { error: e.code === 'EEXIST' ? `${file} is already there. Pick another name.` : e.message };
     }
   });
   // Every board call names the chat's folder and its board id, and gets the

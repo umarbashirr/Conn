@@ -17,7 +17,7 @@
    first keystroke. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  BookmarkIcon, CalendarClockIcon, ClipboardIcon, CopyIcon, DownloadIcon, FileDownIcon, FileIcon, FolderIcon, FolderPlusIcon, FolderTreeIcon,
+  BookmarkIcon, CalendarClockIcon, ClipboardIcon, CopyIcon, DownloadIcon, FileDownIcon, FlaskConicalIcon, FileIcon, FolderIcon, FolderPlusIcon, FolderTreeIcon,
   GaugeIcon, GitCompareIcon, GitForkIcon, GlobeIcon, InfoIcon, HouseIcon, MaximizeIcon, WorkflowIcon, MessageSquareIcon, PaletteIcon,
   MessageSquareOffIcon, PauseIcon, PlusIcon, RepeatIcon, RotateCwIcon, SettingsIcon, SquarePenIcon, SquareTerminalIcon, SunMoonIcon, TerminalIcon, ZapIcon,
   SparklesIcon,
@@ -73,6 +73,7 @@ const COMMANDS = [
   { name: 'copyMcp', bind: 'copyMcp', label: 'Copy MCP command', icon: ClipboardIcon },
   { name: 'updates', bind: 'updates', label: 'Check for updates', icon: DownloadIcon },
   { name: 'exportChat', bind: 'exportChat', label: 'Export chat', icon: FileDownIcon },
+  { name: 'savePlaywright', label: 'Save as Playwright test', icon: FlaskConicalIcon },
   { name: 'copyLastReply', bind: 'copyLastReply', label: 'Copy last reply', icon: CopyIcon },
   { name: 'stopTeamMessages', bind: 'stopTeamMessages', label: 'Stop teammate messages', icon: MessageSquareOffIcon },
   { name: 'restart', bind: 'restart', label: 'Restart Conn', icon: RotateCwIcon },
