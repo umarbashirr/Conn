@@ -61,38 +61,38 @@ function browserTools(z) {
   return [
     {
       name: 'browser_navigate', bridgeTool: 'navigate', label: 'Open page', title: 'Open a URL',
-      description: 'Load a URL in the tab you drive. Bare ports work: "3000" is localhost. Returns a website\'s outline.',
+      description: 'Load a URL in the tab you drive. "3000" is localhost:3000. Returns a website\'s outline.',
       schema: { url: z.string() },
       map: (a) => ({ ...a, outline: READ.open }),
       render: opened,
     },
     {
       name: 'browser_snapshot', bridgeTool: 'snapshot', label: 'Read page', title: 'Snapshot the page',
-      description: 'Outline of the page and its iframes, with [ref=eN] handles. Read again, it gives only changes; full gives all.',
+      description: 'Page outline, iframes too, with [ref=eN] handles. Read again, only changes; full gives all.',
       schema: { max: z.number().optional(), full: z.boolean().optional() },
       map: (a) => ({ ...a, max: a.max ?? READ.snapshot }),
     },
     {
       name: 'browser_find', bridgeTool: 'find', label: 'Find', title: 'Find on the page',
-      description: `Elements anywhere on the page, not only near the viewport, whose role, name, text, placeholder, value or href contain query (any case), as snapshot lines with [ref=eN]. At most max (${READ.rows} by default). Cheaper than a snapshot when you know what you are looking for.`,
+      description: `Elements anywhere on the page whose role, name, text, placeholder, value or href contain query (any case), as snapshot lines with [ref=eN], at most max (${READ.rows} by default). Cheaper than a snapshot.`,
       schema: { query: z.string(), max: z.number().optional() },
       map: (a) => ({ ...a, max: a.max ?? READ.rows }),
     },
     {
       name: 'browser_text', bridgeTool: 'text', label: 'Read text', title: 'Read page text',
-      description: `Visible text of the page, up to max characters (${READ.text} by default).`,
+      description: `Visible page text, up to max characters (${READ.text} by default).`,
       schema: { max: z.number().optional() },
       map: (a) => ({ ...a, max: a.max ?? READ.text }),
     },
     {
       name: 'browser_html', bridgeTool: 'html', label: 'Read HTML', title: 'Read page HTML',
-      description: `Outer HTML of the page, up to max characters (${READ.html} by default).`,
+      description: `Page HTML, up to max characters (${READ.html} by default).`,
       schema: { max: z.number().optional() },
       map: (a) => ({ ...a, max: a.max ?? READ.html }),
     },
     {
       name: 'browser_click', bridgeTool: 'click', label: 'Click', title: 'Click',
-      description: 'Click an element by ref or CSS selector, or the viewport point x,y (for a canvas), with a real mouse event. clickCount 2 or 3 double or triple clicks; modifiers are held for the click.',
+      description: 'Real mouse click on a ref, a CSS selector or the viewport point x,y. clickCount 2 double clicks; modifiers are held.',
       schema: {
         target: z.string().optional(), x: z.number().optional(), y: z.number().optional(),
         button: z.enum(['left', 'right', 'middle']).optional(), clickCount: z.number().optional(),
@@ -102,7 +102,7 @@ function browserTools(z) {
     },
     {
       name: 'browser_drag', bridgeTool: 'drag', label: 'Drag', title: 'Drag',
-      description: 'Drag with a real mouse: press at from, move to to in steps (10 by default) with the button held, release. Each end is a ref, a CSS selector or {x, y} in the viewport.',
+      description: 'Real mouse drag, in steps (10 by default). Each end is a ref, a CSS selector or {x, y} in the viewport.',
       schema: { from: spot(), to: spot(), steps: z.number().optional() },
       render: (r) => `dragged ${r.dragged}`,
     },
@@ -152,19 +152,19 @@ function browserTools(z) {
     },
     {
       name: 'browser_screenshot', bridgeTool: 'screenshot', label: 'Screenshot', title: 'Screenshot',
-      description: 'Capture the page as an image, for visual checks. It is sent small; detail "high" sends more pixels.',
+      description: 'Picture of the page, for visual checks. detail "high" sends more pixels.',
       schema: { fullPage: z.boolean().optional(), target: z.string().optional(), detail: z.enum(['high']).optional() },
       format: 'image',
     },
     {
       name: 'browser_record', bridgeTool: 'record', label: 'Record', title: 'Record the page',
-      description: 'Video of the page, no sound. "start" begins it (it stops by itself after maxSeconds, 60 by default, 120 at most, and keeps the file); "stop" returns its path, length and three stills to look at. Act in between to record it. name is a file name.',
+      description: 'Video of the page, no sound. "start" begins it (it stops by itself after maxSeconds, 60 by default, 120 at most, and keeps the file); "stop" returns its path, length and three stills. name is a file name.',
       schema: { action: z.enum(['start', 'stop']), name: z.string().optional(), maxSeconds: z.number().optional() },
       format: 'recording',
     },
     {
       name: 'browser_console', bridgeTool: 'console', label: 'Console', title: 'Read the console',
-      description: `Console messages since the last navigation, the last ${READ.rows} unless limit says; full keeps long ones whole.`,
+      description: `The last ${READ.rows} (or limit) console messages since navigation; full keeps long ones whole.`,
       schema: { level: z.enum(['debug', 'info', 'warning', 'error']).optional(), limit: z.number().optional(), full: z.boolean().optional() },
       map: (a) => ({ ...a, limit: a.limit ?? READ.rows }),
       render: (rows, a) => rows.filter((r) => !electronOwn(r))
@@ -179,13 +179,13 @@ function browserTools(z) {
     },
     {
       name: 'browser_evaluate', bridgeTool: 'evaluate', label: 'Run script', title: 'Run JavaScript',
-      description: 'Run JavaScript in the page and return the result.',
+      description: 'Run JavaScript in the page; returns the result.',
       schema: { code: z.string() },
       render: (v) => capped(typeof v === 'string' ? v : JSON.stringify(v) ?? 'undefined', EVALUATE_CHARS),
     },
     {
       name: 'browser_wait', bridgeTool: 'waitFor', label: 'Wait', title: 'Wait',
-      description: 'Wait for a selector to appear, ms to pass, or the network to go quiet.',
+      description: 'Wait for a selector, for ms, or for a quiet network.',
       schema: { selector: z.string().optional(), ms: z.number().optional(), timeout: z.number().optional() },
       map: (a) => ({ networkIdle: !a.selector && !a.ms, ...a }),
       render: (r) => (r.waited ? `waited ${r.waited} ms` : r.selector ? `${r.selector} is there`
@@ -234,7 +234,7 @@ function browserTools(z) {
     },
     {
       name: 'browser_tab_select', bridgeTool: 'tabSelect', label: 'Switch tab', title: 'Switch tabs',
-      description: 'Drive another of this chat\'s tabs. Ids come from browser_tabs.',
+      description: 'Drive another of this chat\'s tabs, by its id.',
       schema: { tab: z.string() },
       render: tabLine,
     },
@@ -256,13 +256,13 @@ function browserTools(z) {
     },
     {
       name: 'browser_preview_start', bridgeTool: 'previewStart', label: 'Start server', title: 'Start a dev server',
-      description: 'Start a dev server by its name in .claude/launch.json, in a terminal tab the person can see, unless its port already answers. Waits up to 60 s for it, then loads its url in the tab you drive.',
+      description: 'Start a dev server by its name in .claude/launch.json, in a terminal tab, unless its port already answers. Waits up to 60 s, then loads its url in the tab you drive.',
       schema: { name: z.string() },
       render: (r) => `${r.name} ${r.already ? 'was already running' : 'started'}; ${r.page ? page(r.page) : r.url}`,
     },
     {
       name: 'browser_batch', bridgeTool: 'batch', label: 'Browser steps', title: 'Browser steps',
-      description: 'Up to 15 browser steps in order: {tool, ...args}, bare names (click, fill...). Stops on failure. SDK-host hooks on single tools miss steps; match browser_batch or * and inspect actions, or call tools alone.',
+      description: 'Up to 15 browser steps in order: {tool, ...args}, bare names (click, fill...). Stops on failure. SDK-host hooks on single tools miss steps; match browser_batch or * and inspect actions.',
       schema: { actions: z.array(z.object({ tool: z.string() }).passthrough()).max(BATCH_MAX) },
       format: 'batch',
     },
@@ -390,17 +390,16 @@ const ALWAYS_LOADED = new Set(['browser_batch', 'browser_evaluate', 'browser_nav
    batch, and an action's own result already says what went wrong. A tool
    that is not always loaded is named as a batch step, bare. */
 const INSTRUCTIONS = [
-  'You are working next to a live preview browser, a real Chromium view the human can see.',
-  'browser_navigate loads a URL (bare ports work: "3000" becomes http://localhost:3000).',
-  'browser_snapshot returns [ref=eN] handles that browser_click and other steps take; a find step returns only those matching a query. A ref from before a navigation errors as stale.',
-  'Check behaviour with browser_snapshot or browser_text; use browser_screenshot only for visual checks.',
-  'Put steps you can plan ahead in one browser_batch call, not a call each; any browser tool is a step there, named bare: fill, type, press.',
-  'The pane starts hidden and the page works while closed; a show step puts it in front of the human.',
+  'You are working next to a live preview browser, real Chromium the human can see.',
+  'browser_snapshot returns [ref=eN] handles that browser_click and other steps take; a find step returns only those matching a query. A ref from before a navigation is stale.',
+  'Check behaviour with browser_snapshot or browser_text, and only looks with browser_screenshot.',
+  'Put steps you can plan ahead in one browser_batch call; any browser tool is a step there, named bare: fill, type, press.',
+  'The pane starts hidden and the page works while closed; a show step shows it to the human.',
   'Action results list console errors and failed requests seen by the time they return; later ones show in browser_console or a network step.',
   'A tabs step lists this chat\'s tabs: which you drive, which the human sees.',
   'The tab you start on may hold the person\'s own app, so use a tab_new step for anything unrelated, like docs, then tab_close.',
-  'A preview_start step runs a dev server the project names in .claude/launch.json and opens it; preview_list lists them.',
-  'browser_tab_select changes which tab your tools act on. A subagent\'s first browser_navigate opens a tab of its own.',
+  'A preview_start step runs and opens a dev server named in .claude/launch.json; preview_list lists them.',
+  'A subagent\'s first browser_navigate opens a tab of its own.',
 ].join(' ');
 
 // Enough of zod's surface to build the table above without loading zod, which

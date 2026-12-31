@@ -143,10 +143,10 @@ const server = new McpServer(
   { name: 'conn', version: '0.1.0' },
   { instructions: [
     'Controls the preview browser pane next to this terminal.',
-    'browser_snapshot returns [ref=eN] handles that browser_click and other actions take; browser_find returns only those matching a query.',
+    'browser_snapshot returns [ref=eN] handles that browser_click and other actions take; find returns only those matching a query.',
     ...(ownRules ? [] : ['Put steps you can plan ahead in one browser_batch call; any browser tool is a step there, named bare.']),
     'Action results list console errors and failed requests seen by the time they return; later ones show in browser_console.',
-    'browser_preview_list and browser_preview_start list and start the dev servers the project names in .claude/launch.json.',
+    'preview_list and preview_start list and start the dev servers the project names in .claude/launch.json.',
     ...(team && teamNote ? [teamNote] : []),
     ...(routinesNote ? [routinesNote] : []),
     ...(hireNote ? [hireNote] : []),

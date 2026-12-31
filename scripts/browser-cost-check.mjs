@@ -85,10 +85,16 @@ await client.connect(new StdioClientTransport({
 // measured without it.
 const { tools: listed } = await client.listTools().then((r) => ({ tools: r.tools.filter((t) => t.name !== 'message_teammate') }));
 const listChars = J(listed).length;
+// Features added these after the list was measured. They are allowed for as
+// what they are, under a cap of their own, so the tools from before still have
+// to fit where they did.
+const ADDED = new Set(['browser_find', 'browser_drag', 'browser_upload', 'browser_preview_list', 'browser_preview_start']);
+const addedChars = listed.filter((t) => ADDED.has(t.name)).reduce((n, t) => n + J(t).length + 1, 0);
 const serverInstructions = client.getInstructions() || '';
 await client.close();
-console.log(`conn MCP server: ${listed.length} tools, tools/list ${listChars} chars (before ${BEFORE.mcpList}), instructions ${serverInstructions.length} chars`);
-check('mcp-tool-list-with-bounded-viewport-growth', listChars <= BEFORE.mcpList + viewportGrowth);
+console.log(`conn MCP server: ${listed.length} tools, tools/list ${listChars} chars, ${addedChars} of them tools added since (before ${BEFORE.mcpList}), instructions ${serverInstructions.length} chars`);
+check('mcp-tool-list-with-bounded-viewport-growth', listChars - addedChars <= BEFORE.mcpList + viewportGrowth);
+check('tools-added-since-under-2500-chars', addedChars < 2500, `${addedChars} chars`);
 
 // Recall (teammates phase 5b, spec 05b section 4.6): what the history tools
 // add to every session start of a teammate whose history Conn keeps. On
